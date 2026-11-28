@@ -529,13 +529,14 @@
     function createAgentTaskFooter() {
         const row = document.createElement("div");
         row.className = "chat-row agent-task-duration-row";
-        row.innerHTML = '<div class="message-footer"><span class="response-worked-duration"></span></div>';
+        row.innerHTML = '<div class="message-footer flex items-center gap-2"><span class="response-worked-duration"></span></div>';
         return row;
     }
 
-    function appendAgentTaskDuration(container, durationMs) {
+    function appendAgentTaskDuration(container, durationMs, time = null) {
         const row = createAgentTaskFooter();
         row.querySelector(".response-worked-duration").textContent = formatAgentWorkingTime(durationMs);
+        if (time) row.querySelector(".message-footer").append(time);
         container.append(row);
     }
 

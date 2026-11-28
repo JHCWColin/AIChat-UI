@@ -191,7 +191,19 @@ app.whenReady().then(async () => {
         await sleep(100);
         assert.equal(await streamText(main), liveAnswer);
         finish(final, [message(`${answer}\n${plan}\n${tool("finish_task")}`)]);
-        await until(() => evaluate(main, "!isGenerating && document.querySelector('.agent-final-row .message-time')?.textContent"), "final answer committed");
+        const completionAfterTools = `(() => {
+            const wrapper = document.getElementById('messages-wrapper');
+            const answer = [...wrapper.querySelectorAll('.agent-final-row')].at(-1);
+            const activity = answer?.nextElementSibling;
+            const completion = activity?.nextElementSibling;
+            const elapsed = completion?.querySelector('.response-worked-duration');
+            const time = elapsed?.nextElementSibling;
+            return !isGenerating && activity?.matches('.agent-round-summary-wrapper') &&
+                completion === wrapper.lastElementChild && completion?.matches('.agent-task-duration-row') &&
+                elapsed.textContent.startsWith('Worked for ') && time?.matches('time.message-time') &&
+                Boolean(time.textContent && time.dateTime) && !answer.querySelector('.message-time');
+        })()`;
+        await until(() => evaluate(main, completionAfterTools), "completion footer after trailing plan update");
         assert.deepEqual(await evaluate(main, "window.observeAnswer.disconnect(); window.answerGaps"), []);
         assert.equal(await evaluate(main, "chats.find(c => c.id === activeChatId).agentPlan.steps[0].status"), "completed");
         assert.equal(await evaluate(main, "document.querySelector('.agent-final-row pre > code.hljs')?.textContent"), "  entry point\n");
@@ -267,6 +279,9 @@ app.whenReady().then(async () => {
         await until(() => evaluate(main, `!isGenerating &&
             [...document.querySelectorAll('.agent-final-row .ai-content-area')].at(-1)?.textContent.trim() === ${JSON.stringify(reportPreview)}`),
             "plan-only round promoted to the final answer");
+        await until(() => evaluate(main, completionAfterTools), "completion footer after a separate finish-only response");
+        await evaluate(main, "renderMessagesWithResolvedRefs(chats.find(c => c.id === activeChatId).messages, true)");
+        assert.equal(await evaluate(main, completionAfterTools), true, "rendered history keeps the footer below the last tool group");
 
         await evaluate(main, "createNewChat(); AIUIMemory.setEnabled(true)");
         await send(main, "请帮我记住我喜欢四格缩进。");
