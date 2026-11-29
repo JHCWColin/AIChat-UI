@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.png" alt="AIUI 标志" width="96">
+![AIUI 标志](docs/logo.png)
 
 # AIUI
 
@@ -13,9 +13,7 @@
 
 </div>
 
-![AIUI 深色聊天界面。示例对话用 Markdown 表格安排一周的阅读计划](docs/screenshots/chat.png)
-
-*README 截图均来自当前 Electron 界面，使用示例对话和配置。*
+![Agent Loop 修复示例项目的倒计时，等待确认测试命令，右侧展开统计和任务计划](docs/screenshots/agent-loop-preview.png)
 
 ## 快速开始
 
@@ -27,7 +25,7 @@
 
 ### Agent 工作流
 
-![Agent 为示例项目补写本地启动文档，右侧显示任务计划和文件变更统计](docs/screenshots/agent.png)
+![Agent Loop 完成倒计时修复，展开的工具记录显示测试命令和结果，右侧列出变更统计和已完成的计划](docs/screenshots/agent-loop-workflow.png)
 
 通过「+ → 进入 Agent 模式」进入模式并确认信任工作区。Agent 可以在绑定目录内读取、写入和局部编辑文件，也可以运行 Shell 指令。正文实时流式显示，工具活动可展开查看，右侧面板提供任务计划、文件变更和统计信息。运行中发出的新消息可排队或打断当前回复。
 
