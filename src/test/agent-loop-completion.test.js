@@ -12,7 +12,7 @@ const { createStore } = require("../renderer/user-memory");
 const projectRoot = path.resolve(__dirname, "..");
 const agentSource = fs.readFileSync(path.join(projectRoot, "renderer", "agent-ui.js"), "utf8");
 const html = fs.readFileSync(path.join(projectRoot, "index.html"), "utf8");
-const adapterNames = ["extractResponsesTextContent", "extractResponsesOutputText", "extractResponsesReasoningText",
+const adapterNames = ["saveChatsToStorage", "extractResponsesTextContent", "extractResponsesOutputText", "extractResponsesReasoningText",
     "extractChatCompletionUpdate", "extractStreamingUpdate", "extractMessagesStreamUpdate", "extractMessagesOutputText",
     "extractMessagesReasoningText", "mergeStreamingText", "parseSSEEventBlock", "getStreamingErrorMessage", "extractNonStreamingResponseText",
     "buildRequestPayloadForEndpoint", "buildResponsesInputFromMessages", "buildMessagesPayloadFromBase",
@@ -91,7 +91,7 @@ function fixture(responses, { memory = false, endpoint = "/responses", insertion
         requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate, renderAssistantMarkdown: String,
         document: { body: element(), createElement: element, querySelector: () => null,
             getElementById(id) { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); } },
-        localStorage: storage, chats: [chat], activeChatId: chat.id,
+        localStorage: storage, largeChatHistory: null, chats: [chat], activeChatId: chat.id,
         queuedAgentMessages: [], isGenerating: false, contextCompactionRunning: false, isImageMode: false,
         currentTemp: 0.7, maxTokensLimit: 0, abortController: null, developerModeEnabled: false, logLevel: "info", lastPromptCacheDebug: null,
         AgentProtocol, AgentActivity, ToolCallNormalizer, AIUIMemory: memoryStore, AIUIMemoryTransport, lucide: { createIcons() {} },

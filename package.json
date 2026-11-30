@@ -1,6 +1,6 @@
 {
   "name": "aiui",
-  "version": "10.5.1",
+  "version": "11.0.0-beta",
   "description": "AIUI Desktop Application",
   "author": "JHCWColin",
   "main": "src/main/main.js",
@@ -47,6 +47,9 @@
       "!.workbuddy-ai/**",
       "!docs/**",
       "!scripts/**",
+      "!supabase/**",
+      "!.toolcheck/**",
+      "!test_tool_output.txt",
       "!src/test/**",
       "!参考.html",
       "!README.md",
@@ -92,15 +95,16 @@
       "artifactName": "AIUI-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "AIUI${version}-Release-Portable.exe"
+      "artifactName": "AIUI${version}-Portable.exe"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "AIUI${version}-Release-Setup.exe"
+      "artifactName": "AIUI${version}-Setup.exe"
     }
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.103.0",
     "electron-updater": "^6.8.9",
     "onnxruntime-web": "^1.27.0",
     "ws": "^8.21.1"

@@ -46,6 +46,7 @@ const {
 } = require("./agent-tools");
 const AgentSearch = require("./agent-search");
 const { registerAgentGateway } = require("./gateway-electron");
+const { registerCloudAccount } = require("./cloud-account");
 
 const PRESET_TEXTS_A = ["嗯……", "哦？", "欸？", "哦！"];
 const PRESET_TEXTS_B = ["我想想……", "等一下啊……"];
@@ -78,6 +79,17 @@ let userMemoryStore;
 const desktopEnhancements = require('./desktop-enhancements').registerDesktopEnhancements({
     app, BrowserWindow, ipcMain, Notification, getMainWindow: () => mainWindow, isMainSender,
     getRuntimeState: () => ({ ...rendererRuntimeState, audio: Boolean(audioSession), desktop: Boolean(audioSession?.mode === 'desktop') })
+});
+registerCloudAccount({
+    getMainWindow: () => mainWindow,
+    getAppearance: desktopEnhancements.getAppearance,
+    memoryStore: () => userMemoryStore ??= createDiskMemoryStore(app.getPath("userData")),
+    clearBindings: async () => {
+        pendingAgentWorkspaceSelections.clear();
+        await getAgentWorkspaceStore().clear();
+    },
+    isCollaborationActive: hasConversationWindow,
+    isPreferences: desktopEnhancements.isPreferences
 });
 
 const FETCH_PUBLIC_TIMEOUT_MS = 60000; // 1 分钟无响应即视为连接重置

@@ -75,12 +75,12 @@ if (-not $versionNodeMatch.Success) {
 }
 
 $displayVersionText = $versionNodeMatch.Groups['text'].Value.Trim()
-$versionMatch = [regex]::Match($displayVersionText, '(?<version>\d+(?:\.\d+){0,2})')
+$versionMatch = [regex]::Match($displayVersionText, '(?<version>\d+(?:\.\d+){0,2})(?<prerelease>-(?:beta|alpha|rc|canary)(?:\.[0-9A-Za-z-]+)*)?')
 if (-not $versionMatch.Success) {
     throw "Could not parse a semantic version from: $displayVersionText"
 }
 
-$normalizedVersion = Normalize-Version $versionMatch.Groups['version'].Value
+$normalizedVersion = (Normalize-Version $versionMatch.Groups['version'].Value) + $versionMatch.Groups['prerelease'].Value
 $package = Get-Content -Path $packagePath -Raw -Encoding UTF8 | ConvertFrom-Json
 
 Write-Host "About page version: $displayVersionText" -ForegroundColor Green

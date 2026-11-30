@@ -1,5 +1,8 @@
 'use strict';
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const { randomUUID } = require('node:crypto');
+const { dialog } = require('electron');
 const { Worker } = require('node:worker_threads');
 const { createTokenizerConfig } = require('./tokenizer-config');
 const tokenizerRules = require('../shared/tokenizer-rules');
@@ -11,6 +14,7 @@ function registerDesktopEnhancements({ app, BrowserWindow, ipcMain, Notification
     let sequence = 0;
     let theme = { theme: 'light', accent: '#10b981' };
     const pending = new Map();
+    const archives = new Map();
     const tokenizerConfig = createTokenizerConfig(app);
     const isPreferences = event => Boolean(preferences && !preferences.isDestroyed() && event.sender === preferences.webContents && event.senderFrame === event.sender.mainFrame);
     const allowed = event => (isMainSender(event) && event.senderFrame === event.sender.mainFrame) || isPreferences(event);
@@ -140,6 +144,56 @@ function registerDesktopEnhancements({ app, BrowserWindow, ipcMain, Notification
         preferences.close();
     });
     ipcMain.handle('preferences:state', event => { requireAllowed(event); return getRuntimeState(); });
+    ipcMain.handle('chat-archive:pick', async event => {
+        if (!isPreferences(event)) throw new Error('请从偏好设置打开存档');
+        const main = getMainWindow();
+        if (!main || main.isDestroyed()) throw new Error('主窗口还未就绪');
+        const picked = await dialog.showOpenDialog(preferences, {
+            title: '导入聊天记录', properties: ['openFile'], filters: [{ name: 'AIUI ZIP 存档', extensions: ['zip'] }]
+        });
+        if (picked.canceled || !picked.filePaths[0]) return false;
+        const file = await fs.open(picked.filePaths[0], 'r');
+        try {
+            const { size } = await file.stat();
+            if (size > 512 * 1024 * 1024) throw new Error('存档超过 512 MB');
+            if (main.isDestroyed()) throw new Error('主窗口已关闭');
+            const id = randomUUID();
+            const timer = setTimeout(() => { archives.delete(id); void file.close(); }, 300000);
+            archives.set(id, { file, size, timer });
+            main.webContents.send('chat-archive:action', { id, size, type: 'import' });
+            return true;
+        } catch (error) {
+            await file.close();
+            throw error;
+        }
+    });
+    ipcMain.handle('chat-archive:read', async (event, id, offset) => {
+        if (!isMainSender(event) || event.senderFrame !== event.sender.mainFrame) throw new Error('无权读取存档');
+        const archive = archives.get(id);
+        if (!archive || !Number.isSafeInteger(offset) || offset < 0 || offset >= archive.size) throw new Error('存档读取请求无效');
+        const buffer = Buffer.alloc(Math.min(2 * 1024 * 1024, archive.size - offset));
+        const { bytesRead } = await archive.file.read(buffer, 0, buffer.length, offset);
+        if (!bytesRead) throw new Error('存档读取中断');
+        return new Uint8Array(buffer.subarray(0, bytesRead));
+    });
+    ipcMain.handle('chat-archive:close', async (event, id) => {
+        if (!isMainSender(event) || event.senderFrame !== event.sender.mainFrame) return;
+        const archive = archives.get(id);
+        if (!archive) return;
+        archives.delete(id);
+        clearTimeout(archive.timer);
+        await archive.file.close();
+    });
+    ipcMain.handle('chat-archive:export', event => {
+        if (!isPreferences(event)) throw new Error('请从偏好设置导出存档');
+        const main = getMainWindow();
+        if (!main || main.isDestroyed()) throw new Error('主窗口还未就绪');
+        main.webContents.send('chat-archive:action', { type: 'export' });
+    });
+    ipcMain.on('chat-archive:status', (event, payload) => {
+        if (!isMainSender(event) || event.senderFrame !== event.sender.mainFrame || !preferences || preferences.isDestroyed()) return;
+        preferences.webContents.send('chat-archive:status', { message: String(payload?.message || '').slice(0, 500), busy: Boolean(payload?.busy) });
+    });
     ipcMain.on('preferences:changed', event => { if (allowed(event)) broadcast('preferences:changed'); });
     ipcMain.on('appearance:update', (event, value) => {
         if (!allowed(event)) return;
@@ -158,6 +212,6 @@ function registerDesktopEnhancements({ app, BrowserWindow, ipcMain, Notification
         return true;
     });
     app.once('before-quit', () => { if (preferences) preferences.allowPreferencesClose = true; worker?.terminate(); });
-    return { isPreferences };
+    return { isPreferences, getAppearance: () => theme };
 }
 module.exports = { registerDesktopEnhancements };

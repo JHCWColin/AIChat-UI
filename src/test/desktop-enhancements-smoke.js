@@ -202,21 +202,21 @@ app.whenReady().then(async () => {
         assert.equal(await composerControls(main), true);
         assert.equal(await evaluate(main,"document.getElementById('command-mode-trigger').textContent"),'Safe Commands Only');
         assert.equal(await evaluate(main,"document.getElementById('voice-btn') === null && typeof toggleVoiceRecording === 'undefined' && typeof transcribeAudio === 'undefined'"),true);
-        assert.equal(await evaluate(main,"document.querySelectorAll('#sidebar #chat-archive-btn').length === 1 && !document.querySelector('#sidebar [onclick=\"openSetupGuide()\"]')"),true);
-        await evaluate(main,"document.getElementById('chat-archive-btn').click()");
-        assert.deepEqual(await evaluate(main,"[document.getElementById('chat-archive-menu').classList.contains('open'),...[...document.querySelectorAll('#chat-archive-menu [data-archive-action]')].map(button=>button.dataset.archiveAction)]"),[true,'import','export']);
-        await sleep(180);
-        assert.equal(await evaluate(main, `(() => {
-            const menu = document.getElementById('chat-archive-menu');
-            const trigger = document.getElementById('chat-archive-btn');
-            const context = getComputedStyle(document.getElementById('context-breakdown'));
-            const style = getComputedStyle(menu);
-            return menu.getBoundingClientRect().bottom < trigger.getBoundingClientRect().top &&
-                style.backgroundColor === context.backgroundColor && style.backdropFilter === context.backdropFilter;
-        })()`),true);
-        await fs.writeFile(path.join(artifacts,'archive-choice.png'),(await main.webContents.capturePage()).toPNG());
-        await evaluate(main,"document.getElementById('chat-archive-btn').click()");
-        assert.equal(await evaluate(main,"document.getElementById('chat-archive-btn').getAttribute('aria-expanded')"),'false');
+        assert.deepEqual(await evaluate(main,"[document.querySelector('#sidebar #account-label').textContent, Boolean(document.querySelector('#sidebar #archive-import'))]"),['未登录',false]);
+        await evaluate(main,"electronAPI.openAccount()");
+        const account = await until(() => BrowserWindow.getAllWindows().find(win => /account\.html$/.test(win.webContents.getURL())), 'account window');
+        assert.equal(account.getParentWindow(), main);
+        assert.deepEqual(await evaluate(account,"[document.querySelector('h1').textContent, ...Array.from(document.querySelectorAll('[data-provider]'), b => b.dataset.provider)]"),['登录到 Aqueous Cloud','google','github']);
+        await evaluate(account,"document.querySelector('[data-mode=signup]').click()");
+        assert.equal(await evaluate(account,"!document.getElementById('signup-nickname').hidden && document.forms[0].elements.password.autocomplete === 'new-password'"),true);
+        await fs.writeFile(path.join(artifacts,'account.png'),(await account.webContents.capturePage()).toPNG());
+        account.close();
+        await evaluate(main,"electronAPI.openPreferences()");
+        const archivePrefs = await until(() => BrowserWindow.getAllWindows().find(win => /preferences=1/.test(win.webContents.getURL())), 'archive preferences');
+        await evaluate(archivePrefs,"document.querySelector('[data-section=archive]').click()");
+        assert.deepEqual(await evaluate(archivePrefs,"Array.from(document.querySelectorAll('#section-archive.active-section button'), b => b.textContent.trim())"),['导入记录','导出记录']);
+        await fs.writeFile(path.join(artifacts,'archive-preferences.png'),(await archivePrefs.webContents.capturePage()).toPNG());
+        await closePreferences(archivePrefs);
         assert.equal(await evaluate(main,"(() => { const current=document.querySelector('#chat-history .history-entry.current'); return current.querySelector('.history-title[aria-current=true]')?.firstElementChild === null && getComputedStyle(current.querySelector('.delete-chat-btn')).opacity==='0'; })()"),true);
         assert.equal(await evaluate(main,"getComputedStyle(document.querySelector('#input-footer .input-area')).borderTopRightRadius"),'14px');
         await evaluate(main,"document.getElementById('command-mode-trigger').click()");
@@ -536,7 +536,7 @@ app.whenReady().then(async () => {
         assert.equal(await evaluate(main,"(() => {const n=document.querySelector('[data-agent-tool-id=compact-background] .agent-tool-summary-text'); return n.clientHeight<=parseFloat(getComputedStyle(n).lineHeight)+1;})()"),true);
         const archiveResult = await evaluate(main,`(async () => {
             const progress=[]; let busySeen=false;
-            const observer=new MutationObserver(()=>{const bar=document.querySelector('#voice-notification [role=progressbar]');if(bar){progress.push(Number(bar.getAttribute('aria-valuenow')));busySeen ||= document.getElementById('chat-archive-btn').disabled;}});
+            const observer=new MutationObserver(()=>{const bar=document.querySelector('#voice-notification [role=progressbar]');if(bar){progress.push(Number(bar.getAttribute('aria-valuenow')));busySeen ||= document.getElementById('archive-import').disabled;}});
             observer.observe(document.getElementById('voice-notification'),{subtree:true,childList:true,attributes:true});
             const chat=chats.find(c=>c.id===activeChatId); const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7dQAAAAASUVORK5CYII=';
             const ref=await ImageStore.storeImage(png); chat.messages.push({role:'user',content:'原始输入',attachments:[{isImage:true,fullDataUrl:png}]},{role:'assistant',content:'图片结果',generatedImages:['img:'+ref],completedAt:Date.now()});
@@ -545,10 +545,19 @@ app.whenReady().then(async () => {
             await AIUIChatArchive.importChats(file); const first=chats.find(c=>c.id===activeChatId).messages.length; await AIUIChatArchive.importChats(file); const second=chats.find(c=>c.id===activeChatId).messages.length;
             const originalClick=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){};
             try {await AIUIChatArchive.exportChats();} finally {HTMLAnchorElement.prototype.click=originalClick;observer.disconnect();}
-            return {attachmentExcluded,imageEmbedded,before,first,second,progressSeen:progress.length>0,busySeen,buttonsRestored:!document.getElementById('chat-archive-btn').disabled,toolContent:exported.messages.some(m=>m.toolName==='ask_user_question'&&m.content.includes('方案 A'))};
+            return {attachmentExcluded,imageEmbedded,before,first,second,progressSeen:progress.length>0,busySeen,buttonsRestored:!document.getElementById('archive-import').disabled,toolContent:exported.messages.some(m=>m.toolName==='ask_user_question'&&m.content.includes('方案 A'))};
         })()`);
         assert.equal(archiveResult.attachmentExcluded,true); assert.equal(archiveResult.imageEmbedded,true); assert.equal(archiveResult.first,archiveResult.before+1); assert.equal(archiveResult.second,archiveResult.first); assert.equal(archiveResult.toolContent,true);
         assert.equal(archiveResult.progressSeen,true); assert.equal(archiveResult.busySeen,true); assert.equal(archiveResult.buttonsRestored,true);
+        const agentChatId = await evaluate(main, `(async () => {
+            const agent = chats.find(chat => chat.id === activeChatId);
+            const message = agent.messages.findLast(item => item.generatedImages?.length);
+            const id = createNewChat();
+            const chat = chats.find(item => item.id === id);
+            chat.messages.push(message);
+            await renderMessagesWithResolvedRefs(chat.messages, true);
+            return agent.id;
+        })()`);
         const imageActions = await evaluate(main, `(() => {
             const row = document.querySelector('.message-content-col:has(.ai-bubble img)');
             const footer = row.querySelector('.message-footer');
@@ -562,6 +571,7 @@ app.whenReady().then(async () => {
                 download: download[0] === row.querySelector('.ai-bubble img').src && /^generated-/.test(download[1]) };
         })()`);
         assert.deepEqual(imageActions, { labels:['重试','下载图片'], iconOnly:true, afterTime:true, download:true });
+        await evaluate(main, `switchChat(${JSON.stringify(agentChatId)})`);
         console.log('archive passed; checking live command heading and ordinary chat');
         const shellCall = (id, command, description) => ({ type:'function_call',name:'run_shell',call_id:id,arguments:JSON.stringify({command,description}) });
         const legacyCommand = `Write-Output '${'activity heading '.repeat(85)}'`;

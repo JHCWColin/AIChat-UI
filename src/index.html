@@ -3138,6 +3138,11 @@
         </button>
         <div id="chat-history" class="flex-grow overflow-y-auto no-scrollbar" aria-label="历史对话"></div>
         <div class="mt-auto border-t border-gray-700 pt-4 flex flex-col gap-2">
+            <button id="account-btn" type="button" hidden aria-haspopup="dialog"
+                class="flex items-center gap-3 px-3 py-2 hover:bg-gray-800 rounded-xl transition-colors">
+                <span class="account-button-icon" aria-hidden="true"><i data-lucide="circle-user-round"></i><img id="account-thumbnail" alt="" referrerpolicy="no-referrer" hidden></span>
+                <span id="account-label" class="text-sm truncate">未登录</span>
+            </button>
             <button id="agent-gateway-btn" hidden style="display:none"
                 class="flex items-center gap-3 px-3 py-2 hover:bg-gray-800 rounded-xl transition-colors">
                 <i data-lucide="radio-tower" class="w-5 h-5"></i><span class="text-sm">Agent网关</span>
@@ -3375,6 +3380,13 @@
             </div>
         </div>
     </div>
+    <div id="cloud-sync-island" role="group" aria-label="云端同步" hidden>
+        <div class="cloud-sync-island-header">
+            <span id="cloud-sync-stage" role="status"></span>
+            <button id="cloud-sync-hide" type="button" aria-label="隐藏同步通知">隐藏</button>
+        </div>
+        <progress id="cloud-sync-progress" max="100" aria-label="云端同步进度"></progress>
+    </div>
     <div id="setup-guide-modal" class="fixed inset-0 z-[120] hidden items-center justify-center p-4">
         <div class="w-full max-w-4xl rounded-xl shadow-2xl overflow-hidden text-white flex flex-col">
             <header class="flex items-center justify-between p-4 border-b border-gray-700"><button aria-label="返回"
@@ -3409,6 +3421,7 @@
                     <button data-section="tokenizer" onclick="switchSettingsSection('tokenizer', this)"><i data-lucide="braces" aria-hidden="true"></i><span>Tokenizer</span></button>
                     <button data-section="context-capacity" onclick="switchSettingsSection('context-capacity', this)"><i data-lucide="gauge" aria-hidden="true"></i><span>上下文容量</span></button>
                     <button data-section="agent" onclick="switchSettingsSection('agent', this)"><i data-lucide="bot" aria-hidden="true"></i><span>Agent</span></button>
+                    <button data-section="archive" onclick="switchSettingsSection('archive', this)"><i data-lucide="archive" aria-hidden="true"></i><span>导入导出</span></button>
                     <button data-section="advanced" onclick="switchSettingsSection('advanced', this)"><i data-lucide="bug" aria-hidden="true"></i><span>开发调试</span></button>
                     <button data-section="guide" onclick="switchSettingsSection('guide', this)"><i data-lucide="book-open" aria-hidden="true"></i><span>使用指导</span></button>
                     <button data-section="about" onclick="switchSettingsSection('about', this)"><i data-lucide="info" aria-hidden="true"></i><span>关于</span></button>
@@ -4294,6 +4307,17 @@
                         </div>
                     </div>
                 </div>
+                <div id="section-archive" class="settings-content-section space-y-4">
+                    <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
+                        <i data-lucide="archive" class="w-[18px] h-[18px]" aria-hidden="true"></i>导入导出
+                    </h3>
+                    <div class="flex flex-wrap gap-3">
+                        <button id="archive-import" class="settings-guide-entry" type="button"><i data-lucide="file-input"></i>导入记录</button>
+                        <button id="archive-export" class="settings-guide-entry" type="button"><i data-lucide="file-output"></i>导出记录</button>
+                        <input id="archive-input" type="file" accept=".zip" hidden>
+                    </div>
+                    <p id="archive-status" class="text-sm text-gray-400" role="status">支持 AIUI ZIP 存档。导入会追加会话并合并重复记录。</p>
+                </div>
                 <div id="section-about" class="settings-content-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="info" class="w-[18px] h-[18px]" aria-hidden="true"></i>关于信息
@@ -4314,7 +4338,7 @@
                         </p>
                         <p class="leading-relaxed">
                             <strong class="text-gray-300">版本</strong><br>
-                            <span id="app-version">V10.5.1 Release</span>
+                            <span id="app-version">V11.0.0-beta</span>
                             <span id="available-update-version" class="hidden ml-2 text-emerald-400"></span>
                             <button type="button" onclick="checkForUpdatesManually()"
                                 class="ml-2 px-2 py-1 rounded-lg border border-gray-700 text-[11px] hover:border-emerald-500 hover:text-emerald-400">检查更新</button>
@@ -4478,7 +4502,7 @@
             if (current) return current;
             const generated = `aiui-session-${String(chat.id)}`;
             chat.promptCacheKey = generated;
-            if (Array.isArray(chats)) localStorage.setItem('ai_chats', JSON.stringify(chats));
+            if (Array.isArray(chats)) saveChatsToStorage();
             return generated;
         }
 
@@ -4513,8 +4537,8 @@
 
             async function storeImage(base64DataUrl) {
                 const db = await openDB();
-                const id = crypto.randomUUID ? crypto.randomUUID() : 'img_' + Date.now() + '_' + Math.random()
-                    .toString(36).substr(2, 9);
+                const id = crypto.subtle ? await window.AIUICloudRecords.digest(base64DataUrl)
+                    : crypto.randomUUID?.() || 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 11);
                 return new Promise((resolve, reject) => {
                     const tx = db.transaction(STORE_NAME, 'readwrite');
                     const store = tx.objectStore(STORE_NAME);
@@ -5111,7 +5135,7 @@
                 }
             }
             if (migrated) {
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
             }
         }
 
@@ -5288,7 +5312,7 @@
             state.summaries.push(summary);
             state.summaries.sort((a, b) => a.startMessageIndex - b.startMessageIndex);
             chat.updatedAt = Date.now();
-            localStorage.setItem('ai_chats', JSON.stringify(chats));
+            saveChatsToStorage();
             appendLog('info', `上下文压缩成功：方式=${summary.trigger === 'manual' ? '手动' : '自动'}，轮次=${summary.turnCount}，模型=${summary.model}`);
             return summary;
         }
@@ -5305,7 +5329,7 @@
                 const selectedInterval = await showAgentAutoCompactionConfirm(interval);
                 chat.agentAutoCompactionPromptShown = true;
                 chat.updatedAt = Date.now();
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
                 if ([0, 10, 15, 20].includes(selectedInterval)) {
                     autoSummaryInterval = selectedInterval;
                     localStorage.setItem('auto_summary_interval', String(autoSummaryInterval));
@@ -5419,14 +5443,23 @@
         async function requestClearVoiceRecords() {
             const confirmed = await showDangerConfirm();
             if (!confirmed) return;
-            if (voiceReplayController) voiceReplayController.stop();
             try {
-                await VoiceRecordStore.clearRecords();
+                if (window.electronAPI?.clearVoiceRecordHistory) await window.electronAPI.clearVoiceRecordHistory();
+                else await clearVoiceRecordHistory();
+                showVoiceNotification('语音记录已清除');
             } catch (error) {
                 console.error('清除语音记录失败', error);
                 showVoiceNotification('清除语音记录失败', true, 2500);
-                return;
             }
+        }
+
+        async function clearVoiceRecordHistory() {
+            voiceReplayController?.stop();
+            await VoiceRecordStore.clearRecords();
+            for (const chat of chats) {
+                for (const message of chat.messages || []) delete message.voiceRecordId;
+            }
+            saveChatsToStorage();
             if (activeChatId) {
                 const chat = chats.find(item => item.id === activeChatId);
                 if (chat) await renderMessagesWithResolvedRefs(chat.messages);
@@ -6377,7 +6410,33 @@
             return currentDebug;
         }
 
-        let chats = JSON.parse(localStorage.getItem('ai_chats') || '[]');
+        let largeChatHistory = window.electronAPI?.readLargeChatHistory?.() ?? null;
+        function readChatsFromStorage() {
+            return largeChatHistory ?? localStorage.getItem('ai_chats');
+        }
+        let chats = JSON.parse(readChatsFromStorage() || '[]');
+        function saveChatsToStorage(value = chats, notifyCloud = true) {
+            const json = JSON.stringify(value);
+            if (largeChatHistory != null) {
+                window.electronAPI.saveLargeChatHistory(json);
+                largeChatHistory = json;
+            } else {
+                try {
+                    localStorage.setItem('ai_chats', json);
+                } catch (error) {
+                    if (error.name !== 'QuotaExceededError' || !window.electronAPI?.saveLargeChatHistory) throw error;
+                    window.electronAPI.saveLargeChatHistory(json);
+                    largeChatHistory = json;
+                    localStorage.removeItem('ai_chats');
+                }
+            }
+            if (notifyCloud) window.AIUICloudSync?.changed();
+        }
+        function clearChatsFromStorage() {
+            window.electronAPI?.clearLargeChatHistory?.();
+            largeChatHistory = null;
+            localStorage.removeItem('ai_chats');
+        }
         let activeChatId = null;
         let systemPrompt = localStorage.getItem('sys_prompt') || "";
         let currentTemp = parseFloat(localStorage.getItem('chat_temp')) || 0.7;
@@ -9525,7 +9584,7 @@
             event.currentTarget.disabled = true;
             if (last !== user) {
                 chat.messages.pop();
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
             }
             await renderMessagesWithResolvedRefs(chat.messages);
             if (activeChatId !== chat.id || isGenerating) return;
@@ -9566,7 +9625,7 @@
             if (!codeLines || !Array.isArray(codeLines)) codeLines = [''];
             chat.canvasCode = codeLines;
             chat.updatedAt = Date.now();
-            localStorage.setItem('ai_chats', JSON.stringify(chats));
+            saveChatsToStorage();
             if (cmEditor) {
                 cmEditor.setValue(codeLines.join('\n'));
             }
@@ -9677,7 +9736,7 @@
             }
             chat.canvasCode = codeLines;
             chat.updatedAt = Date.now();
-            localStorage.setItem('ai_chats', JSON.stringify(chats));
+            saveChatsToStorage();
             if (cmEditor) {
                 cmEditor.off('change', onCodeMirrorChange);
                 cmEditor.setValue(codeLines.join('\n'));
@@ -9739,6 +9798,7 @@
                 const active = activeChatId === chat.id;
                 const entry = document.createElement('div');
                 entry.className = active ? 'history-entry current' : 'history-entry';
+                entry.dataset.chatId = chat.id;
                 const select = document.createElement('button');
                 select.type = 'button';
                 select.className = 'history-title';
@@ -9755,6 +9815,8 @@
                 remove.innerHTML = '<i data-lucide="trash-2"></i>';
                 remove.onclick = () => deleteChat(chat.id);
                 entry.append(select, remove);
+                const cloud = window.AIUICloudSync?.cloudButton(chat);
+                if (cloud) entry.append(cloud);
                 container.append(entry);
             }
             lucide.createIcons();
@@ -9773,7 +9835,7 @@
             if (chat.agentEnabled && window.electronAPI?.removeAgentWorkspace) {
                 window.electronAPI.removeAgentWorkspace(chat.id).catch(() => { });
             }
-            localStorage.setItem('ai_chats', JSON.stringify(chats));
+            saveChatsToStorage();
             if (activeChatId === chatId) {
                 if (chats.length > 0) switchChat(chats[0].id);
                 else createNewChat();
@@ -9786,7 +9848,7 @@
                 showVoiceNotification('Agent 正在运行，暂时不能新建或切换会话', true, 3000);
                 return activeChatId;
             }
-            const id = Date.now().toString();
+            const id = crypto.randomUUID?.() || Date.now().toString();
             const newChat = {
                 id,
                 title: '新对话',
@@ -9799,7 +9861,7 @@
                 ...(options.ephemeralCollaboration ? { ephemeralCollaboration: true } : {})
             };
             chats.unshift(newChat);
-            localStorage.setItem('ai_chats', JSON.stringify(chats));
+            saveChatsToStorage();
             renderChatHistory();
             switchChat(id);
             toggleSidebar(false);
@@ -9807,7 +9869,7 @@
             return id;
         }
 
-        function switchChat(id) {
+        function switchChat(id, { preserveDraft = false } = {}) {
             if (typeof isAgentTaskRunning === 'function' && isAgentTaskRunning() && id !== activeChatId) {
                 showVoiceNotification('Agent 正在运行，暂时不能切换会话', true, 3000);
                 return;
@@ -9827,7 +9889,7 @@
             document.getElementById('active-chat-title').innerText = chat.title;
             renderMessagesWithResolvedRefs(chat.messages);
             renderChatHistory();
-            clearAttachments();
+            if (!preserveDraft) clearAttachments();
             updateTokenEstimate();
             canvasPanelVisible = chat.canvasEnabled && canvasPanelVisible;
             updateCanvasPanelForChat(chat);
@@ -9849,6 +9911,7 @@
         }
 
         async function sendMessage() {
+            if (document.body.inert) return;
             const input = document.getElementById('user-input');
             const text = input.value.trim();
             if (!text && currentAttachments.length === 0) return;
@@ -9893,7 +9956,7 @@
                     chat.canvasEnabled = true;
                     chat.canvasCode = [''];
                     chat.updatedAt = Date.now();
-                    localStorage.setItem('ai_chats', JSON.stringify(chats));
+                    saveChatsToStorage();
                     document.getElementById('active-chat-title').innerText = chat.title;
                     renderChatHistory();
                     canvasPanelVisible = true;
@@ -9931,7 +9994,7 @@
             clearAttachments();
             updateCanvasPanelForChat(chat);
             renderChatHistory();
-            localStorage.setItem('ai_chats', JSON.stringify(chats));
+            saveChatsToStorage();
             await performAutomaticCompaction(chat);
             if (chat.agentEnabled) await requestAgentLoop(model, chat);
             else await requestAI(actualMessage, model, chat, attachmentsToSend);
@@ -9946,9 +10009,11 @@
         function onCodeMirrorChange() {
             const chat = activeChatId ? chats.find(c => c.id === activeChatId) : null;
             if (chat && chat.canvasEnabled && cmEditor) {
-                chat.canvasCode = cmEditor.getValue().split('\n');
+                const code = cmEditor.getValue();
+                if (code === chat.canvasCode?.join('\n')) return;
+                chat.canvasCode = code.split('\n');
                 chat.updatedAt = Date.now();
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
                 updateCanvasStatus();
             }
         }
@@ -10053,6 +10118,7 @@
         }
 
         async function startConversationMode(mode, requestedChatId = activeChatId) {
+            if (document.body.inert) return;
             if (!window.electronAPI?.isElectron) {
                 showVoiceNotification('语音聊天和桌面协作只支持 Electron 桌面端', true);
                 return;
@@ -10158,7 +10224,7 @@
                 if (chat.ephemeralCollaboration) {
                     chats = chats.filter(item => item.id !== chat.id);
                     window.AIUIMemory.removeSnapshot(chat.id);
-                    localStorage.setItem('ai_chats', JSON.stringify(chats));
+                    saveChatsToStorage();
                     renderChatHistory();
                     if (activeChatId === chat.id) {
                         const next = chats.find(item => Array.isArray(item.messages) && item.messages.length) || chats[0];
@@ -10179,7 +10245,7 @@
                 chat.title = firstUser ? firstUser.content.trim().slice(0, 20) || modeTitle : modeTitle;
             }
             chat.updatedAt = Date.now();
-            localStorage.setItem('ai_chats', JSON.stringify(chats));
+            saveChatsToStorage();
             renderChatHistory();
             if (activeChatId === chat.id) {
                 document.getElementById('active-chat-title').innerText = chat.title;
@@ -10438,7 +10504,7 @@
                     voiceMessage: userMessage,
                     voiceMessageKey: getTextVoiceMessageKey(chat.id, chat.messages.length - 1)
                 });
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
                 resetInputState();
                 currentAttachments = [];
                 onAttachmentsChanged();
@@ -10509,7 +10575,7 @@
                 };
                 chat.messages.push(aiMsg);
                 chat.updatedAt = Date.now();
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
                 await renderMessagesWithResolvedRefs(chat.messages, true);
             } catch (err) {
                 aiRow.remove();
@@ -10522,7 +10588,7 @@
                 };
                 chat.messages.push(aiMsg);
                 chat.updatedAt = Date.now();
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
                 await renderMessagesWithResolvedRefs(chat.messages, true);
             } finally {
                 abortController = null;
@@ -10999,7 +11065,7 @@
                 : (systemPrompt || '');
             if (typeof chat.promptPrefix !== 'string') {
                 chat.promptPrefix = chatSystemPrompt;
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
             }
             try {
                 const chatMessagesCopy = chat.messages.slice();
@@ -11285,7 +11351,7 @@
                 });
                 savedReply = chat.messages.at(-1);
                 chat.updatedAt = Date.now();
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
                 autoRead?.update(savedReply, voiceMessageKey);
                 replyComplete = true;
                 renderChatHistory();
@@ -11331,7 +11397,7 @@
                     });
                     savedReply = chat.messages.at(-1);
                     chat.updatedAt = Date.now();
-                    localStorage.setItem('ai_chats', JSON.stringify(chats));
+                    saveChatsToStorage();
                     renderChatHistory();
                 }
             } finally {
@@ -11346,7 +11412,7 @@
                 document.getElementById('send-btn').classList.remove('hidden');
                 document.getElementById('stop-btn').classList.add('hidden');
                 setCanvasEditable(true);
-                localStorage.setItem('ai_chats', JSON.stringify(chats));
+                saveChatsToStorage();
                 if (typeof updateTokenEstimate === 'function') updateTokenEstimate();
                 lucide.createIcons();
                 scrollChatToBottom();
@@ -11361,6 +11427,9 @@
     <script src="vendor/jszip.min.js"></script>
     <script src="renderer/chat-archive.js"></script>
     <script src="renderer/ui-enhancements.js"></script>
+    <script src="shared/cloud-records.js"></script>
+    <script src="renderer/cloud-local.js"></script>
+    <script src="renderer/cloud-sync.js"></script>
 </body>
 
 </html>

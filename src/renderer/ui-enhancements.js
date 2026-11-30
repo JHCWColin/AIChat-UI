@@ -653,7 +653,10 @@
             populateAutoSummarySettings(); populateModelListEditor(); populateVoiceChatSettings(); populateDesktopWorkSettings(); populateOtherSettings(); populateAdvancedSettings(); populateAgentSettings(); updateSettingsPortraitMode();
             const state = await window.electronAPI?.getPreferencesState();
             if (state) { isGenerating = state.generating; contextCompactionRunning = state.compaction; window._audioChatRunning = state.audio; window._desktopWorkRunning = state.desktop; window.isAgentTaskRunning = () => state.agentRunning; updateSettingsLocks(); }
-        } else { initializeChatScroll(); renderSidebar(); autoResize($('user-input')); }
+        } else {
+            initializeChatScroll(); renderSidebar(); autoResize($('user-input'));
+            void window.AIUICloudSync?.start();
+        }
         lucide.createIcons();
     };
 })();

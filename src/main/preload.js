@@ -1,5 +1,11 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+function largeChatHistory(action, value) {
+    const result = ipcRenderer.sendSync('cloud:large-history', action, value);
+    if (result?.error) throw new Error(result.error);
+    return result?.value;
+}
+
 contextBridge.exposeInMainWorld("electronAPI", {
     isElectron: true,
     countContextTokens: (text, model) => ipcRenderer.invoke('context:count', [text], model).then(result => result.counts[0]),
@@ -18,6 +24,40 @@ contextBridge.exposeInMainWorld("electronAPI", {
     openPreferences: () => ipcRenderer.invoke('preferences:open'),
     closePreferences: () => ipcRenderer.invoke('preferences:close'),
     getPreferencesState: () => ipcRenderer.invoke('preferences:state'),
+    openAccount: () => ipcRenderer.invoke('cloud:open-account'),
+    getCloudStatus: () => ipcRenderer.invoke('cloud:status'),
+    readLargeChatHistory: () => largeChatHistory('read'),
+    saveLargeChatHistory: value => largeChatHistory('write', value),
+    clearLargeChatHistory: () => largeChatHistory('clear'),
+    clearVoiceRecordHistory: () => ipcRenderer.invoke('cloud:clear-voice-records'),
+    cloudRequest: (operation, owner, argument) => ipcRenderer.invoke('cloud:request', operation, owner, argument),
+    publishCloudStatus: status => ipcRenderer.send('cloud:sync-status', status),
+    completeCloudControl: (id, result) => ipcRenderer.send('cloud:control-result', id, result),
+    onCloudStatus: callback => {
+        const listener = (_event, value) => callback(value);
+        ipcRenderer.on('cloud:state-changed', listener);
+        return () => ipcRenderer.removeListener('cloud:state-changed', listener);
+    },
+    onCloudControl: callback => {
+        const listener = (_event, value) => callback(value);
+        ipcRenderer.on('cloud:control', listener);
+        return () => ipcRenderer.removeListener('cloud:control', listener);
+    },
+    chooseChatArchive: () => ipcRenderer.invoke('chat-archive:pick'),
+    exportChatArchive: () => ipcRenderer.invoke('chat-archive:export'),
+    onChatArchiveAction: callback => {
+        const listener = (_event, action) => callback(action);
+        ipcRenderer.on('chat-archive:action', listener);
+        return () => ipcRenderer.removeListener('chat-archive:action', listener);
+    },
+    readChatArchiveChunk: (id, offset) => ipcRenderer.invoke('chat-archive:read', id, offset),
+    closeChatArchive: id => ipcRenderer.invoke('chat-archive:close', id),
+    publishChatArchiveStatus: value => ipcRenderer.send('chat-archive:status', value),
+    onChatArchiveStatus: callback => {
+        const listener = (_event, value) => callback(value);
+        ipcRenderer.on('chat-archive:status', listener);
+        return () => ipcRenderer.removeListener('chat-archive:status', listener);
+    },
     ...(process.argv.includes('--aiui-memory-store') ? {
         requestMemory: (operation, payload) => ipcRenderer.sendSync('memory:request', operation, payload)
     } : {}),

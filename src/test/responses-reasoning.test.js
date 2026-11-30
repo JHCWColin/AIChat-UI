@@ -29,7 +29,7 @@ function fixture(response) {
         processedReplaceCount: 0, sessionReplaceBlocks: [], streamBytesReceived: 0, currentTemp: 0.7, maxTokensLimit: 0,
         developerModeEnabled: false, logLevel: "info", lastPromptCacheDebug: null,
         document: { getElementById(id) { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); } },
-        localStorage: { getItem: () => null, setItem() {} },
+        localStorage: { getItem: () => null, setItem() {} }, largeChatHistory: null,
         getBaseURL: () => options.baseURL, getRequestEndpoint: () => options.endpoint,
         buildCompactedChatMessages: value => value.messages, getPromptCacheKeyForChat: () => "",
         appendMessageToUI: node, setCanvasEditable() {}, logPromptCacheDebug() {}, appendLog() {},
@@ -46,7 +46,7 @@ function fixture(response) {
         "getStreamingErrorMessage", "extractNonStreamingResponseText", "buildSingleApiMessage",
         "buildAPIMessagesWithTemp", "buildAPIMessagesWithContext", "buildResponsesInputFromMessages",
         "buildMessagesPayloadFromBase", "buildMessagesContentBlocks", "toAnthropicImageBlock",
-        "buildRequestPayloadForEndpoint", "prepareAssistantCode", "requestAI",
+        "buildRequestPayloadForEndpoint", "prepareAssistantCode", "requestAI", "saveChatsToStorage",
         "isGeminiEndpoint", "isOllamaEndpoint", "toGeminiParts", "buildGeminiPayloadFromBase", "buildOllamaPayloadFromBase",
         "extractGeminiStreamUpdate", "extractGeminiOutputText", "extractOllamaStreamUpdate", "extractOllamaOutputText"].map(extract).join("\n"), context);
     return { context, chat, requests };

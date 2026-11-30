@@ -136,7 +136,7 @@
             };
         });
         try {
-            localStorage.setItem("ai_chats", JSON.stringify(serializable));
+            saveChatsToStorage(serializable);
         } catch (error) {
             appendLog("error", `Agent 会话持久化失败：${error.message}`);
         }
@@ -2854,6 +2854,13 @@
     window.buildAgentMessagesForContextEstimate = (chat, model) => buildAgentMessages(chat, { model, estimateOnly: true });
     window.submitGatewayAgentMessage = submitGatewayAgentMessage;
     window.getAgentStoredResult = key => agentResultStore.get(key);
+    window.clearCloudAgentHistory = () => agentPlansByChat.clear();
+    window.restoreCloudAgentHistory = async () => {
+        window.clearCloudAgentHistory();
+        await hydrateAgentToolResults();
+        const chat = chats.find(item => item.id === activeChatId);
+        if (chat?.agentEnabled) await renderMessagesWithResolvedRefs(chat.messages, true);
+    };
     // The gateway reads only the active reasoning text, never raw model payloads.
     window.getGatewayAgentThinkingState = () => agentLiveThinkingRow && agentTaskChatId ? {
         chatId: String(agentTaskChatId), id: agentLiveThinkingRow.gatewayThinkingId,

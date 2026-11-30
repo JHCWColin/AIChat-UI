@@ -1,16 +1,26 @@
 (() => {
     'use strict';
     const $ = id => document.getElementById(id);
+    const bridge = window.electronAPI;
+    const preferences = new URLSearchParams(location.search).has('preferences');
     let archiveBusy = false;
+    function showStatus({ message, busy }) {
+        if (message) $('archive-status').textContent = message;
+        $('archive-import').disabled = busy;
+        $('archive-export').disabled = busy;
+    }
+    function status(message, busy) {
+        const value = { message, busy };
+        showStatus(value);
+        if (!preferences) bridge?.publishChatArchiveStatus?.(value);
+    }
     function finishProgress() {
         archiveBusy = false;
-        const trigger = $('chat-archive-btn');
-        if (trigger) trigger.disabled = false;
+        status('', false);
     }
     async function beginProgress(action) {
         archiveBusy = true;
-        const trigger = $('chat-archive-btn');
-        if (trigger) trigger.disabled = true;
+        status(action + '记录 · 准备中', true);
         let lastPaint = 0, current = 0;
         const label = document.createElement('div'); label.className = 'archive-progress-label';
         const track = document.createElement('div'); track.className = 'archive-progress-track';
@@ -22,7 +32,10 @@
             if (!notification.contains(track)) { showVoiceNotification('',false,0,true); notification.append(label,track); }
             label.textContent = `${action}记录 · ${stage} ${current}%`;
             track.setAttribute('aria-valuenow',String(current)); fill.style.width = `${current}%`;
-            if (Date.now()-lastPaint>=32) { lastPaint=Date.now(); await new Promise(resolve => setTimeout(resolve,0)); }
+            if (Date.now()-lastPaint>=32) {
+                lastPaint=Date.now(); status(label.textContent, true);
+                await new Promise(resolve => setTimeout(resolve,0));
+            }
         }
         await update(0,'准备中');
         await new Promise(resolve => setTimeout(resolve,16));
@@ -70,19 +83,23 @@
             return zip;
     }
     async function exportChats() {
-        if (archiveBusy) return;
+        if (archiveBusy || document.body.inert) return;
         try {
             const progress = await beginProgress('导出');
             const zip = await buildArchive(progress);
             const blob = await zip.generateAsync({ type:'blob',compression:'DEFLATE',compressionOptions:{ level:6 } },metadata => { void progress(50+metadata.percent*.48,'压缩 ZIP'); });
             await progress(100,'完成');
             const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `AIUI-chats-${new Date().toISOString().slice(0,10)}.zip`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url),30000);
-            showVoiceNotification(`已导出 ${chats.length} 个会话`,false,3000);
-        } catch (error) { showVoiceNotification(`导出失败：${error.message}`,true,5000); }
+            const message = `已导出 ${chats.length} 个会话`;
+            status(message, false); showVoiceNotification(message,false,3000);
+        } catch (error) {
+            const message = `导出失败：${error.message}`;
+            status(message, false); showVoiceNotification(message,true,5000);
+        }
         finally { finishProgress(); }
     }
     async function importChats(file) {
-        if (archiveBusy) return;
+        if (archiveBusy || document.body.inert) return;
         try {
             if (isGenerating || window.isAgentTaskRunning?.()) throw new Error('请在当前任务结束后导入');
             if (file.size > 512*1024*1024) throw new Error('存档超过 512 MB');
@@ -133,7 +150,7 @@
                     const hash = await digest(clean); const occurrence = (occurrences.get(hash) || 0)+1; occurrences.set(hash,occurrence);
                     if ((existingHashes.get(hash) || 0) >= occurrence) continue;
                     if (clean.status === 'running') { clean.status = 'done'; clean.importedInterrupted = true; }
-                    if (clean.toolId) clean.toolId = `import-${crypto.randomUUID()}`;
+                    if (clean.toolId) clean.toolId = 'import-' + (await digest([target.id, clean.toolId, hash, occurrence])).slice(0, 32);
                     delete clean.contentRef; delete clean.executionId;
                     target.messages.push(clean); addedMessages++;
                 }
@@ -147,37 +164,65 @@
                 await progress(72+ ++imageCompleted/imageTotal*18,'保存图片');
             }
             await progress(94,'保存会话');
-            localStorage.setItem('ai_chats',JSON.stringify(staged)); chats = staged;
+            saveChatsToStorage(staged); chats = staged;
             renderChatHistory(); const active = chats.find(chat => chat.id === activeChatId); if (active) await renderMessagesWithResolvedRefs(active.messages);
             await progress(100,'完成');
-            window.electronAPI?.preferencesChanged(); showVoiceNotification(`已追加 ${addedChats} 个会话、${addedMessages} 条消息`,false,4000); updateTokenEstimate();
-        } catch (error) { showVoiceNotification(`导入失败：${error.message}`,true,5000); }
+            const message = `已追加 ${addedChats} 个会话、${addedMessages} 条消息`;
+            bridge?.preferencesChanged(); status(message,false); showVoiceNotification(message,false,4000); updateTokenEstimate();
+        } catch (error) {
+            const message = `导入失败：${error.message}`;
+            status(message,false); showVoiceNotification(message,true,5000);
+        }
         finally { finishProgress(); }
     }
-    window.addEventListener('load',() => {
-        // Archive operations run in the main window, with its live result store.
-        if (new URLSearchParams(location.search).has('preferences')) return;
-        const trigger = document.createElement('button');
-        trigger.type = 'button';
-        trigger.id = 'chat-archive-btn';
-        trigger.className = $('agent-gateway-btn').className;
-        trigger.innerHTML = '<i data-lucide="archive" class="w-5 h-5"></i><span class="text-sm">导入 / 导出记录</span>';
-        trigger.setAttribute('aria-haspopup', 'dialog');
-        trigger.setAttribute('aria-controls', 'chat-archive-menu');
-        trigger.setAttribute('aria-expanded', 'false');
-        const { createPopover, openChoice, closeChoices } = window.AIUIEnhancements;
-        const menu = createPopover('聊天记录');
-        menu.id = 'chat-archive-menu';
-        menu.innerHTML = `<div class="choice-options">
-            <button class="choice-option" type="button" data-archive-action="import"><i data-lucide="file-input"></i> 导入记录</button>
-            <button class="choice-option" type="button" data-archive-action="export"><i data-lucide="file-output"></i> 导出记录</button>
-        </div>`;
-        const input = document.createElement('input'); input.type = 'file'; input.accept = '.zip'; input.hidden = true; input.onchange = async () => { if (input.files[0]) await importChats(input.files[0]); input.value = ''; };
-        trigger.onclick = () => { if (!archiveBusy) openChoice(menu, trigger); };
-        menu.querySelector('[data-archive-action="import"]').onclick = () => { closeChoices(true); input.click(); };
-        menu.querySelector('[data-archive-action="export"]').onclick = () => { closeChoices(true); void exportChats(); };
-        $('sidebar').lastElementChild.prepend(trigger,input);
-        lucide.createIcons();
-    });
-    window.AIUIChatArchive = { materialize,importChats,exportChats,buildArchive };
+    async function handleRequest(action) {
+        if (action.type === 'export') return exportChats();
+        let file;
+        let reading = false;
+        try {
+            if (archiveBusy) return;
+            if (document.body.inert) {
+                status('请在本机记录清理完成后重试。', false);
+                return;
+            }
+            archiveBusy = reading = true;
+            status('正在读取存档…', true);
+            const chunks = [];
+            for (let offset = 0; offset < action.size;) {
+                const chunk = await bridge.readChatArchiveChunk(action.id, offset);
+                chunks.push(chunk);
+                offset += chunk.byteLength;
+            }
+            file = new File(chunks, 'records.zip');
+        } catch (error) {
+            status('读取存档失败：' + error.message, false);
+        } finally {
+            void bridge.closeChatArchive(action.id).catch(() => {});
+            if (reading) finishProgress();
+        }
+        if (file) await importChats(file);
+    }
+    const input = $('archive-input');
+    if (preferences && bridge?.chooseChatArchive) {
+        bridge.onChatArchiveStatus(showStatus);
+        async function choose(command) {
+            showStatus({ busy: true });
+            try {
+                if (await command() === false) showStatus({ busy: false });
+            } catch (error) {
+                showStatus({ message: error.message.replace(/^Error invoking remote method '[^']+': Error: /, ''), busy: false });
+            }
+        }
+        $('archive-import').onclick = () => choose(bridge.chooseChatArchive);
+        $('archive-export').onclick = () => choose(bridge.exportChatArchive);
+    } else {
+        bridge?.onChatArchiveAction?.(action => void handleRequest(action));
+        $('archive-import').onclick = () => input.click();
+        $('archive-export').onclick = () => void exportChats();
+        input.onchange = async () => {
+            if (input.files[0]) await importChats(input.files[0]);
+            input.value = '';
+        };
+    }
+    window.AIUIChatArchive = { materialize,importChats,exportChats,buildArchive,isBusy: () => archiveBusy };
 })();

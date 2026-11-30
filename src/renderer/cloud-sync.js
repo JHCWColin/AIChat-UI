@@ -1,0 +1,511 @@
+(() => {
+    'use strict';
+    const api = window.electronAPI;
+    if (!api?.cloudRequest || new URLSearchParams(location.search).has('preferences')) return;
+    const local = window.AIUICloudLocal;
+    const { canonical, digest, projectChat, withLocalFields, isHistory, mergeChat, mergeMemory, stripPrivate } = window.AIUICloudRecords;
+    const memoryKey = 'memory:user';
+    const stateKey = 'account';
+    const pollMs = 30000;
+    const interrupted = Symbol('interrupted');
+    const retry = Symbol('retry');
+    const island = document.getElementById('cloud-sync-island');
+    const islandStage = document.getElementById('cloud-sync-stage');
+    const islandProgress = document.getElementById('cloud-sync-progress');
+    const thumbnail = document.getElementById('account-thumbnail');
+    let owner;
+    let accountChanging = false;
+    let paused = false;
+    let timer;
+    let running;
+    let pending = false;
+    let initialized = false;
+    let attempt = 0;
+    let state;
+    let phase = 'idle';
+    let failure = '';
+    let affected = new Set();
+    let linked = new Set();
+    let islandDismissed = false;
+    let thumbnailSource;
+
+    const call = (operation, argument, account = owner) => api.cloudRequest(operation, account, argument);
+    const isBusy = () => Boolean(isGenerating || contextCompactionRunning || window.isAgentTaskRunning?.()
+        || window.AIUIChatArchive?.isBusy() || window._audioChatRunning || window._desktopWorkRunning);
+    const kindOf = key => key.split(':', 1)[0];
+    async function pack(value) {
+        const json = canonical(value);
+        return { value, json, hash: await digest(json) };
+    }
+    function report(next, detail = '', force = false) {
+        if (next !== 'running') island.hidden = true;
+        if (!force && phase === next && failure === detail && next !== 'ok') return;
+        phase = next;
+        failure = detail;
+        api.publishCloudStatus({ phase, error: failure, lastSync: state?.owner === owner ? state?.lastSync : null, retained: Boolean(state?.owner) });
+        refreshIcons();
+    }
+    function showProgress(text, value) {
+        if (islandDismissed) return;
+        if (islandStage.textContent !== text) islandStage.textContent = text;
+        if (value == null) islandProgress.removeAttribute('value');
+        else islandProgress.value = Math.max(islandProgress.value, Math.floor(value));
+        island.hidden = false;
+    }
+    function notify(text, error = false) {
+        if (window.AIUIChatArchive?.isBusy()) {
+            setTimeout(() => notify(text, error), 1500);
+            return;
+        }
+        showVoiceNotification(text, error, error ? 5800 : 3200);
+    }
+    async function snapshot() {
+        const raw = readChatsFromStorage();
+        const existing = JSON.parse(raw || '[]');
+        if (!Array.isArray(existing)) throw new Error('本机会话记录格式无效');
+        const records = new Map();
+        for (const chat of existing.filter(isHistory)) {
+            const key = 'chat:' + chat.id;
+            if (records.has(key)) throw new Error('本机有重复的会话 ID，请检查导入记录');
+            records.set(key, await pack(projectChat(chat)));
+        }
+        const memory = await call('memory-read');
+        if (memory) records.set(memoryKey, await pack(memory));
+        return { raw, existing, records, memory };
+    }
+    async function collect(account, cursor) {
+        const changes = new Map();
+        for (;;) {
+            const rows = await call('changes', cursor, account);
+            checkScope(account);
+            if (rows.length && island.hidden && !islandDismissed) showProgress('正在读取云端更新…');
+            for (const row of rows) {
+                if (!Number.isSafeInteger(row.revision) || row.revision <= cursor) throw new Error('云端版本记录无效');
+                cursor = row.revision;
+                changes.set(row.record_key, row);
+            }
+            if (rows.length < 200) return { changes, cursor };
+            checkScope(account);
+        }
+    }
+    async function unpack(row, account) {
+        if (!row.hash) return null;
+        const json = await call('download', row, account);
+        return { hash: row.hash, json, value: JSON.parse(json) };
+    }
+    function checkScope(account) {
+        if (account !== owner || paused) throw interrupted;
+    }
+    function assertSnapshot(before, account) {
+        checkScope(account);
+        if (isBusy() || readChatsFromStorage() !== before.raw) throw retry;
+    }
+    function acknowledge(row, data) {
+        return { revision: row.revision, hash: row.hash, parts: row.parts, ...(data ? { json: data.json } : {}) };
+    }
+    async function addConflict(target, data) {
+        if (!data) return;
+        const chat = { ...data.value };
+        chat.id = (await digest(chat.id + ':' + data.hash)).slice(0, 32);
+        if (target.has('chat:' + chat.id)) return;
+        chat.title = (chat.title || '新对话') + '（冲突副本）';
+        target.set('chat:' + chat.id, await pack(chat));
+    }
+    async function reconcile(account, before, saved, changes) {
+        const records = new Map(before.records);
+        const manifest = { ...saved };
+        const chatKeys = new Set([...records.keys()].filter(key => kindOf(key) === 'chat'));
+        let received = 0;
+        for (const [key, row] of changes) {
+            checkScope(account);
+            showProgress('正在下载云端记录…', 10 + 32 * received++ / changes.size);
+            if (kindOf(key) !== 'chat' && key !== memoryKey) {
+                manifest[key] = acknowledge(row);
+                continue;
+            }
+            const here = records.get(key) || null;
+            const base = saved[key];
+            const remote = row.hash && here?.hash === row.hash ? here : await unpack(row, account);
+            const locallyChanged = (here?.hash || null) !== (base?.hash || null);
+            if (remote && kindOf(key) === 'chat') {
+                const portable = projectChat(remote.value);
+                if ('chat:' + portable.id !== key || canonical(portable) !== remote.json) throw new Error('云端会话格式无效');
+            }
+            manifest[key] = acknowledge(row, remote);
+            if (!locallyChanged || row.hash === (here?.hash || null)) {
+                if (remote) records.set(key, remote);
+                else records.delete(key);
+            } else if (key === memoryKey) {
+                if (remote && here) records.set(key, await pack(mergeMemory(base?.json && JSON.parse(base.json), remote.value, here.value)));
+                else if (!here) records.delete(key);
+            } else if (remote && here) {
+                const merged = mergeChat(base?.json && JSON.parse(base.json), remote.value, here.value);
+                records.set(key, merged ? await pack(merged) : remote);
+                if (!merged) await addConflict(records, here);
+            } else {
+                records.delete(key);
+                if (base?.hash || remote) await addConflict(records, remote || here);
+            }
+        }
+
+        // Archives with different IDs may nevertheless contain exactly the same conversation.
+        if (changes.size) {
+            const cloud = new Set();
+            const fingerprint = ({ value }) => {
+                const { id, updatedAt, ...content } = value;
+                return canonical(content);
+            };
+            for (const [key, data] of records) {
+                if (kindOf(key) === 'chat' && manifest[key]?.hash === data.hash) cloud.add(fingerprint(data));
+            }
+            for (const key of chatKeys) {
+                if (!manifest[key] && records.has(key) && cloud.has(fingerprint(records.get(key)))) records.delete(key);
+            }
+        }
+        return { records, manifest };
+    }
+    async function prepareAttachments(account, records, manifest, saved, remoteChanges) {
+        const refs = new Set();
+        for (const [key, record] of records) {
+            if (kindOf(key) === 'chat') for (const ref of local.attachments(record.value)) refs.add(ref);
+        }
+        const unused = new Set();
+        for (const [key, old] of Object.entries(saved)) {
+            if (kindOf(key) !== 'chat' || !old.json || old.hash === records.get(key)?.hash) continue;
+            for (const ref of local.attachments(JSON.parse(old.json))) {
+                if (!refs.has(ref) && manifest[ref]?.hash) unused.add(ref);
+            }
+        }
+        const available = new Set();
+        for (const kind of ['image', 'voice', 'tool']) {
+            for (const id of await local.allKeys(kind)) available.add(kind + ':' + id);
+        }
+        const uploads = [];
+        let scanned = 0;
+        for (const key of refs) {
+            checkScope(account);
+            showProgress('正在同步附件…', 44 + 24 * scanned++ / refs.size);
+            const row = manifest[key];
+            if (row?.hash) {
+                if (!available.has(key) || remoteChanges.has(key)) {
+                    const remote = await unpack(row, account);
+                    await local.storeAsset(key, remote.value);
+                }
+                continue;
+            }
+            const value = await local.readAsset(key);
+            if (!value) throw new Error('找不到某条会话的' + ({ image: '图片', voice: '语音', tool: '工具结果' })[kindOf(key)] + '附件。');
+            const portable = JSON.parse(JSON.stringify(value, stripPrivate));
+            const data = await pack(portable);
+            uploads.push([key, data]);
+        }
+        return { uploads, unused };
+    }
+    async function applyLocal(account, before, records) {
+        assertSnapshot(before, account);
+        const plannedMemory = records.get(memoryKey);
+        if ((before.records.get(memoryKey)?.hash || null) !== (plannedMemory?.hash || null)) {
+            if (!await call('memory-write', { expected: before.memory, value: plannedMemory?.value || null }, account)) throw retry;
+            assertSnapshot(before, account);
+        }
+        const localChats = new Map(chats.map(chat => [String(chat.id), chat]));
+        const result = [];
+        let chatChanges = false;
+        for (const original of before.existing) {
+            const key = 'chat:' + original.id;
+            const current = localChats.get(String(original.id)) || original;
+            if (!isHistory(original)) {
+                if (!records.has(key)) result.push(current);
+                continue;
+            }
+            const next = records.get(key);
+            if (next?.hash === before.records.get(key)?.hash) result.push(current);
+            else if (next) result.push(withLocalFields(next.value, current));
+            if (next?.hash !== before.records.get(key)?.hash) chatChanges = true;
+        }
+        for (const [key, next] of records) {
+            if (kindOf(key) !== 'chat' || before.records.has(key)) continue;
+            result.push(withLocalFields(next.value, localChats.get(next.value.id)));
+            chatChanges = true;
+        }
+        if (!chatChanges) return;
+        result.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        const previousActive = chats.find(chat => chat.id === activeChatId);
+        saveChatsToStorage(result, false);
+        chats = result;
+        const active = chats.find(chat => chat.id === activeChatId);
+        if (active !== previousActive) {
+            if (isImageMode && (!active || active.agentEnabled)) exitImageMode();
+            if (active) switchChat(active.id, { preserveDraft: true });
+            else if (chats.length) switchChat(chats[0].id);
+            else createNewChat();
+        }
+        renderChatHistory();
+        await window.restoreCloudAgentHistory?.();
+    }
+
+    async function syncPass(account, manual) {
+        const before = await snapshot();
+        checkScope(account);
+        let { cursor, records: saved } = state;
+        const remote = await collect(account, cursor);
+        cursor = remote.cursor;
+        checkScope(account);
+        if (remote.changes.size) report('running');
+        const { records, manifest } = await reconcile(account, before, saved, remote.changes);
+        const changed = [];
+        for (const key of new Set([...Object.keys(manifest), ...records.keys()])) {
+            if (kindOf(key) !== 'chat' && key !== memoryKey) continue;
+            const data = records.get(key) || null;
+            if ((data?.hash || null) !== (manifest[key]?.hash || null)) changed.push([key, data]);
+        }
+        const hasWork = Boolean(remote.changes.size || changed.length);
+        if (!hasWork && state.lastSync && !manual) return false;
+        affected = new Set([...before.records.keys(), ...records.keys(), ...remote.changes.keys()]);
+        report('running', '', true);
+        showProgress('正在检查附件…', 43);
+        const { uploads, unused } = await prepareAttachments(account, records, manifest, saved, remote.changes);
+        showProgress('正在保存本机更新…', 69);
+        // Write downloaded attachments and records locally before advancing the pull cursor.
+        await applyLocal(account, before, records);
+        checkScope(account);
+        await saveState({ ...state, records: manifest, cursor });
+        const queue = [...uploads, ...changed, ...Array.from(unused, key => [key, null])];
+        let uploaded = 0;
+        for (let i = 0; i < queue.length; i += 400) {
+            const slice = queue.slice(i, i + 400);
+            const batch = [];
+            const staged = new Map();
+            for (const [key, data] of slice) {
+                checkScope(account);
+                showProgress('正在上传云端记录…', 72 + 23 * uploaded++ / queue.length);
+                let parts = data && staged.get(data.hash);
+                if (data && !parts) {
+                    parts = await call('stage', { hash: data.hash, json: data.json }, account);
+                    staged.set(data.hash, parts);
+                }
+                batch.push({ record_key: key, hash: data?.hash || null, parts: parts || 0, expected: manifest[key]?.revision || 0 });
+            }
+            checkScope(account);
+            showProgress('正在提交云端更新…', 72 + 25 * uploaded / queue.length);
+            const written = await call('apply', { after: cursor, changes: batch }, account);
+            if (written == null) throw retry;
+            checkScope(account);
+            const payloads = new Map(slice);
+            for (const row of written) {
+                const data = kindOf(row.record_key) === 'chat' || row.record_key === memoryKey ? payloads.get(row.record_key) : undefined;
+                manifest[row.record_key] = acknowledge(row, data);
+                cursor = Math.max(cursor, row.revision);
+            }
+            await saveState({ ...state, cursor, records: manifest });
+        }
+        return hasWork || uploads.length > 0 || !state.lastSync;
+    }
+    async function saveState(next) {
+        await local.write(stateKey, next);
+        state = next;
+        linked = new Set(Object.entries(next.records).filter(([key, row]) => kindOf(key) === 'chat' && row.hash).map(([key]) => key));
+    }
+    async function sync(account, manual) {
+        try {
+            state = await local.read(stateKey);
+            checkScope(account);
+            if (state?.owner && state.owner !== account) {
+                throw new Error('此设备保留了其他账号的记录。请登录原账号，或退出时选择删除本机记录，再同步此账号。');
+            }
+            if (!state) await saveState({ owner: account, cursor: 0, records: {}, lastSync: null });
+            let worked;
+            for (let index = 0; ; index++) {
+                try { worked = await syncPass(account, manual); break; }
+                catch (error) {
+                    if (error !== retry || isBusy()) throw error;
+                    if (index >= 3) throw new Error('同步时本机或云端记录仍在更新，请稍后重试。');
+                }
+            }
+            checkScope(account);
+            if (worked || manual) {
+                await saveState({ ...state, lastSync: Date.now() });
+                checkScope(account);
+                if (!islandDismissed) notify('云端同步成功');
+            }
+            attempt = 0;
+            affected.clear();
+            report('ok');
+        } catch (error) {
+            if (error === interrupted || account !== owner || paused) return;
+            if (error === retry) {
+                pending = true;
+                report('waiting');
+                return;
+            }
+            attempt++;
+            if (!affected.size && state?.owner === account) {
+                affected = new Set(chats.filter(isHistory).map(chat => 'chat:' + chat.id));
+            }
+            const message = String(error.message || error).replace(/^Error invoking remote method '[^']+': Error: /, '').slice(0, 800);
+            report('failed', message);
+            if (!islandDismissed) notify('云端同步失败，点击会话云图标或打开账号查看详情', true);
+        }
+    }
+
+    function schedule(delay = pollMs) {
+        clearTimeout(timer);
+        if (!initialized || !owner || paused || accountChanging) return;
+        timer = setTimeout(() => void run(), delay);
+    }
+    async function run(manual = false) {
+        if (!owner || paused) return;
+        if (running) { if (manual) await running; return; }
+        if (isBusy()) {
+            report('waiting');
+            schedule(1500);
+            return;
+        }
+        pending = false;
+        islandDismissed = false;
+        islandProgress.removeAttribute('value');
+        if (manual) {
+            report('running');
+            showProgress('正在检查同步记录…');
+        }
+        running = sync(owner, manual);
+        try { await running; }
+        finally {
+            island.hidden = true;
+            running = null;
+            schedule(pending ? 1500 : Math.min(180000, pollMs * 2 ** Math.min(attempt, 3)));
+        }
+    }
+    async function wipe() {
+        if (isBusy()) throw new Error('请在当前会话任务和存档操作结束后删除本机记录');
+        document.body.inert = true;
+        await Promise.all([local.clear(), call('memory-clear')]);
+        localStorage.removeItem('applied_audio_sessions');
+        localStorage.removeItem('log_records');
+        clearChatsFromStorage();
+        logRecords = [];
+        chats = [];
+        activeChatId = null;
+        resetInputState();
+        clearAttachments();
+        voiceReplayController?.stop();
+        linked.clear();
+        affected.clear();
+        state = null;
+        if (isImageMode) exitImageMode();
+        window.clearCloudAgentHistory?.();
+        createNewChat();
+    }
+    async function control({ id, action }) {
+        if (action === 'resume') {
+            document.body.inert = false;
+            paused = false;
+            schedule(1500);
+            return;
+        }
+        try {
+            if (action === 'sync') {
+                if (isBusy()) throw new Error('请在当前会话任务结束后同步');
+                void run(true);
+            } else if (action === 'clear-voice') {
+                if (paused || isBusy()) throw new Error('请在当前会话任务结束后删除语音记录');
+                paused = true;
+                try {
+                    await running;
+                    if (isBusy()) throw new Error('请在当前会话任务结束后删除语音记录');
+                    await clearVoiceRecordHistory();
+                } finally {
+                    paused = false;
+                    schedule(1500);
+                }
+            } else {
+                paused = true;
+                clearTimeout(timer);
+                await running;
+                if (action === 'wipe') await wipe();
+                report('idle', '', true);
+            }
+            api.completeCloudControl(id, {});
+        } catch (error) {
+            api.completeCloudControl(id, { error: error.message });
+        }
+    }
+    function onStatus(status) {
+        accountChanging = status.changingAccount;
+        const label = document.getElementById('account-label');
+        label.textContent = status.user?.nickname || '未登录';
+        label.title = label.textContent;
+        if (thumbnailSource !== status.user?.avatar) {
+            thumbnailSource = status.user?.avatar;
+            thumbnail.hidden = true;
+            if (thumbnailSource) thumbnail.src = thumbnailSource;
+            else thumbnail.removeAttribute('src');
+        }
+        if (owner === status.user?.id) return;
+        owner = status.user?.id;
+        linked.clear();
+        affected.clear();
+        attempt = 0;
+        report('idle', '', true);
+        schedule(100);
+        refreshIcons();
+    }
+    function cloudButton(chat) {
+        const key = 'chat:' + chat.id;
+        const status = owner && (affected.has(key) && phase === 'failed' ? 'failed'
+            : affected.has(key) && phase === 'running' ? 'running' : linked.has(key) ? 'ok' : '');
+        if (!status) return null;
+        const button = document.createElement('button');
+        const name = { ok: '已同步到云端', running: '正在同步', failed: '同步失败，查看原因' }[status];
+        button.type = 'button';
+        button.className = 'chat-cloud-status';
+        button.dataset.phase = status;
+        button.title = status === 'failed' ? name + '：' + failure : name;
+        button.setAttribute('aria-label', button.title);
+        button.innerHTML = '<i data-lucide="' + { ok: 'cloud', running: 'cloud-upload', failed: 'cloud-alert' }[status] + '"></i>';
+        button.onclick = () => void api.openAccount();
+        return button;
+    }
+    function refreshIcons() {
+        for (const entry of document.querySelectorAll('.history-entry[data-chat-id]')) {
+            const existing = entry.querySelector('.chat-cloud-status');
+            const button = cloudButton({ id: entry.dataset.chatId });
+            if (existing && button && existing.title === button.title) continue;
+            if (existing) existing.remove();
+            if (button) entry.append(button);
+        }
+        lucide.createIcons();
+    }
+
+    window.AIUICloudSync = {
+        cloudButton,
+        changed() {
+            pending = true;
+            if (!running) schedule(1800);
+        },
+        async start() {
+            if (initialized) return;
+            const button = document.getElementById('account-btn');
+            thumbnail.onload = () => { if (thumbnailSource) thumbnail.hidden = false; };
+            thumbnail.onerror = () => { thumbnail.hidden = true; };
+            document.getElementById('cloud-sync-hide').onclick = () => {
+                islandDismissed = true;
+                island.hidden = true;
+            };
+            button.hidden = false;
+            button.onclick = () => api.openAccount().catch(error => showVoiceNotification(error.message, true, 4000));
+            api.onCloudControl(value => void control(value));
+            api.onCloudStatus(onStatus);
+            api.onMemoryChanged(() => window.AIUICloudSync.changed());
+            window.addEventListener('online', () => schedule(100));
+            initialized = true;
+            try {
+                state = await local.read(stateKey);
+                onStatus(await api.getCloudStatus());
+                api.publishCloudStatus({ phase, lastSync: state?.owner === owner ? state?.lastSync : null, retained: Boolean(state?.owner) });
+            } catch (error) {
+                showVoiceNotification('无法初始化账号与同步：' + error.message, true, 5000);
+            }
+        }
+    };
+})();

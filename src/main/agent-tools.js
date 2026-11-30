@@ -708,6 +708,11 @@ class AgentWorkspaceStore {
         await this.save();
         return true;
     }
+
+    async clear() {
+        await fs.rm(this.filePath, { force: true });
+        this.bindings = {};
+    }
 }
 
 function killProcessTree(child) {
