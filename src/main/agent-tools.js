@@ -296,6 +296,28 @@ async function writeFile(workspacePath, args = {}) {
     }
 }
 
+async function previewWrite(workspacePath, filePath, content) {
+    const maxBytes = 2 * 1024 * 1024;
+    const { targetPath } = await resolveWorkspacePath(workspacePath, filePath, { allowMissing: true });
+    let file;
+    try {
+        if (!(await fs.stat(targetPath)).isFile()) return null;
+        file = await fs.open(targetPath, "r");
+        const stat = await file.stat();
+        if (!stat.isFile()) return null;
+        if (typeof content !== "string" || Buffer.byteLength(content) > maxBytes || stat.size > maxBytes) return { created: false };
+        const bytes = Buffer.alloc(stat.size);
+        const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+        const { addedLines, removedLines } = buildLineDiff(bytes.toString("utf8", 0, bytesRead), content);
+        return { created: false, addedLines, removedLines };
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        return { created: true, addedLines: splitTextLines(content).length, removedLines: 0 };
+    } finally {
+        await file?.close();
+    }
+}
+
 function countOccurrences(content, oldText) {
     let count = 0;
     let cursor = 0;
@@ -1547,6 +1569,7 @@ module.exports = {
     buildLineDiff,
     readFileRange,
     writeFile,
+    previewWrite,
     editFile,
     multiEditFile,
     globFiles,

@@ -359,7 +359,15 @@
             });
         };
         async function request(endpoint, signal) {
-            const base = buildPayload(payload, endpoint, { structuredInput: Boolean(tool) });
+            const build = structuredInput => {
+                const body = buildPayload(payload, endpoint, { structuredInput });
+                const mapped = window.AIUIModelCapabilities?.map(body, payload.model, endpoint, options.reasoningDepth) ?? body;
+                if (endpoint === '/chat/completions' && mapped.stream && window.AIUIRequestMetrics) {
+                    mapped.stream_options = { ...mapped.stream_options, include_usage: true };
+                }
+                return mapped;
+            };
+            const base = build(Boolean(tool));
             const post = body => send(endpoint, body, signal);
             const postWithCache = async body => endpoint === messagesEndpoint && protocol
                 ? protocol.sendMessagesWithCacheFallback(body, post) : { body, response: await post(body) };
@@ -367,7 +375,7 @@
             const result = await postWithCache(transport.declareTool(base, endpoint, tool));
             if (await transport.isUnsupportedToolError(result.response)) {
                 void result.response.body?.cancel().catch(() => {});
-                return { response: (await postWithCache(buildPayload(payload, endpoint))).response };
+                return { response: (await postWithCache(build(false))).response };
             }
             return result;
         }
@@ -394,10 +402,19 @@
         }
         const collector = tool ? transport.createCollector(endpoint) : null;
         const readOptions = { ...options, privateProtocol: Boolean(tool) };
-        const read = (response, privateCollector) => readTextResponse(response, endpoint, readOptions, privateCollector).catch(error => {
-            if (tool && error instanceof SyntaxError) throw new Error('模型返回了无效的响应格式');
-            throw error;
-        });
+        const read = async (response, privateCollector) => {
+            const metrics = window.AIUIRequestMetrics?.create();
+            let result;
+            try {
+                result = await readTextResponse(response, endpoint, readOptions, privateCollector, metrics);
+                return result;
+            } catch (error) {
+                if (tool && error instanceof SyntaxError) throw new Error('模型返回了无效的响应格式');
+                throw error;
+            } finally {
+                void window.AIUIRequestMetrics?.recordUsage('collaboration', metrics, basePayload.model, result?.text);
+            }
+        };
         const { text, wireText } = await read(turn.response, collector);
         if (!collector || options.signal?.aborted) return { text, endpoint };
         const calls = collector.finish(wireText, memory.isCall);
@@ -411,13 +428,14 @@
         return { text: (await read(await send(endpoint, followUp))).text, endpoint };
     }
 
-    async function readTextResponse(response, endpoint, options, collector) {
+    async function readTextResponse(response, endpoint, options, collector, metrics) {
         if (!response.ok) {
             const detail = await response.text().catch(() => '');
             throw new Error(`LLM API 错误 (${response.status})${detail && !options.privateProtocol ? `: ${detail.slice(0, 300)}` : ''}`);
         }
 
-        const reader = response.body?.getReader();
+        const reader = /\bapplication\/(?:json|[\w.+-]+\+json)\b/i.test(response.headers?.get("content-type") || '')
+            ? null : response.body?.getReader();
         let wireText = '';
         let text = '';
         const publish = (streaming = false) => {
@@ -428,6 +446,7 @@
         };
         if (!reader) {
             const payload = await response.json();
+            if (metrics) window.AIUIRequestMetrics.ingest(metrics, payload);
             collector?.ingest(payload);
             wireText = endpoint === '/chat/completions'
                 ? extractText(payload?.choices?.[0]?.message?.content)
@@ -448,6 +467,7 @@
             }
             collector?.ingest(payload);
             const update = extractUpdate(payload, endpoint);
+            if (metrics) window.AIUIRequestMetrics.ingest(metrics, payload, { contentDelta: update.delta, contentSnapshot: update.snapshot });
             const next = mergeText(wireText, update.delta, update.snapshot);
             if (next !== wireText) {
                 wireText = next;

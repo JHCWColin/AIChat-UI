@@ -549,9 +549,9 @@ body:is(.theme-dark,.theme-light) .agent-round-detail .agent-tool-summary {
 .agent-preview-output {
     max-height:280px;
     overflow:auto;
-    scrollbar-width:thin;
-    scrollbar-color:var(--composer-border) transparent;
+    scrollbar-width:none;
 }
+.agent-preview-output::-webkit-scrollbar { display:none; }
 .agent-tool-preview-line { min-height:1.55em; }
 .agent-tool-preview-line.add { color:var(--activity-added); }
 .agent-tool-preview-line:is(.delete,.error) { color:var(--activity-removed); }
@@ -914,3 +914,71 @@ body :is(#agent-workspace-trust-modal,#agent-yolo-warning-modal) > div {
     .agent-sidebar-metric.is-bumping .agent-sidebar-metric-value { animation: none; }
     .metric-roll-tape { transition: none !important; }
 }
+
+#section-usage {
+    color: var(--settings-text, var(--detail-text));
+}
+.usage-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+.usage-heading h3 { font-size: 18px; font-weight: 650; }
+.usage-heading p { margin-top: 4px; }
+.usage-heading p, .usage-note, .usage-cards :is(dl, p) {
+    color: var(--settings-muted, var(--detail-muted));
+    font-size: 13px;
+}
+#usage-period {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--settings-card, var(--detail-bg));
+}
+#usage-period button {
+    min-height: 31px;
+    padding: 3px 10px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    color: inherit;
+    white-space: nowrap;
+}
+#usage-period button[aria-pressed="true"] {
+    background: var(--settings-bg, var(--main-surface-bg));
+    border-color: var(--detail-line);
+    font-weight: 650;
+}
+.usage-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 12px;
+}
+.usage-cards article {
+    min-width: 0;
+    padding: 15px;
+    border: 1px solid var(--detail-line);
+    border-radius: 14px;
+    background: var(--settings-card, var(--detail-bg));
+}
+.usage-cards h4 { font-size: 15px; font-weight: 650; }
+.usage-summary { margin: 9px 0 12px; }
+.usage-summary strong {
+    color: var(--settings-text, var(--detail-text));
+    font-size: 23px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+.usage-cards dl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 9px;
+    margin: 0;
+}
+.usage-cards dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.usage-searches { padding-top: 11px; margin-top: 12px; border-top: 1px solid var(--detail-line); }
+.usage-note { margin-top: 15px; line-height: 1.65; }

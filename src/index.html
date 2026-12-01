@@ -3126,6 +3126,7 @@
     </style>
     <link rel="stylesheet" href="renderer/ui-enhancements.css">
     <script src="renderer/model-capabilities.js"></script>
+    <script src="shared/usage-buckets.js"></script>
     <script src="renderer/request-metrics.js"></script>
 </head>
 
@@ -3421,6 +3422,7 @@
                     <button data-section="tokenizer" onclick="switchSettingsSection('tokenizer', this)"><i data-lucide="braces" aria-hidden="true"></i><span>Tokenizer</span></button>
                     <button data-section="context-capacity" onclick="switchSettingsSection('context-capacity', this)"><i data-lucide="gauge" aria-hidden="true"></i><span>上下文容量</span></button>
                     <button data-section="agent" onclick="switchSettingsSection('agent', this)"><i data-lucide="bot" aria-hidden="true"></i><span>Agent</span></button>
+                    <button data-section="usage" onclick="switchSettingsSection('usage', this)"><i data-lucide="chart-no-axes-column" aria-hidden="true"></i><span>统计信息</span></button>
                     <button data-section="archive" onclick="switchSettingsSection('archive', this)"><i data-lucide="archive" aria-hidden="true"></i><span>导入导出</span></button>
                     <button data-section="advanced" onclick="switchSettingsSection('advanced', this)"><i data-lucide="bug" aria-hidden="true"></i><span>开发调试</span></button>
                     <button data-section="guide" onclick="switchSettingsSection('guide', this)"><i data-lucide="book-open" aria-hidden="true"></i><span>使用指导</span></button>
@@ -3428,6 +3430,22 @@
                 </nav>
             </aside>
             <div class="flex-grow p-5 settings-body-inner">
+                <section id="section-usage" class="settings-content-section" aria-labelledby="usage-heading">
+                    <div class="usage-heading">
+                        <div>
+                            <h3 id="usage-heading">统计信息</h3>
+                            <p>此设备上的 Token 用量和网页搜索次数</p>
+                        </div>
+                        <div id="usage-period" role="group" aria-label="统计时段">
+                            <button type="button" data-days="7" aria-pressed="false">7 天</button>
+                            <button type="button" data-days="30" aria-pressed="false">30 天</button>
+                            <button type="button" data-days="90" aria-pressed="false">90 天</button>
+                            <button type="button" data-days="0" aria-pressed="true">累计</button>
+                        </div>
+                    </div>
+                    <div id="usage-cards" class="usage-cards" aria-live="polite"></div>
+                    <p class="usage-note">统计自此版本开始，独立保存在本机，删除会话不会减少累计用量。近 7、30、90 天按自然日统计。部分接口未返回完整用量，统计值可能低于账单。</p>
+                </section>
                 <div id="section-ai-chat" class="settings-content-section active-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="messages-square" class="w-[18px] h-[18px]" aria-hidden="true"></i>AI对话设置
@@ -4338,7 +4356,7 @@
                         </p>
                         <p class="leading-relaxed">
                             <strong class="text-gray-300">版本</strong><br>
-                            <span id="app-version">V11.0.0-beta</span>
+                            <span id="app-version">V11.0.0-beta.2</span>
                             <span id="available-update-version" class="hidden ml-2 text-emerald-400"></span>
                             <button type="button" onclick="checkForUpdatesManually()"
                                 class="ml-2 px-2 py-1 rounded-lg border border-gray-700 text-[11px] hover:border-emerald-500 hover:text-emerald-400">检查更新</button>
@@ -8945,6 +8963,7 @@
             if (sectionId === 'ai-chat') {
                 populateAutoSummarySettings();
             }
+            if (sectionId === 'usage') window.AIUIUsageSettings?.render();
             if (sectionId === 'api') {
                 if (!apiSettingsDirty) { populateApiSettingsEditor(); renderApiProfileOptions(); }
             }
@@ -10091,10 +10110,12 @@
 
         function getVoiceChatSettingsSnapshot() {
             const fish = getSavedFishAudioSettings();
+            const model = getSelectedModelName() || DEFAULT_VOICE_CHAT_MODEL;
             return {
                 apiKey: getAPIKey(),
                 baseUrl: getBaseURL(),
-                model: getSelectedModelName() || DEFAULT_VOICE_CHAT_MODEL,
+                model,
+                reasoningDepth: window.AIUIEnhancements?.reasoningFor(model),
                 systemPrompt: systemPrompt || '',
                 fishApiBase: fish.apiBase,
                 fishApiEndpoint: fish.endpoint,
@@ -11035,6 +11056,7 @@
 
         async function requestAI(userText, model, chat, sendAttachments = []) {
             const requestMetrics = window.AIUIRequestMetrics?.create();
+            let usageMetrics;
             chat.lastRequestFailed = false;
             abortController = new AbortController();
             const signal = abortController.signal;
@@ -11150,6 +11172,7 @@
                         throw new Error(`API error: ${response.status}${detailMessage ? ` - ${detailMessage}` : ''}`);
                     }
                     appendLog('trace', `AI 接口响应状态: ${response.status} ${response.statusText || ''}`);
+                    usageMetrics = window.AIUIRequestMetrics?.create();
                     const nonStreamingPayload = !response.body || typeof response.body.getReader !== 'function' ? await response.json() : null;
                     let nonStreamingConsumed = false;
                     const reader = nonStreamingPayload ? { read: async () => {
@@ -11198,6 +11221,7 @@
                         const update = extractStreamingUpdate(normalizedPayload, endpoint, messageBlockTypes);
                         if (requestMetrics) {
                             window.AIUIRequestMetrics.ingest(requestMetrics, normalizedPayload, update);
+                            window.AIUIRequestMetrics.ingest(usageMetrics, normalizedPayload, update);
                             window.AIUIEnhancements?.requestMetrics(chat, requestMetrics);
                         }
                         const nextThinking = mergeStreamingText(
@@ -11310,6 +11334,7 @@
                         }
                     }
                     applyVisibleContent('', '', false);
+                    void window.AIUIRequestMetrics?.recordUsage('chat', usageMetrics, model, rawFullContent);
                     const memoryCalls = memoryCollector?.finish(wireContent, memory.isCall) || [];
                     if (!memoryCalls.length || signal.aborted) break;
                     const memoryResults = memory.applyCalls(memoryCalls);
@@ -11401,6 +11426,7 @@
                     renderChatHistory();
                 }
             } finally {
+                void window.AIUIRequestMetrics?.recordUsage('chat', usageMetrics, model, rawFullContent);
                 autoRead?.finish(!replyComplete);
                 abortController = null;
                 isGenerating = false;
@@ -11427,6 +11453,7 @@
     <script src="vendor/jszip.min.js"></script>
     <script src="renderer/chat-archive.js"></script>
     <script src="renderer/ui-enhancements.js"></script>
+    <script src="renderer/usage-settings.js"></script>
     <script src="shared/cloud-records.js"></script>
     <script src="renderer/cloud-local.js"></script>
     <script src="renderer/cloud-sync.js"></script>

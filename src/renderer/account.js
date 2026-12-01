@@ -2,28 +2,35 @@
     'use strict';
     const api = window.accountAPI;
     const el = id => document.getElementById(id);
-    const emailForm = el('email-form');
     const profileForm = el('profile-form');
     const avatar = el('avatar-image');
     const avatarFile = el('avatar-file');
     const providers = { email: '邮箱', google: 'Google', github: 'GitHub' };
-    let mode = 'login';
     let state;
     let working = false;
     let localError = '';
     let viewedUser;
     let avatarSource;
 
-    function setMode(next) {
-        mode = next;
-        const signup = mode === 'signup';
-        el('signup-nickname').hidden = !signup;
-        emailForm.elements.nickname.required = signup;
-        emailForm.elements.password.autocomplete = signup ? 'new-password' : 'current-password';
-        emailForm.elements.password.minLength = signup ? 8 : 1;
-        el('email-submit').textContent = signup ? '注册账号' : '登录';
-        for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === next));
-        render();
+    function renderSyncHistory(history) {
+        const list = el('sync-history');
+        list.replaceChildren(...history.map(entry => {
+            const row = document.createElement('li');
+            const header = document.createElement('div');
+            const title = document.createElement('span');
+            const time = document.createElement('time');
+            const detail = document.createElement('p');
+            const date = new Date(entry.time);
+            title.textContent = (entry.manual ? '手动同步' : '自动同步') + (entry.result === 'failed' ? '失败' : '完成');
+            title.classList.toggle('error', entry.result === 'failed');
+            time.dateTime = date.toISOString();
+            time.textContent = date.toLocaleString();
+            detail.className = 'secondary';
+            detail.textContent = entry.detail;
+            header.append(title, time);
+            row.append(header, detail);
+            return row;
+        }));
     }
     function render() {
         if (!state) return;
@@ -38,11 +45,11 @@
             el('profile-providers').textContent = user.providers.map(provider => providers[provider] || provider).join(' · ');
             if (viewedUser !== user.id) el('nickname').value = user.nickname;
             el('sync-status').textContent = {
-                idle: '等待自动同步', running: '正在双向同步…', ok: '记录已同步',
+                idle: '等待自动同步', running: '正在双向同步…', ok: '',
                 failed: '同步失败', waiting: '当前任务完成后继续同步'
             }[sync.phase];
-            el('sync-time').textContent = sync.lastSync ? '最近同步 ' + new Date(sync.lastSync).toLocaleString() : '';
-            el('sync-error').hidden = !sync.error;
+            renderSyncHistory(sync.history || []);
+            el('sync-error').hidden = !sync.error || sync.history?.[0]?.result === 'failed';
             el('sync-error').textContent = sync.error;
             el('session-notice').hidden = state.persistent;
         }
@@ -55,7 +62,6 @@
         }
         viewedUser = user?.id;
         el('cancel-auth').hidden = !state.pending || state.pending === 'email';
-        el('resend-email').hidden = mode !== 'signup' && !state.canResend;
         el('clear-records').hidden = !sync.retained;
         const locked = working || state.busy || state.changingAccount;
         for (const control of document.querySelectorAll('button, input')) control.disabled = locked;
@@ -95,13 +101,6 @@
     }
 
     for (const button of document.querySelectorAll('[data-provider]')) button.onclick = () => action('oauth', button.dataset.provider);
-    for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => setMode(button.dataset.mode);
-    emailForm.onsubmit = event => {
-        event.preventDefault();
-        const { email, password, nickname } = Object.fromEntries(new FormData(emailForm));
-        emailForm.elements.password.value = '';
-        void action('email', { email, password, nickname, signup: mode === 'signup' });
-    };
     profileForm.onsubmit = event => { event.preventDefault(); void action('nickname', el('nickname').value); };
     avatar.onload = () => { avatar.hidden = false; el('avatar-initial').hidden = true; };
     avatar.onerror = () => { avatar.hidden = true; el('avatar-initial').hidden = false; };
@@ -110,10 +109,6 @@
         const file = avatarFile.files[0];
         avatarFile.value = '';
         if (file) void action('avatar', () => prepareAvatar(file));
-    };
-    el('resend-email').onclick = () => {
-        const field = emailForm.elements.email;
-        if (field.reportValidity()) void action('resend', field.value);
     };
     el('cancel-auth').onclick = () => action('cancel');
     el('clear-records').onclick = () => action('clear');

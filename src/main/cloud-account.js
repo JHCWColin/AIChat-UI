@@ -28,7 +28,7 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
     let window;
     let auth;
     let changingAccount = false;
-    let sync = { phase: 'idle', lastSync: null, error: '', retained: false };
+    let sync = { phase: 'idle', history: [], error: '', retained: false };
     const requests = new Map();
 
     const isTopPage = (event, win, file) => win && !win.isDestroyed() && event.sender === win.webContents
@@ -67,7 +67,8 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
         }
     });
     function state() {
-        return { ...auth.state(), sync, changingAccount };
+        const profile = auth.state();
+        return { ...profile, sync: { ...sync, history: sync.owner === profile.user?.id ? sync.history : [] }, changingAccount };
     }
     function broadcast() {
         const status = state();
@@ -144,7 +145,12 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
         sync = {
             phase: ['running', 'ok', 'failed', 'idle', 'waiting'].includes(value?.phase) ? value.phase : 'idle',
             error: String(value?.error || '').slice(0, 1000),
-            lastSync: Number.isFinite(value?.lastSync) ? value.lastSync : null,
+            owner: typeof value?.owner === 'string' ? value.owner : undefined,
+            history: Array.isArray(value?.history) ? value.history.slice(0, 6).filter(entry => Number.isFinite(entry?.time))
+                .map(({ time, manual, result, detail }) => ({
+                    time, manual: Boolean(manual), result: result === 'failed' ? 'failed' : 'ok',
+                    detail: String(detail || '').slice(0, 1000)
+                })) : [],
             retained: Boolean(value?.retained)
         };
         broadcast();

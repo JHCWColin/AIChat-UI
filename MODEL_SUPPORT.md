@@ -1,6 +1,6 @@
 # 模型推理参数与 Token 计算
 
-核对日期：2026-11-07。实际能力清单和映射以 `model-capabilities.js` 为准；型号名称逐项登记，未登记的私有别名使用“模型默认”，不猜测或发送推理参数。
+更新日期：2026-12-01。实际能力清单和映射以 `model-capabilities.js` 为准。按从左到右第一个可识别的模型段匹配最具体的已登记规则，支持提供商前缀、快照和自定义后缀。未识别的型号使用模型默认。
 
 | 模型系列 | 推理机制 | 默认与范围 |
 | --- | --- | --- |
@@ -10,6 +10,7 @@
 | Claude 4.6 及后续型号 | adaptive thinking + effort | 按型号登记 high 或 medium；部分型号不支持 xhigh |
 | Claude 4.5 等旧型号 | 独立 effort 或 thinking budget | 按型号单独登记；budget 必须小于 max_tokens |
 | DeepSeek Flash / V4 Pro / V4.1 Flash | thinking 开关 + effort | high；off / low / high / max |
+| GLM 5.3 | thinking 开关 | on；on / off |
 | Grok 4.5 / 4.6 / 4.7 | reasoning effort | high；4.6 / 4.7 另支持 xhigh |
 | Gemini 3 / 4 | thinking level | 按型号登记 minimal / low / medium / high |
 | Gemini 2.5 | thinking budget | 按型号区分默认预算、自动预算与是否允许关闭 |

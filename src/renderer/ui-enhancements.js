@@ -266,25 +266,22 @@
         row._bumpTimer = setTimeout(() => row.classList.remove('is-bumping'), 520);
     }
 
-    function applyMetric(name, target, prefix = '') {
-        const box = $('agent-sidebar-diff');
-        const el = box ? box.querySelector('[data-metric="' + name + '"]') : null;
-        if (!el) return;
-        const text = prefix + formatMetric(target);
+    function updateRollingMetric(el, text) {
+        if (!el.firstChild) el.innerHTML = ROLL_MARKUP;
         if (el.dataset.value === undefined) {
-            el.dataset.value = String(target);
+            el.dataset.value = text;
             setMetricDirect(el, text);
-            return;
+            return false;
         }
-        const previous = Number(el.dataset.value);
-        if (previous === target) {
-            const cells = rollCells(el);
-            if (cells && cells[0].textContent !== text) setMetricDirect(el, text);
-            return;
-        }
-        el.dataset.value = String(target);
+        if (el.dataset.value === text) return false;
+        el.dataset.value = text;
         rollMetricTo(el, text);
-        bump(el.closest('.agent-sidebar-metric'));
+        return true;
+    }
+
+    function applyMetric(name, target, prefix = '') {
+        const el = $('agent-sidebar-diff')?.querySelector('[data-metric="' + name + '"]');
+        if (el && updateRollingMetric(el, prefix + formatMetric(target))) bump(el.closest('.agent-sidebar-metric'));
     }
 
     function renderSidebarDiff(chat) {
@@ -522,7 +519,7 @@
             if (image) localStorage.setItem('bg_image',String(selectedBackgroundImage));
             if (button?.classList.contains('temp-btn')) localStorage.setItem('chat_temp',String(currentTemp));
             if (button?.classList.contains('layout-btn')) localStorage.setItem('layout_mode',currentLayoutMode);
-            if (image || button?.closest('.settings-content-section:not(#section-api)')) window.electronAPI?.preferencesChanged();
+            if (image || button?.closest('.settings-content-section:not(#section-api, #section-usage)')) window.electronAPI?.preferencesChanged();
         });
         const originalSave = window.saveSettings;
         window.saveSettings = function(...args) {
@@ -580,6 +577,7 @@
         new MutationObserver(appearance).observe(document.body,{ attributes:true,attributeFilter:['class','data-accent-color'] }); appearance();
     }
     window.AIUIEnhancements = {
+        updateRollingMetric,
         closeChoices, createPopover, openChoice,
         refreshAgentSidebar:() => { if (document.body.classList.contains('agent-info-open')) renderSidebar(); },
         reasoningFor:model => { const cap = capabilities.get(model); return model === $('model-select').value ? reasoningValue : savedReasoning()[model] || cap.default; },

@@ -181,6 +181,24 @@ test("normalizes OpenAI Responses function_call", () => {
     ]);
 });
 
+test("streams incomplete tool arguments for display without accepting them for execution", () => {
+    const preview = require("../renderer/tool-call-normalizer").previewToolCalls;
+    const source = 'Creating the file.\n{"tool_call":{"name":"write_file","arguments":{"path":"src/test.js","content":"line 1\\nline 2\\u12';
+    assert.equal(preview([], source)[0].arguments.content, "line 1\nline 2");
+    assert.equal(preview([], source)[0].arguments.path, "src/test.js");
+    assert.equal(normalizeToolCalls(source).length, 0);
+    assert.equal(preview([], '<think>' + source).length, 0);
+    const frames = [
+        { type: "response.output_item.added", item: { type: "function_call", id: "item", call_id: "call", name: "write_file" } },
+        { type: "response.function_call_arguments.delta", call_id: "call", delta: '{"path":"example.txt","content":"hello' },
+        { type: "response.function_call_arguments.delta", item_id: "item", call_id: "call", delta: '\\nworld' }
+    ];
+    assert.equal(preview(frames, "")[0].arguments.content, "hello\nworld");
+    const dsml = '<\uFF5CDSML\uFF5Cinvoke name="write_file"><\uFF5CDSML\uFF5Cparameter name="path" string="true">example.txt</\uFF5CDSML\uFF5Cparameter>' +
+        '<\uFF5CDSML\uFF5Cparameter name="content" string="true">a\nb';
+    assert.equal(preview([], dsml)[0].arguments.content, "a\nb");
+});
+
 test("merges OpenAI Responses function argument events", () => {
     const events = [
         { type: "response.output_item.added", item: { type: "function_call", id: "item_xxx", call_id: "fc_xxx", name: "read_file", arguments: "" } },

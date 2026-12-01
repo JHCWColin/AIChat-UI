@@ -13,6 +13,8 @@
     <script src="../node_modules/onnxruntime-web/dist/ort.min.js"></script>
     <script src="renderer/tool-call-normalizer.js"></script>
     <script src="renderer/agent-protocol.js"></script>
+    <script src="renderer/model-capabilities.js"></script>
+    <script src="renderer/request-metrics.js"></script>
     <script src="renderer/user-memory.js"></script>
     <script src="renderer/memory-transport.js"></script>
     <script src="renderer/voicechat-api.js"></script>
@@ -1739,6 +1741,7 @@
                         baseUrl: this.settings.baseUrl,
                         apiKey: this.settings.apiKey,
                         endpoint: this.settings.requestEndpoint,
+                        reasoningDepth: this.settings.reasoningDepth,
                         memoryChat: this.session?.targetChatId ? { id: this.session.targetChatId } : null,
                         payload: {
                             model: this.settings.model,

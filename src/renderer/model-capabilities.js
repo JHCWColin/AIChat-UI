@@ -10,7 +10,7 @@
     add('gpt-6.2-astra','openai','effort','default low medium high xhigh max','default');
     add('gpt-6.2-sol','openai','effort','low medium high xhigh max','medium');
     add('gpt-6.1-sol','openai','effort','low medium high xhigh max','medium');
-    add('gpt-6.1-terra gpt-6-luna gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna','openai','effort','none low medium high xhigh max','medium');
+    add('gpt-6.1-terra gpt-6-luna gpt-5.6 gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna','openai','effort','none low medium high xhigh max','medium');
     add('gpt-6-astra','openai','effort','default low medium high xhigh max','default');
     add('gpt-5.5','openai','effort','none low medium high xhigh','medium');
     add('gpt-5.4 gpt-5.2','openai','effort','none low medium high xhigh','none');
@@ -25,6 +25,7 @@
     add('deepseek-flash deepseek-v4-pro deepseek-v4.1-flash','deepseek','thinking-effort','off low high max','high');
     add('deepseek-chat','deepseek','thinking-toggle','off on','off');
     add('deepseek-reasoner','deepseek','fixed','default','default');
+    add('glm-5.3','zhipu','thinking-toggle','on off','on');
     add('grok-4.7 grok-4.6','xai','effort','low medium high xhigh','high');
     add('grok-4.5','xai','effort','low medium high','high');
     add('grok-3-mini grok-3-mini-fast','xai','effort','low high','low');
@@ -38,11 +39,16 @@
     add('gemini-2.5-flash','google','thinking-budget','auto off 512 1024 8192 24576','auto');
     add('gemini-2.5-flash-lite','google','thinking-budget','off auto 512 1024 8192 24576','off');
     const labels = { none:'none',off:'off',on:'on',auto:'auto',default:'Automatic',minimal:'minimal',low:'low',medium:'medium',high:'high',xhigh:'xhigh',max:'max' };
+    const registeredNames = Object.keys(registry).sort((a, b) => b.length - a.length);
+    function primaryModelName(model) {
+        const parts = String(model || '').toLowerCase().split('/').map(part => part.trim()).filter(Boolean);
+        return parts.find(part => /^(?:gpt|claude|glm|deepseek|grok|gemini)[-_]|^o[134](?:$|[-_.:@+])/.test(part)) || parts.at(-1) || '';
+    }
     function get(model) {
-        const name = String(model || '').split('/').pop().toLowerCase();
+        const name = primaryModelName(model);
         if (registry[name]) return registry[name];
-        // A date snapshot inherits only its exact parent model's documented contract.
-        const parent = name.replace(/-\d{4}-\d{2}-\d{2}$|-\d{8}$|-\d{4}$/, '');
+        const parent = registeredNames.find(key => name.startsWith(key) &&
+            /^(?:[-_:@+]|[.](?!\d))/.test(name.slice(key.length)));
         if (registry[parent]) return { ...registry[parent], model:name };
         return { model:name, provider:'unknown', mechanism:'fixed', values:['default'], default:'default' };
     }
@@ -86,6 +92,8 @@
                 if (responses) result.reasoning = { effort:value === 'off' ? 'none':value };
                 if (value !== 'off') delete result.temperature;
             } else if (capability.mechanism === 'thinking-toggle' && chat) result.thinking = { type:value === 'on' ? 'enabled':'disabled' };
+        } else if (capability.provider === 'zhipu' && chat) {
+            result.thinking = { type:value === 'on' ? 'enabled':'disabled' };
         } else if (capability.provider === 'google' && (chat || endpoint === '/gemini')) {
             // Google's OpenAI-compatible interface keeps native budget/level in
             // extra_body.google; the native generateContent protocol uses
@@ -110,5 +118,5 @@
         }
         return result;
     }
-    return { registry, get, compatible, map, label:value => labels[value] || `${Number(value).toLocaleString()} tokens` };
+    return { registry, get, primaryModelName, compatible, map, label:value => labels[value] || `${Number(value).toLocaleString()} tokens` };
 });

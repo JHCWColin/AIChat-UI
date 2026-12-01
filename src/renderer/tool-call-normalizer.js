@@ -219,36 +219,36 @@
         return call ? [call] : [];
     }
 
-    function callsFromGeneric(value) {
+    function callsFromGeneric(value, build = makeCall) {
         if (!isRecord(value)) return [];
         if (value.tool_call) {
             const nested = isRecord(value.tool_call) ? value.tool_call : { name: value.tool_call, arguments: value.arguments };
-            const call = makeCall(nested.name, nested.arguments ?? nested.args, nested.id || value.id);
+            const call = build(nested.name, nested.arguments ?? nested.args, nested.id || value.id);
             return call ? [call] : [];
         }
         if (typeof value.tool === "string") {
-            const call = makeCall(value.tool, value.args ?? value.arguments, value.id);
+            const call = build(value.tool, value.args ?? value.arguments, value.id);
             return call ? [call] : [];
         }
         if (isRecord(value.function_call)) {
             const nested = value.function_call;
-            const call = makeCall(nested.name, nested.arguments ?? nested.args, nested.id || nested.call_id || value.id);
+            const call = build(nested.name, nested.arguments ?? nested.args, nested.id || nested.call_id || value.id);
             return call ? [call] : [];
         }
         if (isRecord(value.functionCall)) return callsFromGemini(value);
         if (isRecord(value.function)) {
             const nested = value.function;
-            const call = makeCall(nested.name, nested.arguments ?? nested.args, nested.id || value.id);
+            const call = build(nested.name, nested.arguments ?? nested.args, nested.id || value.id);
             return call ? [call] : [];
         }
         const routedName = value.tool_name || value.toolName || value.recipient || value.function_name;
         if (typeof routedName === "string") {
             const routedArgs = value.arguments ?? value.args ?? value.input ?? value.parameters ?? value.action;
-            const call = makeCall(routedName, routedArgs, value.id || value.call_id);
+            const call = build(routedName, routedArgs, value.id || value.call_id);
             return call ? [call] : [];
         }
         if (typeof value.name === "string" && (value.arguments !== undefined || value.args !== undefined || value.input !== undefined)) {
-            const call = makeCall(value.name, value.arguments ?? value.args ?? value.input, value.id || value.call_id);
+            const call = build(value.name, value.arguments ?? value.args ?? value.input, value.id || value.call_id);
             return call ? [call] : [];
         }
         return [];
@@ -264,7 +264,7 @@
         });
     }
 
-    function collectOpenAIToolCalls(values) {
+    function collectOpenAIToolCalls(values, build = makeCall) {
         const entries = [];
         for (const value of values) {
             if (!isRecord(value)) continue;
@@ -274,11 +274,12 @@
             }
             for (const container of containers) {
                 if (!isRecord(container) || !Array.isArray(container.tool_calls)) continue;
-                container.tool_calls.forEach((item, position) => entries.push({ item, position }));
+                const delta = container === value.delta || (Array.isArray(value.choices) && value.choices.some(choice => container === choice?.delta));
+                container.tool_calls.forEach((item, position) => entries.push({ item, position, delta }));
             }
         }
         const merged = new Map();
-        entries.forEach(({ item, position }) => {
+        entries.forEach(({ item, position, delta }) => {
             if (!isRecord(item)) return;
             const fn = isRecord(item.function) ? item.function : item;
             const key = String(item.index ?? item.id ?? item.call_id ?? position);
@@ -291,17 +292,21 @@
             const args = fn.arguments ?? fn.args ?? item.arguments ?? item.args;
             if (isRecord(args)) current.argsObject = args;
             else if (typeof args === "string") {
-                if (!current.args || args.startsWith(current.args)) current.args = args;
+                if (delta) current.args += args;
+                else if (!current.args || args.startsWith(current.args)) current.args = args;
                 else if (!current.args.endsWith(args)) current.args += args;
             }
             merged.set(key, current);
         });
-        return [...merged.values()].map(item => makeCall(item.name, item.argsObject || item.args, item.id)).filter(Boolean);
+        return [...merged.values()].map(item => build(item.name, item.argsObject || item.args, item.id)).filter(Boolean);
     }
 
-    function collectResponsesCalls(values) {
+    function collectResponsesCalls(values, build = makeCall) {
         const merged = new Map();
         let sequence = 0;
+        const deltaKey = value => String(value.item_id ??
+            [...merged].find(([, item]) => value.call_id && item.id === value.call_id)?.[0] ??
+            value.call_id ?? value.output_index ?? 0);
         const mergeItem = (item, fallbackKey) => {
             if (!isRecord(item) || !["function_call", "custom_tool_call"].includes(item.type)) return;
             const key = String(item.id || item.call_id || fallbackKey);
@@ -325,14 +330,14 @@
             const itemKey = value.output_index ?? (sequence += 1);
             mergeItem(value.item, itemKey);
             if (value.type === "response.function_call_arguments.delta" || value.type === "response.function_call_arguments.done") {
-                const key = String(value.call_id || value.item_id || value.output_index || "0");
+                const key = deltaKey(value);
                 const current = merged.get(key) || { id: value.call_id || value.item_id, name: "", args: "", argsObject: null };
                 if (value.type.endsWith(".done") && typeof value.arguments === "string") current.args = value.arguments;
                 else if (typeof value.delta === "string") current.args += value.delta;
                 merged.set(key, current);
             }
             if (value.type === "response.custom_tool_call_input.delta" || value.type === "response.custom_tool_call_input.done") {
-                const key = String(value.call_id || value.item_id || value.output_index || "0");
+                const key = deltaKey(value);
                 const current = merged.get(key) || { id: value.call_id || value.item_id, name: value.name || "", args: "", argsObject: null, custom: true };
                 current.custom = true;
                 if (value.name && !current.name) current.name = value.name;
@@ -341,7 +346,7 @@
                 merged.set(key, current);
             }
         }
-        return [...merged.values()].map(item => makeCall(item.name, item.argsObject || (item.custom && item.args ? { input: item.args } : item.args), item.id)).filter(Boolean);
+        return [...merged.values()].map(item => build(item.name, item.argsObject || (item.custom && item.args ? { input: item.args } : item.args), item.id)).filter(Boolean);
     }
 
     function collectClaudeCalls(values) {
@@ -353,7 +358,7 @@
         return calls;
     }
 
-    function collectClaudeStreamCalls(values) {
+    function collectClaudeStreamCalls(values, build = makeCall) {
         const merged = new Map();
         let sequence = 0;
         for (const value of values) {
@@ -366,13 +371,13 @@
                 if (block.id) merged.set(String(block.id), item);
             }
             if (value.type === "content_block_delta" && isRecord(value.delta)) {
-                const key = String(value.id || value.index || value.block_index || "0");
+                const key = String(value.id ?? value.index ?? value.block_index ?? "0");
                 const current = merged.get(key) || { id: value.id, name: "", argsObject: null, args: "" };
                 if (typeof value.delta.partial_json === "string") current.args += value.delta.partial_json;
                 merged.set(key, current);
             }
         }
-        return [...new Set(merged.values())].map(item => makeCall(item.name, item.argsObject || item.args, item.id)).filter(Boolean);
+        return [...new Set(merged.values())].map(item => build(item.name, item.argsObject || item.args, item.id)).filter(Boolean);
     }
 
     function collectGeminiCalls(values) {
@@ -420,6 +425,78 @@
         ];
         const priority = groups.findIndex(group => group.length > 0);
         return { priority, calls: priority >= 0 ? dedupe(groups[priority]) : [] };
+    }
+
+    // Recover the prefix of an unfinished JSON value for display only.
+    function partialJson(source) {
+        const token = /\s*("(?:[^"\\]|\\[\s\S])*"?|[{}\[\],:]|[^"\s{}\[\],:]+)/gy;
+        const take = () => token.exec(source)?.[1];
+        const read = (part, key, depth) => {
+            if (!part || depth > 32) return undefined;
+            if (part === "{" || part === "[") {
+                const object = part === "{";
+                const result = object ? Object.create(null) : [];
+                let next = take();
+                while (next && next !== (object ? "}" : "]")) {
+                    const property = object ? read(next, "", depth + 1) : "";
+                    if (object && (typeof property !== "string" || take() !== ":")) break;
+                    const value = read(object ? take() : next, property, depth + 1);
+                    if (value === undefined) break;
+                    if (object) result[property] = value;
+                    else result.push(value);
+                    if (take() !== ",") break;
+                    next = take();
+                }
+                return result;
+            }
+            try { return JSON.parse(part); }
+            catch (_) {
+                if (part[0] !== '"' || !/^(?:content|file_text|old_text|new_text|old_str|new_str|insert_text|input|patch|diff|arguments|command|description|query|url)$/.test(key)) return undefined;
+                // Drop an unfinished escape while preserving already decoded lines.
+                const prefix = part.match(/^"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*/)?.[0];
+                return prefix ? JSON.parse(prefix + '"') : undefined;
+            }
+        };
+        return read(take(), "", 0);
+    }
+
+    function previewToolCalls(values, text, accept = () => true) {
+        const build = (name, raw, id) => {
+            if (typeof name !== "string" || !name.trim()) return null;
+            const args = typeof raw === "string" ? partialJson(raw) : raw;
+            return canonicalizeToolCall({ id, name, arguments: isRecord(args) ? args : {} });
+        };
+        const native = collectOpenAIToolCalls(values, build).filter(accept);
+        if (native.length) return native;
+        const responses = collectResponsesCalls(values, build).filter(accept);
+        if (responses.length) return responses;
+        const claude = collectClaudeStreamCalls(values, build).filter(accept);
+        if (claude.length) return claude;
+        const structured = [...collectClaudeCalls(values), ...collectGeminiCalls(values),
+            ...values.flatMap(value => callsFromGeneric(value.message || value, build))];
+        const named = canonicalizeToolCalls(structured).filter(accept);
+        if (named.length) return named;
+
+        const source = canonicalizeDsmlMarkers(stripReasoningSections(text));
+        const calls = [];
+        for (const candidate of scanJsonValues(source, true)) {
+            const value = candidate.partial ? partialJson(candidate.raw) : parseJsonValue(candidate.raw);
+            calls.push(...collectOpenAIToolCalls([value], build), ...callsFromGeneric(value, build));
+        }
+        if (calls.some(accept)) return calls.filter(accept);
+        for (const match of source.matchAll(/<dsml_invoke\s+name\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)(?=<\/?dsml_invoke\b|$)/gi)) {
+            const args = Object.create(null);
+            for (const parameter of match[2].matchAll(/<dsml_parameter\s+name\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)(<\/dsml_parameter>|$)/gi)) {
+                if (!parameter[4] && /^(?:path|file_path|command)$/.test(parameter[1])) continue;
+                const value = decodeEntities(parameter[3]);
+                args[parameter[1]] = /\bstring\s*=\s*["']false["']/i.test(parameter[2]) ? partialJson(value) : value;
+            }
+            calls.push(build(match[1], args));
+        }
+        for (const match of source.matchAll(/<(?:function|tool|recipient)\s*=\s*["']?([\w.-]+)["']?\s*>([\s\S]*?)(?=<\/(?:function|tool|recipient)>|$)/gi)) {
+            calls.push(build(match[1], match[2].trimStart()));
+        }
+        return calls.filter(call => call && accept(call));
     }
 
     function cleanText(value) {
@@ -1094,6 +1171,7 @@
         parseVisibleReply: (text, options = {}) => parseText(text, options),
         parseAgentResponse,
         getAgentStreamingText,
+        previewToolCalls,
         normalizeEnhancedFormat,
         parseArguments,
         canonicalizeDsmlMarkers,

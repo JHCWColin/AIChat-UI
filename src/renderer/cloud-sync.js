@@ -6,6 +6,7 @@
     const { canonical, digest, projectChat, withLocalFields, isHistory, mergeChat, mergeMemory, stripPrivate } = window.AIUICloudRecords;
     const memoryKey = 'memory:user';
     const stateKey = 'account';
+    const historyKey = 'sync-history';
     const pollMs = 30000;
     const interrupted = Symbol('interrupted');
     const retry = Symbol('retry');
@@ -22,6 +23,7 @@
     let initialized = false;
     let attempt = 0;
     let state;
+    let syncHistory = [];
     let phase = 'idle';
     let failure = '';
     let affected = new Set();
@@ -42,7 +44,10 @@
         if (!force && phase === next && failure === detail && next !== 'ok') return;
         phase = next;
         failure = detail;
-        api.publishCloudStatus({ phase, error: failure, lastSync: state?.owner === owner ? state?.lastSync : null, retained: Boolean(state?.owner) });
+        api.publishCloudStatus({
+            phase, error: failure, retained: Boolean(state?.owner), owner,
+            history: syncHistory
+        });
         refreshIcons();
     }
     function showProgress(text, value) {
@@ -164,7 +169,7 @@
         }
         return { records, manifest };
     }
-    async function prepareAttachments(account, records, manifest, saved, remoteChanges) {
+    async function prepareAttachments(account, records, manifest, saved, remoteChanges, downloaded) {
         const refs = new Set();
         for (const [key, record] of records) {
             if (kindOf(key) === 'chat') for (const ref of local.attachments(record.value)) refs.add(ref);
@@ -190,6 +195,7 @@
                 if (!available.has(key) || remoteChanges.has(key)) {
                     const remote = await unpack(row, account);
                     await local.storeAsset(key, remote.value);
+                    downloaded.set(key, true);
                 }
                 continue;
             }
@@ -244,7 +250,7 @@
         await window.restoreCloudAgentHistory?.();
     }
 
-    async function syncPass(account, manual) {
+    async function syncPass(account, manual, { downloaded, uploaded }) {
         const before = await snapshot();
         checkScope(account);
         let { cursor, records: saved } = state;
@@ -264,21 +270,24 @@
         affected = new Set([...before.records.keys(), ...records.keys(), ...remote.changes.keys()]);
         report('running', '', true);
         showProgress('正在检查附件…', 43);
-        const { uploads, unused } = await prepareAttachments(account, records, manifest, saved, remote.changes);
+        const { uploads, unused } = await prepareAttachments(account, records, manifest, saved, remote.changes, downloaded);
         showProgress('正在保存本机更新…', 69);
         // Write downloaded attachments and records locally before advancing the pull cursor.
         await applyLocal(account, before, records);
+        for (const key of new Set([...before.records.keys(), ...records.keys()])) {
+            if (before.records.get(key)?.hash !== records.get(key)?.hash) downloaded.set(key, records.has(key));
+        }
         checkScope(account);
         await saveState({ ...state, records: manifest, cursor });
         const queue = [...uploads, ...changed, ...Array.from(unused, key => [key, null])];
-        let uploaded = 0;
+        let processed = 0;
         for (let i = 0; i < queue.length; i += 400) {
             const slice = queue.slice(i, i + 400);
             const batch = [];
             const staged = new Map();
             for (const [key, data] of slice) {
                 checkScope(account);
-                showProgress('正在上传云端记录…', 72 + 23 * uploaded++ / queue.length);
+                showProgress('正在上传云端记录…', 72 + 23 * processed++ / queue.length);
                 let parts = data && staged.get(data.hash);
                 if (data && !parts) {
                     parts = await call('stage', { hash: data.hash, json: data.json }, account);
@@ -287,12 +296,13 @@
                 batch.push({ record_key: key, hash: data?.hash || null, parts: parts || 0, expected: manifest[key]?.revision || 0 });
             }
             checkScope(account);
-            showProgress('正在提交云端更新…', 72 + 25 * uploaded / queue.length);
+            showProgress('正在提交云端更新…', 72 + 25 * processed / queue.length);
             const written = await call('apply', { after: cursor, changes: batch }, account);
             if (written == null) throw retry;
             checkScope(account);
             const payloads = new Map(slice);
             for (const row of written) {
+                uploaded.set(row.record_key, Boolean(row.hash));
                 const data = kindOf(row.record_key) === 'chat' || row.record_key === memoryKey ? payloads.get(row.record_key) : undefined;
                 manifest[row.record_key] = acknowledge(row, data);
                 cursor = Math.max(cursor, row.revision);
@@ -306,9 +316,34 @@
         state = next;
         linked = new Set(Object.entries(next.records).filter(([key, row]) => kindOf(key) === 'chat' && row.hash).map(([key]) => key));
     }
+    function summarizeSyncChanges(downloaded, uploaded) {
+        const labels = { chat: '会话', memory: '用户记忆', image: '图片', voice: '语音', tool: '工具结果' };
+        const describe = (changes, action, deletion) => {
+            const counts = {};
+            for (const [key, exists] of changes) {
+                const label = labels[kindOf(key)];
+                if (!label) continue;
+                const item = (exists ? action : deletion) + label;
+                counts[item] = (counts[item] || 0) + 1;
+            }
+            return Object.entries(counts).map(([label, count]) => label + ' ' + count + ' 条');
+        };
+        return [...describe(uploaded, '上传', '云端删除'), ...describe(downloaded, '下载', '本机删除')].join(' · ');
+    }
+    const forAccount = (entries, account) => (entries || []).filter(entry => entry.account === account);
+    async function saveHistory(account, entry) {
+        const previous = await local.read(historyKey);
+        const next = [{ ...entry, account }, ...(previous || [])].slice(0, 6);
+        await local.write(historyKey, next);
+        if (account === owner) syncHistory = forAccount(next, account);
+    }
     async function sync(account, manual) {
+        const changes = { downloaded: new Map(), uploaded: new Map() };
+        const entry = { time: Date.now(), manual, result: 'ok', detail: '' };
         try {
             state = await local.read(stateKey);
+            checkScope(account);
+            syncHistory = forAccount(await local.read(historyKey), account);
             checkScope(account);
             if (state?.owner && state.owner !== account) {
                 throw new Error('此设备保留了其他账号的记录。请登录原账号，或退出时选择删除本机记录，再同步此账号。');
@@ -316,16 +351,18 @@
             if (!state) await saveState({ owner: account, cursor: 0, records: {}, lastSync: null });
             let worked;
             for (let index = 0; ; index++) {
-                try { worked = await syncPass(account, manual); break; }
+                try { worked = await syncPass(account, manual, changes); break; }
                 catch (error) {
                     if (error !== retry || isBusy()) throw error;
                     if (index >= 3) throw new Error('同步时本机或云端记录仍在更新，请稍后重试。');
                 }
             }
             checkScope(account);
+            entry.detail = summarizeSyncChanges(changes.downloaded, changes.uploaded) || '没有记录变更';
+            if (worked || manual) await saveState({ ...state, lastSync: Date.now() });
+            await saveHistory(account, entry);
+            checkScope(account);
             if (worked || manual) {
-                await saveState({ ...state, lastSync: Date.now() });
-                checkScope(account);
                 if (!islandDismissed) notify('云端同步成功');
             }
             attempt = 0;
@@ -343,7 +380,12 @@
                 affected = new Set(chats.filter(isHistory).map(chat => 'chat:' + chat.id));
             }
             const message = String(error.message || error).replace(/^Error invoking remote method '[^']+': Error: /, '').slice(0, 800);
-            report('failed', message);
+            const completed = summarizeSyncChanges(changes.downloaded, changes.uploaded);
+            const failed = { ...entry, result: 'failed', detail: [completed, message].filter(Boolean).join(' · ') };
+            try { await saveHistory(account, failed); }
+            catch (storageError) { console.warn('无法保存同步历史', storageError); }
+            if (account !== owner || paused) return;
+            report('failed', message, true);
             if (!islandDismissed) notify('云端同步失败，点击会话云图标或打开账号查看详情', true);
         }
     }
@@ -392,6 +434,7 @@
         linked.clear();
         affected.clear();
         state = null;
+        syncHistory = [];
         if (isImageMode) exitImageMode();
         window.clearCloudAgentHistory?.();
         createNewChat();
@@ -443,6 +486,13 @@
         }
         if (owner === status.user?.id) return;
         owner = status.user?.id;
+        syncHistory = [];
+        const account = owner;
+        if (account) void local.read(historyKey).then(history => {
+            if (owner !== account || running) return;
+            syncHistory = forAccount(history, account);
+            report(phase, failure, true);
+        }).catch(error => console.warn('无法读取同步历史', error));
         linked.clear();
         affected.clear();
         attempt = 0;
@@ -502,7 +552,7 @@
             try {
                 state = await local.read(stateKey);
                 onStatus(await api.getCloudStatus());
-                api.publishCloudStatus({ phase, lastSync: state?.owner === owner ? state?.lastSync : null, retained: Boolean(state?.owner) });
+                report(phase, failure, true);
             } catch (error) {
                 showVoiceNotification('无法初始化账号与同步：' + error.message, true, 5000);
             }

@@ -50,8 +50,8 @@ const event = (entry, data) => entry.res.write(`data: ${JSON.stringify(data)}\n\
 const delta = (entry, text) => event(entry, { type: "response.output_text.delta", delta: text });
 const message = text => ({ type: "message", role: "assistant", content: [{ type: "output_text", text }] });
 const tool = (name, args = {}) => JSON.stringify({ tool_call: { name, arguments: args } });
-function finish(entry, output = []) {
-    event(entry, { type: "response.completed", response: { status: "completed", output } });
+function finish(entry, output = [], usage) {
+    event(entry, { type: "response.completed", response: { status: "completed", output, usage } });
     entry.res.end("data: [DONE]\n\n");
 }
 
@@ -246,13 +246,26 @@ app.whenReady().then(async () => {
 
         await send(main, "先列出一份完整的阅读计划。");
         const interrupted = await request(5);
-        delta(interrupted, "正在整理详细计划。\n" + read.slice(0, 20));
+        delta(interrupted, "正在整理详细计划。\n");
+        const writeCall = { type: "function_call", id: "write-item", call_id: "write-call", name: "write_file" };
+        event(interrupted, { type: "response.output_item.added", item: writeCall });
+        const writeDelta = text => event(interrupted, {
+            type: "response.function_call_arguments.delta", item_id: writeCall.id, call_id: writeCall.call_id, delta: text
+        });
+        writeDelta('{"path":"README.md","content":"replacement\\nsecond');
         await until(async () => await streamText(main) === "正在整理详细计划。", "interruptible preview");
+        await until(() => evaluate(main, "document.querySelector('.agent-streaming-tools .agent-tool-summary-text')?.textContent === 'Editing file README.md'"), "live file activity");
+        const liveCounts = () => evaluate(main, "Array.from(document.querySelectorAll('.agent-streaming-tools .agent-round-summary .metric-roll-cell:first-child'), el => el.textContent)");
+        await until(async () => (await liveCounts()).join(',') === '+2,−2', "live additions and removals");
+        writeDelta('\\nthird');
+        await until(async () => (await liveCounts()).join(',') === '+3,−2', "rolling additions update while arguments are incomplete");
+        assert.match(await fs.readFile(path.join(workspace, "README.md"), "utf8"), /^# 示例项目/);
         await send(main, "改成两句话，先给我入口文件和验证方法。");
         const replacement = await request(6);
         await until(() => interrupted.cancelled, "backend stream cancelled by inserted user message");
         assert.equal(inputText(replacement).at(-1), "改成两句话，先给我入口文件和验证方法。");
         assert.ok(!inputText(replacement).some(text => text.includes("正在整理详细计划")));
+        assert.equal(await evaluate(main, "document.querySelector('.agent-streaming-tools')"), null);
         finish(replacement, [message("入口是 src/index.js。运行项目自带的测试即可验证加载。")]);
         await until(() => evaluate(main, "!isGenerating && document.querySelectorAll('.agent-final-row').length === 2"), "interrupted task resumed");
 
@@ -288,8 +301,15 @@ app.whenReady().then(async () => {
         const ordinary = await request(9);
         assert.match(ordinary.body.instructions, /explicit consent for that specific change/);
         assert.match(ordinary.body.instructions, /several meaningful sentences/);
-        finish(ordinary, [message("我会保留你偏好四格缩进这条设置。下次提供代码示例时，我会按这个格式排版。遇到已有代码风格的项目时，我也会参考项目内的约定。")]);
+        finish(ordinary, [message("我会保留你偏好四格缩进这条设置。下次提供代码示例时，我会按这个格式排版。遇到已有代码风格的项目时，我也会参考项目内的约定。")],
+            { input_tokens: 123, output_tokens: 30, input_tokens_details: { cached_tokens: 100 } });
         await until(() => evaluate(main, "!isGenerating && document.querySelector('.ai-content-area')?.textContent.includes('四格缩进')"), "ordinary reply");
+        const usage = await evaluate(main, "electronAPI.getUsageStatistics(0)");
+        assert.equal(usage.chat.input, 23);
+        assert.equal(usage.chat.output, 30);
+        assert.equal(usage.chat.cacheRead, 100);
+        await evaluate(main, "(async () => { const original = window.confirm; window.confirm = () => true; try { await deleteChat(activeChatId); } finally { window.confirm = original; } })()");
+        assert.deepEqual(await evaluate(main, "electronAPI.getUsageStatistics(0)"), usage);
         console.log(`Agent streaming UI smoke test passed. Screenshots: ${screenshots}`);
     } catch (error) {
         exitCode = 1;

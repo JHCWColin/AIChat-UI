@@ -1021,7 +1021,7 @@
             case "run_shell": return description ? ["", "", description] : ["Running command", command ? "Ran" : "Ran a command", command];
             case "start_process": return description ? ["", "", description] : ["Starting process", "Started process", command];
             case "read_file_range": return ["Reading file", "Read", path, range];
-            case "write_file": return ["Writing file", result.created ? "Created" : "Wrote", path];
+            case "write_file": return [result.created === true ? "Creating file" : result.created === false ? "Editing file" : "Writing file", result.created ? "Created" : "Wrote", path];
             case "edit_file":
             case "multi_edit_file":
             case "_claude_insert_text": return ["Editing file", "Edited", path];
@@ -1037,7 +1037,7 @@
             case "move_path": return ["Moving path", "Moved", args.from && `${args.from} → ${args.to || "?"}`];
             case "copy_path": return ["Copying path", "Copied", args.from && `${args.from} → ${args.to || "?"}`];
             case "web_search": return ["Searching the web", "Searched the web", args.query];
-            case "browse_web": return ["Opening page", "Opened", result.url || args.url];
+            case "browse_web": return ["Browsing page", "Opened", result.url || args.url];
             case "read_process_output": return ["Reading process output", "Read process output", args.process_id];
             case "stop_process": return ["Stopping process", "Stopped process", args.process_id];
             case "list_processes": return ["Listing processes", "Listed processes"];
@@ -1064,9 +1064,19 @@
         return result.note || "";
     }
 
-    function writeDiffCounts(node, { added, removed }) {
-        node.querySelector(".agent-diff-add").textContent = added ? `+${added}` : "";
-        node.querySelector(".agent-diff-remove").textContent = removed ? `−${removed}` : "";
+    function writeDiffCounts(node, { added, removed }, rolling = false) {
+        for (const [kind, value, sign] of [["add", added, "+"], ["remove", removed, "−"]]) {
+            const metric = node.querySelector(".agent-diff-" + kind);
+            const text = value ? sign + value : "";
+            if (rolling && window.AIUIEnhancements?.updateRollingMetric) {
+                window.AIUIEnhancements.updateRollingMetric(metric, text);
+                metric.hidden = !value;
+            } else {
+                delete metric.dataset.value;
+                metric.hidden = false;
+                metric.textContent = text;
+            }
+        }
     }
 
     function agentDiffCounts(message) {
@@ -1093,7 +1103,7 @@
         title.querySelector(".agent-step-extra").textContent = suffix || "";
         title.title = [subject, suffix].filter(Boolean).join("");
         row.querySelector(".agent-step-status").textContent = queued ? "Queued" : stopped ? "Stopped" : failed ? "Failed" : "";
-        writeDiffCounts(row, agentDiffCounts(message));
+        writeDiffCounts(row, agentDiffCounts(message), message.streaming);
         renderAgentToolPreview(row, message);
         lucide.createIcons();
     }
@@ -1209,8 +1219,8 @@
     function refreshAgentRoundSummary(row) {
         const messages = row._agentRoundMessages;
         const unfinished = row._agentLive && messages.some(message => message.status === "running");
-        const active = unfinished ? messages.find(message => message.status === "running" &&
-            (message.agentThinking || activeToolMessages.has(message))) : null;
+        const active = unfinished ? messages.findLast(message => message.streaming) || messages.find(message =>
+            message.status === "running" && (message.agentThinking || activeToolMessages.has(message))) : null;
         const summary = unfinished ? { label: "Waiting for tools", added: 0, removed: 0 } : summarizeAgentRound(messages);
         const bar = row.querySelector(".agent-round-summary");
         let label = summary.label;
@@ -1226,7 +1236,12 @@
             bar.title = active ? label : "";
         }
         bar.classList.toggle("running", Boolean(active));
-        writeDiffCounts(bar, summary);
+        const streaming = messages.some(message => message.streaming);
+        const counts = streaming ? messages.reduce((total, message) => {
+            const diff = agentDiffCounts(message);
+            return { added: total.added + diff.added, removed: total.removed + diff.removed };
+        }, { added: 0, removed: 0 }) : summary;
+        writeDiffCounts(bar, counts, streaming);
         row.hidden = !messages.length;
     }
 
@@ -1417,7 +1432,7 @@
 
     async function requestAgentModel(chat, model, signal, options) {
         const requestMetrics = window.AIUIRequestMetrics?.create();
-        const { memoryAllowed, memoryFollowup, onText, onReasoning, onBackendProgress, claudeRoute } = options;
+        const { memoryAllowed, memoryFollowup, onText, onReasoning, onBackendProgress, onToolStream, claudeRoute } = options;
         const transport = window.AIUIMemoryTransport;
         const memoryEnabled = memoryAllowed && window.AIUIMemory?.isEnabled();
         const memoryTool = memoryEnabled && transport && window.AIUIMemory.getTool();
@@ -1529,6 +1544,7 @@
                 : extractNonStreamingResponseText(payload, endpoint);
             structuredReasoning = mergeStreamingText(structuredReasoning, update.reasoningDelta, update.reasoningSnapshot);
             publishText(streaming);
+            if (streaming) onToolStream(responsePayloads, fullText);
             if (requestMetrics) {
                 window.AIUIRequestMetrics.ingest(requestMetrics, payload, splitTaggedThinking
                     ? { contentSnapshot: fullText, reasoningSnapshot: reasoningText } : update);
@@ -1542,41 +1558,45 @@
             if (event.data === "[DONE]") { sawDoneMarker = true; return; }
             applyPayload(JSON.parse(event.data), true, event.eventType);
         };
-        if (!response.body?.getReader || /\bapplication\/(?:json|[\w.+-]+\+json)\b/i.test(response.headers?.get("content-type") || "")) {
-            applyPayload(await response.json(), false);
-        } else {
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = "";
-            let bytes = 0;
-            let reachedEOF = false;
-            try {
-                while (!sawDoneMarker) {
-                    const { done, value } = await reader.read();
-                    signal.throwIfAborted();
-                    reachedEOF = done;
-                    if (done) break;
-                    bytes += value.byteLength;
-                    buffer += decoder.decode(value, { stream: true });
-                    if (debugStream) appendLog("debug", `收到 Agent 流数据块，累计 ${bytes} 字节`);
-                    if (traceStream) appendLog("trace", `Agent 原始流内容: ${buffer.replace(/\n/g, "\\n")}`);
-                    const parts = buffer.split(ndjsonStream ? /\r?\n/ : /\r?\n\r?\n/);
-                    buffer = parts.pop() || "";
-                    for (const part of parts) {
-                        consume(part);
-                        if (sawDoneMarker) break;
+        try {
+            if (!response.body?.getReader || /\bapplication\/(?:json|[\w.+-]+\+json)\b/i.test(response.headers?.get("content-type") || "")) {
+                applyPayload(await response.json(), false);
+            } else {
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = "";
+                let bytes = 0;
+                let reachedEOF = false;
+                try {
+                    while (!sawDoneMarker) {
+                        const { done, value } = await reader.read();
+                        signal.throwIfAborted();
+                        reachedEOF = done;
+                        if (done) break;
+                        bytes += value.byteLength;
+                        buffer += decoder.decode(value, { stream: true });
+                        if (debugStream) appendLog("debug", `收到 Agent 流数据块，累计 ${bytes} 字节`);
+                        if (traceStream) appendLog("trace", `Agent 原始流内容: ${buffer.replace(/\n/g, "\\n")}`);
+                        const parts = buffer.split(ndjsonStream ? /\r?\n/ : /\r?\n\r?\n/);
+                        buffer = parts.pop() || "";
+                        for (const part of parts) {
+                            consume(part);
+                            if (sawDoneMarker) break;
+                        }
                     }
+                    buffer += decoder.decode();
+                    if (!sawDoneMarker && buffer.trim()) {
+                        if (ndjsonStream || /^(?:event:|data:|id:)/m.test(buffer)) consume(buffer);
+                        else if (!sawStreamEvent) applyPayload(JSON.parse(buffer), false);
+                    }
+                } finally {
+                    if (!reachedEOF) void reader.cancel?.().catch(() => {});
+                    reader.releaseLock?.();
                 }
-                buffer += decoder.decode();
-                if (!sawDoneMarker && buffer.trim()) {
-                    if (ndjsonStream || /^(?:event:|data:|id:)/m.test(buffer)) consume(buffer);
-                    else if (!sawStreamEvent) applyPayload(JSON.parse(buffer), false);
-                }
-            } finally {
-                if (!reachedEOF) void reader.cancel?.().catch(() => {});
-                reader.releaseLock?.();
+                appendLog("debug", `Agent 流式输出接收完毕，累计 ${bytes} 字节`);
             }
-            appendLog("debug", `Agent 流式输出接收完毕，累计 ${bytes} 字节`);
+        } finally {
+            void window.AIUIRequestMetrics?.recordUsage("agent", requestMetrics, model, fullText);
         }
         signal.throwIfAborted();
         publishText();
@@ -1688,6 +1708,124 @@
         };
     }
 
+    function estimateStreamEdit(call) {
+        const args = call.arguments;
+        const split = text => text ? text.split(/\r\n|\n|\r/).slice(0, /[\r\n]$/.test(text) ? -1 : undefined) : [];
+        if (call.name === "_codex_apply_patch") {
+            const patch = args.input || "";
+            return { addedLines: (patch.match(/^\+/gm) || []).length, removedLines: (patch.match(/^-/gm) || []).length };
+        }
+        if (call.name === "_claude_insert_text") return { addedLines: split(args.insert_text).length, removedLines: 0 };
+        const edits = call.name === "multi_edit_file" ? args.edits : [args];
+        let addedLines = 0;
+        let removedLines = 0;
+        for (const { old_text, new_text } of edits || []) {
+            if (typeof new_text !== "string") continue;
+            const before = split(old_text);
+            const after = split(new_text);
+            let start = 0;
+            while (start < before.length && start < after.length && before[start] === after[start]) start++;
+            let end = 0;
+            while (end < before.length - start && end < after.length - start &&
+                before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+            addedLines += after.length - start - end;
+            removedLines += before.length - start - end;
+        }
+        return { addedLines, removedLines };
+    }
+
+    function createAgentToolPreview(chat) {
+        let block, refreshTimer, payloads, text;
+        let messages = [];
+        let closed = false;
+        const render = () => {
+            refreshAgentRoundSummary(block);
+            if (!block._agentRoundRendered) return;
+            Array.from(block.querySelector(".agent-round-detail-inner").children).forEach((row, index) => {
+                if (messages[index]) setAgentToolRow(row, messages[index]);
+            });
+        };
+        const previewWrite = async (message, content, path = message.arguments.path) => {
+            if (!path || !window.electronAPI?.previewAgentWrite) return;
+            const diff = await window.electronAPI.previewAgentWrite(chat.id, path, content).catch(() => null);
+            if (!diff || closed || message.arguments.path !== path || !messages.includes(message)) return;
+            message.result = { created: diff.created };
+            if (diff.addedLines !== undefined) message.displayDiff = diff;
+            render();
+        };
+        const refresh = () => {
+            refreshTimer = undefined;
+            const calls = ToolCallNormalizer.previewToolCalls(payloads, text, call =>
+                Object.hasOwn(TOOL_ICONS, call.name) && !["finish_task", "update_plan"].includes(call.name)
+            ).slice(0, MAX_TOOL_CALLS_PER_RESPONSE);
+            if (!calls.length) return;
+            const detail = block?.querySelector(".agent-round-detail-inner");
+            const previous = messages;
+            let changed = calls.length !== previous.length;
+            messages = calls.map((call, index) => {
+                const old = previous[index];
+                const stable = old?.toolName === call.name && (old.callId === call.id || !old.callId);
+                const message = stable ? old : { toolName: call.name, status: "running", streaming: true };
+                message.callId = call.id;
+                const oldPath = message.arguments?.path;
+                message.arguments = call.arguments;
+                if (call.name === "write_file" && oldPath !== call.arguments.path) {
+                    message.result = undefined;
+                    message.displayDiff = undefined;
+                    message.countedCall = undefined;
+                    if (call.arguments.path) void previewWrite(message, undefined);
+                }
+                const title = JSON.stringify(describeAgentTool(message));
+                changed ||= !stable || title !== message.streamTitle;
+                message.streamTitle = title;
+                message.streamCall = call;
+                return message;
+            });
+            if (!block) {
+                block = appendAgentRoundSummaryUI({ live: true, messages });
+                block.classList.add("agent-streaming-tools");
+                scrollChatToBottom();
+            } else {
+                block._agentRoundMessages = messages;
+                if (block._agentRoundRendered && (previous.length !== messages.length || messages.some((message, i) => message !== previous[i]))) {
+                    detail.replaceChildren();
+                    for (const message of messages) appendAgentRoundItem(block, message);
+                }
+                if (changed) render();
+            }
+        };
+        const diffTimer = setInterval(() => {
+            let changed = false;
+            for (const message of messages) {
+                const call = message.streamCall;
+                if (!window.AgentActivity.WRITE_TOOLS.has(call.name)) continue;
+                const args = JSON.stringify(call.arguments);
+                if (args === message.countedCall) continue;
+                message.countedCall = args;
+                if (call.name === "write_file") {
+                    if (typeof call.arguments.content === "string") void previewWrite(message, call.arguments.content);
+                } else {
+                    message.displayDiff = estimateStreamEdit(call);
+                    changed = true;
+                }
+            }
+            if (changed) render();
+        }, 1000);
+        return {
+            update(values, content) {
+                payloads = values;
+                text = content;
+                if (refreshTimer === undefined) refreshTimer = setTimeout(refresh, block ? 90 : 35);
+            },
+            clear() {
+                closed = true;
+                clearTimeout(refreshTimer);
+                clearInterval(diffTimer);
+                block?.remove();
+            }
+        };
+    }
+
     async function requestAgentModelWithRetry(chat, model, preview, options) {
         agentModelController = new AbortController();
         const { signal } = agentModelController;
@@ -1697,6 +1835,7 @@
             for (let retries = 0; ; retries += 1) {
                 const attempt = new AbortController();
                 const attemptSignal = AbortSignal.any([signal, attempt.signal]);
+                const toolPreview = createAgentToolPreview(chat);
                 let idleTimer;
                 const onBackendProgress = (waiting = true) => {
                     clearTimeout(idleTimer);
@@ -1705,11 +1844,12 @@
                 try {
                     const result = await requestAgentModel(chat, model, attemptSignal, { ...options, onBackendProgress,
                         onText: preview.update,
+                        onToolStream: toolPreview.update,
                         onReasoning: text => {
                             thinkingRow ||= appendAgentThinkingRow();
                             thinkingRow.updateReasoning(ToolCallNormalizer.stripReasoningSections(text));
                         }
-                    });
+                    }).finally(toolPreview.clear);
                     thinkingRow ||= appendAgentThinkingRow();
                     return { result, thinkingRow };
                 } catch (error) {

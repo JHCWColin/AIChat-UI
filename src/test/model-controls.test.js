@@ -34,6 +34,25 @@ test('protocol mapping never sends one vendors parameter to another vendor or en
     }
 });
 
+test('reasoning aliases keep the most specific rule for the first model segment', () => {
+    const protocol = require('../renderer/agent-protocol');
+    for (const name of ['gpt-5.6', 'openai/gpt-5.6', 'jshdfuishrf/gpt-5.6', 'gpt-5.6/claude-5-5']) {
+        assert.deepEqual(capabilities.map({ model: name }, name, '/responses', 'max'), {
+            model: name, reasoning: { effort: 'max' }
+        });
+        assert.equal(protocol.isClaudeModel(name), false);
+    }
+    assert.equal(protocol.isClaudeModel('openrouter/anthropic/claude-haiku-5-5'), true);
+    assert.equal(capabilities.get('anthropic/claude-haiku-5-5-provider').default, 'medium');
+    assert.equal(capabilities.get('vendor/gemini-2.5-flash-lite-20261201').default, 'off');
+    assert.equal(capabilities.get('gpt-5.60').provider, 'unknown');
+    for (const name of ['glm-5.3', 'zai/glm-5.3-flash', 'vendor/glm-5.3-hudsbfiusrf']) {
+        assert.deepEqual(capabilities.map({ model: name }, name, '/chat/completions', 'off'), {
+            model: name, thinking: { type: 'disabled' }
+        });
+    }
+});
+
 test('metrics exclude hidden reasoning and request wait/tool duration, and merge terminal usage', () => {
     const state = metrics.create();
     metrics.ingest(state,{ usage:{ prompt_tokens:100,prompt_tokens_details:{ cached_tokens:60 } } },{},10);
@@ -45,6 +64,23 @@ test('metrics exclude hidden reasoning and request wait/tool duration, and merge
     metrics.ingest(claude,{ message:{ usage:{ input_tokens:20,cache_read_input_tokens:50,cache_creation_input_tokens:30 } } });
     metrics.ingest(claude,{ usage:{ output_tokens:10 } });
     assert.equal(metrics.finish(claude).input,100); assert.equal(metrics.finish(claude).cached,50);
+});
+
+test('usage totals split cache writes and count full generated output once per request', () => {
+    const state = metrics.create();
+    metrics.ingest(state, { message: { usage: {
+        input_tokens: 20, cache_read_input_tokens: 50, cache_creation_input_tokens: 60,
+        cache_creation: { ephemeral_5m_input_tokens: 10, ephemeral_1h_input_tokens: 40 }
+    } } });
+    metrics.ingest(state, { usage: { output_tokens: 80, output_tokens_details: { reasoning_tokens: 30 },
+        server_tool_use: { web_search_requests: 2 }
+    } });
+    const web = { id: 'search-1', type: 'web_search_call', status: 'completed' };
+    metrics.ingest(state, { item: web, response: { output: [web] } });
+    assert.deepEqual(metrics.usageTotals(state), {
+        input: 20, output: 80, cacheRead: 50, cacheWrite5m: 10, cacheWrite1h: 40,
+        cacheWriteOther: 10, webSearches: 2
+    });
 });
 
 test('enhanced tool parsing is opt-in, handles quoted Windows paths and never evaluates code', () => {

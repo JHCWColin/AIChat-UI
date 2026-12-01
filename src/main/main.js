@@ -28,6 +28,7 @@ const {
     AgentWorkspaceStore,
     readFileRange,
     writeFile: writeAgentFile,
+    previewWrite,
     editFile: editAgentFile,
     multiEditFile: multiEditAgentFile,
     applyPatch,
@@ -47,6 +48,7 @@ const {
 const AgentSearch = require("./agent-search");
 const { registerAgentGateway } = require("./gateway-electron");
 const { registerCloudAccount } = require("./cloud-account");
+const { openUsageStatistics } = require("./usage-statistics");
 
 const PRESET_TEXTS_A = ["嗯……", "哦？", "欸？", "哦！"];
 const PRESET_TEXTS_B = ["我想想……", "等一下啊……"];
@@ -76,6 +78,7 @@ let agentBackgroundStartGeneration = 0;
 let agentShellShutdown;
 let rendererRuntimeState = {};
 let userMemoryStore;
+let usageStatistics;
 const desktopEnhancements = require('./desktop-enhancements').registerDesktopEnhancements({
     app, BrowserWindow, ipcMain, Notification, getMainWindow: () => mainWindow, isMainSender,
     getRuntimeState: () => ({ ...rendererRuntimeState, audio: Boolean(audioSession), desktop: Boolean(audioSession?.mode === 'desktop') })
@@ -474,6 +477,32 @@ function isAudioSender(event) {
 function hasConversationWindow() {
     return Boolean(audioWindow && !audioWindow.isDestroyed());
 }
+
+function getUsageStatistics() {
+    return usageStatistics ??= openUsageStatistics(app.getPath("userData"));
+}
+
+function addUsageStatistics(category, sample) {
+    try {
+        if (!getUsageStatistics().add(category, sample)) return;
+        for (const win of BrowserWindow.getAllWindows()) {
+            if (!win.isDestroyed()) win.webContents.send("usage:changed");
+        }
+    } catch (error) {
+        console.warn("无法保存用量统计", error.message);
+    }
+}
+
+ipcMain.on("usage:add", (event, category, sample) => {
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) return;
+    if (isMainSender(event) && (category === "chat" || category === "agent")) addUsageStatistics(category, sample);
+    else if (isAudioSender(event) && category === "collaboration") addUsageStatistics(category, sample);
+});
+ipcMain.handle("usage:read", (event, days) => {
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
+        (!isMainSender(event) && !desktopEnhancements.isPreferences(event))) throw new Error("无法读取用量统计");
+    return getUsageStatistics().read([7, 30, 90].includes(days) ? days : 0);
+});
 
 function handleMemoryRequest(event, operation, payload) {
     if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) return null;
@@ -1161,12 +1190,25 @@ async function executeAgentShell(sender, source, args) {
     }
 }
 
+ipcMain.handle("agent:preview-write", async (event, chatId, filePath, content) => {
+    if (!isMainSender(event) || typeof filePath !== "string") return null;
+    try {
+        const binding = await getAgentWorkspaceStore().get(chatId);
+        if (binding.bound && binding.exists) return await previewWrite(binding.realPath || binding.path, filePath, content);
+    } catch (_) { /* A preview may refer to a path that will fail validation. */ }
+    return null;
+});
+
 ipcMain.handle("agent:execute-tool", async (event, request) => {
     if (!isMainSender(event)) throw new Error("非法的 Agent 工具请求");
     const source = request && typeof request === "object" ? request : {};
     const name = String(source.name || "");
     const args = source.arguments && typeof source.arguments === "object" ? source.arguments : {};
-    if (name === "web_search") return runAgentWebSearch(args);
+    if (name === "web_search") {
+        const result = await runAgentWebSearch(args);
+        if (result.success) addUsageStatistics("agent", { webSearches: 1 });
+        return result;
+    }
     if (name === "browse_web") {
         const url = String(args.url || '').trim();
         if (!/^https?:\/\//i.test(url)) return { success: false, error: 'valid http(s) url is required' };

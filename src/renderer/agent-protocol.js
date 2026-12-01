@@ -242,7 +242,10 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
     }
 
     function isClaudeModel(model) {
-        return /^claude(?:[-_]|$)/i.test(String(model || "").trim().split("/").pop());
+        const capabilities = typeof module === "object" && module.exports
+            ? require("./model-capabilities") : globalThis.AIUIModelCapabilities;
+        const name = capabilities?.primaryModelName(model) || String(model || "").trim().split("/").pop();
+        return /^claude(?:[-_]|$)/i.test(name);
     }
 
     function getMessagesURL(baseURL) {

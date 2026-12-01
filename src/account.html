@@ -18,17 +18,12 @@
                 <button type="button" data-provider="github"><i data-lucide="github"></i>使用 GitHub 继续</button>
             </div>
             <div class="divider"><span>邮箱账号</span></div>
-            <div class="tabs" aria-label="邮箱操作">
-                <button type="button" data-mode="login" aria-pressed="true">登录</button>
-                <button type="button" data-mode="signup" aria-pressed="false">注册</button>
-            </div>
-            <form id="email-form">
-                <label id="signup-nickname" hidden>昵称<input name="nickname" maxlength="64" autocomplete="nickname"></label>
-                <label>邮箱<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-                <label>密码<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
-                <button type="submit" id="email-submit" class="primary">登录</button>
-            </form>
-            <button id="resend-email" type="button" class="quiet" hidden>重新发送确认邮件</button>
+            <p id="email-notice" class="secondary">暂未开通，请使用 Google/GitHub 登录。</p>
+            <fieldset class="email-disabled" disabled aria-label="邮箱登录" aria-describedby="email-notice">
+                <label>邮箱<input name="email" type="email" autocomplete="email"></label>
+                <label>密码<input name="password" type="password" autocomplete="current-password"></label>
+                <button type="button">邮箱登录</button>
+            </fieldset>
             <p class="secondary login-note">登录后自动备份并同步此设备上的记录。</p>
             <button id="cancel-auth" type="button" class="quiet" hidden>取消浏览器授权</button>
             <button id="clear-records" type="button" class="quiet" hidden>管理此设备保留的记录</button>
@@ -45,10 +40,10 @@
                 <button type="submit" class="quiet">保存昵称</button>
             </form>
             <div class="sync-card">
-                <div class="sync-heading"><i data-lucide="cloud"></i><h2>云端同步</h2><button id="sync-now" type="button" class="quiet"><i data-lucide="refresh-cw"></i>立即同步</button></div>
-                <p id="sync-status"></p>
-                <p id="sync-time" class="secondary"></p>
+                <div class="sync-heading"><i data-lucide="history"></i><h2>同步历史</h2><button id="sync-now" type="button" class="quiet"><i data-lucide="refresh-cw"></i>立即同步</button></div>
+                <p id="sync-status" role="status"></p>
                 <p id="sync-error" class="error" hidden></p>
+                <ol id="sync-history"></ol>
             </div>
             <p id="session-notice" class="secondary" hidden>此设备未提供系统密钥存储，关闭应用后需重新登录。</p>
             <button id="sign-out" class="danger" type="button"><i data-lucide="log-out"></i>退出登录</button>
