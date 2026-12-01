@@ -47,6 +47,23 @@ function createUserClient(fetch, session) {
     });
 }
 
+async function deleteCloudAccount(fetch, session) {
+    const response = await requestFetch(fetch)(PROJECT_URL + '/functions/v1/delete-account', {
+        method: 'POST',
+        headers: {
+            apikey: PUBLISHABLE_KEY,
+            authorization: 'Bearer ' + session.access_token,
+            'content-type': 'application/json'
+        },
+        body: JSON.stringify({ confirm: true })
+    });
+    const result = await response.json().catch(() => null);
+    if (response.ok && result?.deleted === true) return;
+    if (response.status === 401) throw new Error('登录已失效，请重新登录后再试。');
+    if (response.status === 404) throw new Error('账号注销服务暂未启用。');
+    throw new Error('账号注销未完成，请稍后重试。');
+}
+
 function createAvatarTransport(fetch, session) {
     const bucket = createUserClient(fetch, session).storage.from(AVATAR_BUCKET);
     const key = `${session.user.id}/avatar.jpg`;
@@ -125,4 +142,4 @@ function createCloudTransport(fetch, session) {
     };
 }
 
-module.exports = { PROJECT_URL, MAX_AVATAR_BYTES, createAuthClient, createAvatarTransport, createCloudTransport, isProviderEnabled };
+module.exports = { PROJECT_URL, MAX_AVATAR_BYTES, createAuthClient, createAvatarTransport, createCloudTransport, deleteCloudAccount, isProviderEnabled };

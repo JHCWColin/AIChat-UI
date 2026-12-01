@@ -1,0 +1,5 @@
+project_id = "aiui"
+
+[functions.delete-account]
+# The function verifies the bearer token against Supabase Auth.
+verify_jwt = false

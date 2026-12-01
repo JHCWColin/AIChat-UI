@@ -168,13 +168,22 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
         else if (action === 'sync') {
             if (!service.state().user) throw new Error('请先登录');
             await requestRenderer('sync');
-        } else if (action === 'logout' || action === 'clear') {
-            const signedIn = Boolean(service.state().user);
-            if (signedIn !== (action === 'logout')) throw new Error('登录状态已变更');
+        } else if (action === 'logout' || action === 'clear' || action === 'delete-account') {
+            const owner = service.state().user;
+            const signedIn = Boolean(owner);
+            const deleting = action === 'delete-account';
+            if (signedIn !== (action !== 'clear') || (deleting && input !== owner.id)) throw new Error('登录状态已变更');
             changingAccount = true;
             broadcast();
             try {
-                const result = await dialog.showMessageBox(window, {
+                const result = await dialog.showMessageBox(window, deleting ? {
+                    type: 'warning',
+                    title: '注销 Aqueous Cloud 账号',
+                    message: `永久注销 ${owner.email || owner.nickname} 的账号？`,
+                    detail: '账号、云端对话、附件、语音、记忆和上传的头像将被永久删除，无法恢复。此设备上的记录将保留。',
+                    buttons: ['取消', '永久注销账号'],
+                    cancelId: 0, defaultId: 0, noLink: true
+                } : {
                     type: 'warning',
                     title: signedIn ? '退出 AIUI 账号' : '删除本机记录',
                     message: signedIn ? '退出时要删除此设备上的所有记录吗？' : '删除此设备上的所有记录？',
@@ -183,11 +192,16 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
                     cancelId: 0, defaultId: 0, noLink: true
                 });
                 if (!result.response) return state();
-                const wipe = !signedIn || result.response === 2;
-                if (wipe && isCollaborationActive()) throw new Error('请先结束语音聊天或桌面协作');
-                await requestRenderer(wipe ? 'wipe' : 'pause');
-                if (wipe) await clearBindings();
-                if (signedIn) await service.signOut();
+                if (deleting) {
+                    await requestRenderer('pause');
+                    await service.deleteAccount(owner.id);
+                } else {
+                    const wipe = !signedIn || result.response === 2;
+                    if (wipe && isCollaborationActive()) throw new Error('请先结束语音聊天或桌面协作');
+                    await requestRenderer(wipe ? 'wipe' : 'pause');
+                    if (wipe) await clearBindings();
+                    if (signedIn) await service.signOut();
+                }
             } finally {
                 changingAccount = false;
                 broadcast();

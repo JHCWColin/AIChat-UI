@@ -112,3 +112,38 @@ test('email registration and resend retain the confirmation callback and passwor
         assert.equal(unconfirmed.canResend, true);
     } finally { auth.dispose(); }
 });
+
+test('account deletion is bound to the active session and signs out only after confirmed server success', async () => {
+    const user = { id: 'test-user', email: 'tester@example.com', app_metadata: {}, user_metadata: {} };
+    const deletes = [];
+    const auth = createCloudAuth({
+        directory: '', safeStorage: { isEncryptionAvailable: () => false }, update() {},
+        fetch: async (input, options) => {
+            const url = new URL(input);
+            if (url.pathname.endsWith('/token')) {
+                return Response.json({ user, access_token: 'session-access-token', refresh_token: 'refresh-token', expires_in: 3600 });
+            }
+            if (url.pathname === '/functions/v1/delete-account') {
+                const headers = new Headers(options.headers);
+                deletes.push({ method: options.method, authorization: headers.get('authorization'), body: JSON.parse(options.body) });
+                return deletes.length === 1 ? Response.json({ error: 'Storage failure' }, { status: 500 }) : Response.json({ deleted: true });
+            }
+            return Response.json({}, { status: 404 });
+        }
+    });
+    try {
+        assert.equal((await auth.email({ email: user.email, password: 'test-password' })).user.id, user.id);
+        assert.match((await auth.deleteAccount('another-user')).error, /登录状态已变更/);
+        assert.equal(deletes.length, 0);
+        const failed = await auth.deleteAccount(user.id);
+        assert.match(failed.error, /注销未完成/);
+        assert.equal(failed.user.id, user.id);
+        const deleted = await auth.deleteAccount(user.id);
+        assert.equal(deleted.user, null);
+        assert.match(deleted.notice, /已永久删除/);
+        await assert.rejects(auth.session(user.id), /登录状态已变更/);
+        assert.deepEqual(deletes, Array(2).fill({
+            method: 'POST', authorization: 'Bearer session-access-token', body: { confirm: true }
+        }));
+    } finally { auth.dispose(); }
+});

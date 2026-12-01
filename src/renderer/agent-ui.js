@@ -1602,7 +1602,8 @@
         publishText();
         const memoryCalls = memoryCollector?.finish() || [];
         const toolCalls = ToolCallNormalizer.canonicalizeToolCalls(ToolCallNormalizer.normalizeToolCalls(responsePayloads));
-        if (!fullText.trim() && !reasoningText.trim() && !toolCalls.length && !memoryCalls.length && !completion.tokenLimited) {
+        if (!fullText.trim() && !reasoningText.trim() && !toolCalls.length && !memoryCalls.length
+            && !completion.incomplete && !completion.expectsToolCalls) {
             throw new Error("后端返回空响应");
         }
         if (!sawCompletion && !sawDoneMarker && !lastOutputComplete) throw new Error("回复流提前中断");
@@ -1880,17 +1881,21 @@
     function collectAgentCompletionInfo(payload, previous = {}) {
         const response = payload?.response && typeof payload.response === "object" ? payload.response : payload;
         const usage = response?.usage || payload?.message?.usage || {};
-        const finishReason = payload?.choices?.[0]?.finish_reason || payload?.delta?.stop_reason
+        const finishReason = payload?.choices?.[0]?.finish_reason || payload?.candidates?.[0]?.finishReason || payload?.delta?.stop_reason
             || payload?.stop_reason || payload?.message?.stop_reason || previous.finishReason || "";
         const incompleteReason = response?.incomplete_details?.reason || previous.incompleteReason || "";
         const outputTokens = usage.output_tokens ?? usage.completion_tokens ?? previous.outputTokens;
         const reasoningTokens = usage.output_tokens_details?.reasoning_tokens
             ?? usage.completion_tokens_details?.reasoning_tokens ?? previous.reasoningTokens;
-        return { ...previous, finishReason, incompleteReason, status: response?.status || previous.status || "",
+        const status = payload?.type === "response.incomplete" ? "incomplete" : response?.status || previous.status || "";
+        const tokenLimited = ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS"].includes(finishReason)
+            || ["max_tokens", "max_output_tokens"].includes(incompleteReason);
+        return { ...previous, finishReason, incompleteReason, status, tokenLimited,
             ...(Number.isFinite(outputTokens) ? { outputTokens } : {}),
             ...(Number.isFinite(reasoningTokens) ? { reasoningTokens } : {}),
-            tokenLimited: ["length", "max_tokens", "max_output_tokens"].includes(finishReason)
-                || ["max_tokens", "max_output_tokens"].includes(incompleteReason) };
+            incomplete: tokenLimited || status === "incomplete" || Boolean(incompleteReason)
+                || ["content_filter", "pause_turn", "refusal", "SAFETY", "RECITATION", "MALFORMED_FUNCTION_CALL"].includes(finishReason),
+            expectsToolCalls: ["tool_calls", "function_call", "tool_use"].includes(finishReason) };
     }
 
     function appendAgentHiddenAssistant(chat, rawText, model, reasoning, options = {}) {
@@ -2269,17 +2274,26 @@
      * batch first so "later calls see earlier effects" still holds.
      */
     async function executeAgentToolBatch(chat, items) {
+        const execute = async item => {
+            let result;
+            try {
+                result = await resolveAgentToolResult(chat, item.call, item.message);
+            } catch (error) {
+                if (agentStopRequested) return false;
+                result = { success: false, error: String(error?.message || error),
+                    hint: "The tool did not return a result. Check the current state before retrying any operation with side effects." };
+            }
+            if (result === STOP_SENTINEL) return false;
+            await finalizeAgentToolResult(chat, item.call, item.message, result);
+            return !agentStopRequested;
+        };
         let pendingReads = [];
         const flushReads = async () => {
             if (!pendingReads.length) return true;
             const batch = pendingReads;
             pendingReads = [];
-            await Promise.all(batch.map(async item => {
-                const result = await resolveAgentToolResult(chat, item.call, item.message);
-                if (result === STOP_SENTINEL) return;
-                await finalizeAgentToolResult(chat, item.call, item.message, result);
-            }));
-            return !agentStopRequested;
+            const outcomes = await Promise.all(batch.map(execute));
+            return outcomes.every(Boolean);
         };
         for (const item of items) {
             if (READ_ONLY_TOOLS.has(item.call.name)) {
@@ -2287,10 +2301,7 @@
                 continue;
             }
             if (!(await flushReads())) return false;
-            const result = await resolveAgentToolResult(chat, item.call, item.message);
-            if (result === STOP_SENTINEL) return false;
-            await finalizeAgentToolResult(chat, item.call, item.message, result);
-            if (agentStopRequested) return false;
+            if (!(await execute(item))) return false;
         }
         return flushReads();
     }
@@ -2397,6 +2408,15 @@
         } : recovery.missingFinal ? {
             issue: "missing_final_answer", location: "assistant output",
             suggestion: "工具调用已被识别，但用户还没有收到完整结果；先输出实际最终答复，再调用 finish_task。"
+        } : recovery.completion ? {
+            issue: recovery.completion, location: "agent task",
+            suggestion: {
+                unfinished_plan: "当前任务计划还有未完成步骤。请继续执行这些步骤并更新计划；若确实遇到阻碍，修订计划并在最终答复里说明实际完成情况。",
+                missing_finish: "工作尚未确认结束。请继续调用需要的工具，或在任务确实完成后输出完整结果并调用 finish_task。",
+                misplaced_finish: "结束调用必须排在所有工作工具之后。请根据已执行工具的结果继续，完成后再输出最终答复和 finish_task。",
+                incomplete_response: "接口返回的上一轮回复不完整。请重新发出完整的工具调用，或补全尚未输出的实际结果。",
+                missing_tool_calls: "接口标记上一轮需要调用工具，但未收到可执行调用。请重新输出完整的工具调用。"
+            }[recovery.completion]
         } : recovery.planOnly ? {
             issue: "repeated_plan_without_progress", location: "agent plan",
             suggestion: "计划已经成功更新；继续执行下一步实际工作，或直接输出最终结果，不必重新修复已成功的工具语法。"
@@ -2486,6 +2506,8 @@
         let missingFinalResponses = 0;
         let planOnlyResponses = 0;
         let finishBatchFailures = 0;
+        let prematureResponses = 0;
+        let turnStartIndex = 0;
         let answerFloorIndex = 0;
         let memoryAllowed = !chat.messages.findLast(message => message?.role === "user")?.agentGatewaySource;
         let pendingMemoryCalls = [];
@@ -2502,7 +2524,22 @@
             missingFinalResponses = 0;
             planOnlyResponses = 0;
             finishBatchFailures = 0;
-            answerFloorIndex = chat.messages.reduce((latest, message, index) => message?.role === "user" ? index + 1 : latest, 0);
+            prematureResponses = 0;
+            turnStartIndex = chat.messages.findLastIndex(message => message?.role === "user" && !message.hidden) + 1;
+            answerFloorIndex = turnStartIndex;
+        };
+        const turnTools = () => chat.messages.slice(turnStartIndex).filter(message => message.role === "tool");
+        const unfinishedPlan = () => turnTools().findLast(message =>
+            (message.toolName || message.name) === "update_plan" && message.result?.success === true
+        )?.result.plan?.some(step => step.status !== "completed");
+        const recoverPrematureResponse = async (kind, cause) => {
+            prematureResponses += 1;
+            const exhausted = prematureResponses >= MAX_CONSECUTIVE_INVALID_RESPONSES;
+            appendAgentRecoveryStatus(chat, exhausted
+                ? `${cause}，本轮任务未完成。请重试或检查模型兼容性。`
+                : `${cause}，正在请求继续（${prematureResponses}/${MAX_CONSECUTIVE_INVALID_RESPONSES}）。`, model, exhausted);
+            if (!exhausted) await requestAgentProtocolCorrection(chat, model, "", { completion: kind });
+            return !exhausted;
         };
         const commitMemory = answer => {
             if (!memoryAllowed || agentStopRequested || !pendingMemoryCalls.length || !window.AIUIMemory?.isEnabled()) return;
@@ -2574,22 +2611,26 @@
                 if (parsed.calls.length > MAX_TOOL_CALLS_PER_RESPONSE) {
                     throw new Error(`单次模型回复包含 ${parsed.calls.length} 个工具调用，超过 30 个上限，Agent 已终止`);
                 }
-                if (nativeMemoryCalls.length && !parsed.hasMalformedToolCall && !result.completion?.tokenLimited) {
+                if (nativeMemoryCalls.length && !parsed.hasMalformedToolCall && !result.completion.incomplete) {
                     pendingMemoryCalls.push(...nativeMemoryCalls.slice(0, MAX_TOOL_CALLS_PER_RESPONSE - pendingMemoryCalls.length));
                     if (!parsed.text && !parsed.calls.length && !memoryFollowup) {
                         memoryFollowup = true;
                         continue;
                     }
                 }
-                if (!parsed.calls.length || parsed.hasMalformedToolCall) {
+                const missingToolCalls = result.completion.expectsToolCalls && !parsed.calls.length && !nativeMemoryCalls.length;
+                if (!parsed.calls.length || parsed.hasMalformedToolCall || result.completion.incomplete) {
                     preview.clear();
-                    planOnlyResponses = 0;
                     const responseText = parsed.hasMalformedToolCall
                         ? ""
                         : String(parsed.text || "").trim();
-                    const visibleResponse = responseText && !parsed.hasMalformedToolCall
-                        ? appendSpokenAgentText(responseText, !result.completion?.tokenLimited) : null;
-                    if (visibleResponse && !result.completion?.tokenLimited) {
+                    const pendingPlan = unfinishedPlan();
+                    const needsFinish = turnTools().some(message => !["update_plan", "agent_protocol", "finish_task"]
+                        .includes(message.toolName || message.name));
+                    const canFinish = !result.completion.incomplete && !missingToolCalls && !pendingPlan && !needsFinish;
+                    const visibleResponse = responseText ? appendSpokenAgentText(responseText, canFinish) : null;
+                    if (result.completion.incomplete || missingToolCalls) answerFloorIndex = chat.messages.length;
+                    if (visibleResponse && canFinish) {
                         const finishMessage = {
                             role: "tool",
                             name: "finish_task",
@@ -2605,7 +2646,19 @@
                         commitMemory(visibleResponse);
                         break;
                     }
-                    const isEmptyResponse = !parsed.hasMalformedToolCall && (!visibleResponse || result.completion?.tokenLimited);
+                    if (missingToolCalls || (result.completion.incomplete && !result.completion.tokenLimited)) {
+                        if (!(await recoverPrematureResponse(missingToolCalls ? "missing_tool_calls" : "incomplete_response",
+                            missingToolCalls ? "模型未返回可执行的工具调用" : "模型回复不完整"))) break;
+                        continue;
+                    }
+                    if (visibleResponse && !result.completion.incomplete) {
+                        emptyResponses = 0;
+                        invalidResponses = 0;
+                        if (!(await recoverPrematureResponse(pendingPlan ? "unfinished_plan" : "missing_finish",
+                            pendingPlan ? "任务计划仍有未完成步骤" : "模型尚未确认任务完成"))) break;
+                        continue;
+                    }
+                    const isEmptyResponse = !parsed.hasMalformedToolCall || result.completion.tokenLimited;
                     if (isEmptyResponse) {
                         emptyResponses += 1;
                         invalidResponses = 0;
@@ -2636,6 +2689,8 @@
                 invalidResponses = 0;
                 emptyResponses = 0;
                 const finishSegmentIndex = parsed.segments.findIndex(segment => segment.type === "tool_call" && segment.call?.name === "finish_task");
+                const toolsAfterFinish = finishSegmentIndex >= 0 && parsed.segments.slice(finishSegmentIndex + 1)
+                    .some(segment => segment.type === "tool_call" && segment.call.name !== "finish_task");
                 const trailingFinalText = finishSegmentIndex >= 0
                     ? parsed.segments.slice(finishSegmentIndex + 1)
                         .filter(segment => segment.type === "text")
@@ -2648,7 +2703,7 @@
                 const deferredAnswerSegments = [];
                 const toolsBeforeFinish = finishSegmentIndex < 0 ? [] : parsed.segments.slice(0, finishSegmentIndex)
                     .filter(segment => segment.type === "tool_call");
-                const deferAnswer = toolsBeforeFinish.length > 0;
+                const deferAnswer = !toolsAfterFinish && toolsBeforeFinish.length > 0;
                 // Plan updates can finish while the already-visible answer stays on screen.
                 // Final transcript rendering replaces this preview once the answer is committed.
                 if (!deferAnswer || toolsBeforeFinish.some(segment => segment.call.name !== "update_plan")) preview.clear();
@@ -2659,7 +2714,8 @@
                     const segment = parsed.segments[index];
                     if (segment.type === "text") {
                         const nextSegment = parsed.segments[index + 1];
-                        const isFinalText = !trailingFinalText && nextSegment?.type === "tool_call" && nextSegment.call?.name === "finish_task";
+                        const isFinalText = !toolsAfterFinish && !deferAnswer && !unfinishedPlan()
+                            && !trailingFinalText && nextSegment?.type === "tool_call" && nextSegment.call?.name === "finish_task";
                         if (deferAnswer) {
                             deferredAnswerSegments.push({ text: segment.text, final: isFinalText, position: chat.messages.length });
                             endAgentActivityBlock();
@@ -2672,6 +2728,7 @@
                     }
                     const call = segment.call;
                     if (call.name === "finish_task") {
+                        if (toolsAfterFinish) continue;
                         // Reads emitted before finish_task still run; the model may batch
                         // its last inspections with the terminal call.
                         if (!(await executeAgentToolBatch(chat, pendingToolItems))) return;
@@ -2694,6 +2751,20 @@
                             answerFloorIndex = chat.messages.length;
                             if (exhausted) return;
                             await requestAgentProtocolCorrection(chat, model, result.text, { toolFailure: failedNames });
+                            retryMissingFinal = true;
+                            break;
+                        }
+                        if (unfinishedPlan()) {
+                            preview.clear();
+                            for (const [index, segment] of deferredAnswerSegments.entries()) {
+                                appendSpokenAgentText(segment.text, false, segment.position + index);
+                            }
+                            if (trailingFinalText) appendSpokenAgentText(trailingFinalText, false);
+                            const rejectedFinish = prepareAgentToolMessage(chat, call);
+                            await finalizeAgentToolResult(chat, call, rejectedFinish, { success: false, incomplete: true,
+                                error: "任务计划仍有未完成步骤" });
+                            answerFloorIndex = chat.messages.length;
+                            if (!(await recoverPrematureResponse("unfinished_plan", "任务计划仍有未完成步骤"))) return;
                             retryMissingFinal = true;
                             break;
                         }
@@ -2756,6 +2827,11 @@
                 if (retryMissingFinal) continue;
                 if (!(await executeAgentToolBatch(chat, pendingToolItems))) return;
                 if (agentStopRequested) return;
+                if (toolsAfterFinish) {
+                    if (!(await recoverPrematureResponse("misplaced_finish", "结束调用后仍有工具需要处理"))) return;
+                    continue;
+                }
+                prematureResponses = 0;
                 if (parsed.calls.every(call => call.name === "update_plan")) {
                     planOnlyResponses += 1;
                     if (planOnlyResponses >= MAX_CONSECUTIVE_INVALID_RESPONSES) {

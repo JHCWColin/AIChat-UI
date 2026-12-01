@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { createServer } = require('node:http');
-const { PROJECT_URL, createAuthClient, createAvatarTransport, isProviderEnabled } = require('./cloud-supabase');
+const { PROJECT_URL, createAuthClient, createAvatarTransport, deleteCloudAccount, isProviderEnabled } = require('./cloud-supabase');
 
 const PROVIDERS = { google: 'Google', github: 'GitHub' };
 
@@ -157,6 +157,13 @@ function createCloudAuth({ directory, safeStorage, fetch, openExternal, update }
         clearTimeout(flow.timer);
         flow.server.close();
         flow = null;
+    }
+    async function clearSession() {
+        subscription.unsubscribe();
+        await client.auth.stopAutoRefresh();
+        storage.clear();
+        setUser(null);
+        attach();
     }
     async function authenticate(action) {
         if (busy) return state();
@@ -322,12 +329,17 @@ function createCloudAuth({ directory, safeStorage, fetch, openExternal, update }
                 try {
                     await client.auth.signOut({ scope: 'local' });
                 } finally {
-                    subscription.unsubscribe();
-                    await client.auth.stopAutoRefresh();
-                    storage.clear();
-                    setUser(null);
-                    attach();
+                    await clearSession();
                 }
+            });
+        },
+        async deleteAccount(owner) {
+            return authenticate(async () => {
+                const session = await this.session(owner);
+                await deleteCloudAccount(fetch, session);
+                stopFlow();
+                await clearSession();
+                notice = '账号和云端数据已永久删除。';
             });
         },
         dispose() {

@@ -383,13 +383,87 @@ test("native finish without prose remains unfinished after bounded attempts", as
 test("actual plan call continues into final Responses completed output rather than ending the loop", async () => {
     const plan = [{ step: "理解问题", status: "completed" }, { step: "输出总结", status: "in_progress" }];
     const f = fixture([outputResponse("", [nativeCall("update_plan", { plan })]), streamResponse([
-        event("response.completed", { response: { status: "completed", output: [outputMessage("这是计划之后的实际总结。"), nativeCall("finish_task")] } })
+        event("response.completed", { response: { status: "completed", output: [
+            outputMessage("这是计划之后的实际总结。"),
+            nativeCall("update_plan", { plan: plan.map(step => ({ ...step, status: "completed" })) }),
+            nativeCall("finish_task")
+        ] } })
     ])]);
     await f.run();
     assert.equal(f.requests.length, 2);
     assert.equal(f.chat.agentPlan.steps.length, 2);
     assert.equal(f.successfulFinishes().length, 1);
     assert.ok(f.visible().some(message => message.content === "这是计划之后的实际总结。"));
+});
+
+test("a completed Responses envelope containing progress prose cannot finish a pending tool self-test", async () => {
+    const plan = [{ step: "检索文件", status: "completed" }, { step: "执行测试命令", status: "pending" }];
+    const progress = "glob 与 grep 正常。现在测试命令执行和后台进程。";
+    const final = "自检已完成。";
+    const f = fixture([
+        outputResponse("", [nativeCall("update_plan", { plan }), nativeCall("grep_files", { pattern: "TOKEN" })]),
+        gatewayResponse([progress]),
+        outputResponse("接下来测试命令。", [nativeCall("finish_task")]),
+        outputResponse("", [nativeCall("run_shell", { command: "Write-Output test", purpose: "验证命令执行" })]),
+        outputResponse(final, [
+            nativeCall("update_plan", { plan: plan.map(step => ({ ...step, status: "completed" })) }),
+            nativeCall("finish_task")
+        ])
+    ]);
+    f.context.electronAPI.checkAgentCommand = async () => ({ allowed: true });
+    f.context.electronAPI.executeAgentTool = async request => {
+        f.executedTools.push(request);
+        return { success: true, exitCode: 0 };
+    };
+    await f.run();
+    assert.equal(f.requests.length, 5);
+    assert.ok(f.visible().some(message => message.content === progress && message.agentSegment && !message.agentFinal));
+    assert.ok(f.requests[2].messages.some(message => /unfinished_plan/.test(message.content)));
+    assert.deepEqual(f.executedTools.map(request => request.name), ["grep_files", "run_shell"]);
+    assert.equal(f.successfulFinishes().length, 1);
+    assert.equal(f.visible().find(message => message.agentFinal).content, final);
+});
+
+test("plain progress after work without a plan requires an explicit finish acknowledgment", async () => {
+    const work = nativeCall("list_dir", { path: "." });
+    const f = fixture([outputResponse("", [work]), outputResponse("准备检查下一项。"),
+        outputResponse("", [work]), outputResponse("已检查所有项目。", [nativeCall("finish_task")])]);
+    await f.run();
+    assert.equal(f.requests.length, 4);
+    assert.equal(f.executedTools.length, 2);
+    assert.ok(f.visible().some(message => message.content === "准备检查下一项。" && !message.agentFinal));
+    assert.equal(f.successfulFinishes().length, 1);
+});
+
+test("finish before another tool does not skip the remaining call or reuse earlier prose", async () => {
+    const f = fixture([
+        outputResponse("初步检查完成。", [nativeCall("finish_task"), nativeCall("list_dir", { path: "." })]),
+        outputResponse("目录检查完成。", [nativeCall("finish_task")])
+    ]);
+    await f.run();
+    assert.equal(f.requests.length, 2);
+    assert.deepEqual(f.executedTools.map(request => request.name), ["list_dir"]);
+    assert.ok(f.requests[1].messages.some(message => /misplaced_finish/.test(message.content)));
+    assert.equal(f.successfulFinishes().length, 1);
+});
+
+test("incomplete Responses and missing Chat Completions calls cannot promote prose into a final answer", async () => {
+    const interrupted = streamResponse([event("response.incomplete", { response: {
+        status: "incomplete", incomplete_details: { reason: "content_filter" },
+        output: [outputMessage("中断的答复。"), nativeCall("write_file", { path: "partial.txt", content: "partial" }), nativeCall("finish_task")]
+    } })]);
+    const missingCall = payloadResponse({ choices: [{ message: { content: "准备执行工具。" }, finish_reason: "tool_calls" }] });
+    const f = fixture([interrupted, outputResponse("", [nativeCall("finish_task")]), outputResponse("实际的最终答复。")]);
+    await f.run();
+    assert.equal(f.requests.length, 3);
+    assert.equal(f.executedTools.length, 0);
+    assert.equal(f.successfulFinishes().length, 1);
+    assert.equal(f.visible().filter(message => message.agentFinal).at(-1).content, "实际的最终答复。");
+    const chat = fixture([missingCall, payloadResponse({ choices: [{ message: { content: "有效答复。" }, finish_reason: "stop" }] })],
+        { endpoint: "/chat/completions" });
+    await chat.run();
+    assert.equal(chat.requests.length, 2);
+    assert.equal(chat.successfulFinishes().length, 1);
 });
 
 const dsmlPlanSample = [
@@ -579,7 +653,9 @@ test("new queued tasks reset the missing-final counter and cannot reuse an old u
 
 test("new queued user tasks reset the plan-only counter", async () => {
     const plan = outputResponse("", [nativeCall("update_plan", { plan: [{ step: "输出新任务总结", status: "in_progress" }] })]);
-    const f = fixture([plan, plan, plan, outputResponse("新任务的实际总结。", [nativeCall("finish_task")])]);
+    const f = fixture([plan, plan, plan, outputResponse("新任务的实际总结。", [
+        nativeCall("update_plan", { plan: [{ step: "输出新任务总结", status: "completed" }] }), nativeCall("finish_task")
+    ])]);
     const send = f.context.fetchEndpointWithFallback;
     f.context.fetchEndpointWithFallback = async body => {
         const response = await send(body);
@@ -639,6 +715,21 @@ test("an earlier exploration failure that was repaired does not permanently bloc
     assert.ok(!f.visible().some(message => message.failed));
 });
 
+test("a rejected tool IPC call is reported to the model without ending the task", async () => {
+    const read = nativeCall("read_file_range", { path: "a.txt" });
+    const f = fixture([outputResponse("", [read]), outputResponse("", [read]),
+        outputResponse("重试读取后已确认内容。", [nativeCall("finish_task")])]);
+    f.context.electronAPI.executeAgentTool = async request => {
+        f.executedTools.push(request);
+        if (f.executedTools.length === 1) throw new Error("Tool process disconnected");
+        return { success: true, content: "verified" };
+    };
+    await f.run();
+    assert.equal(f.executedTools.length, 2);
+    assert.ok(f.requests[1].messages.some(message => /Tool process disconnected/.test(message.content)));
+    assert.equal(f.successfulFinishes().length, 1);
+});
+
 test("a failed finish batch invalidates stale prose before a later bare finish", async () => {
     const f = fixture([
         outputResponse("这是之前尚未验证的总结。", [nativeCall("update_plan", { plan: [{ step: "写入", status: "in_progress" }] })]),
@@ -658,7 +749,10 @@ test("normal complex tasks can interleave repeated plan updates with real tools 
     const f = fixture([
         outputResponse("", [plan]), outputResponse("", [nativeCall("read_file_range", { path: "a.txt" })]),
         outputResponse("", [plan]), outputResponse("", [nativeCall("write_file", { path: "a.txt", content: "x" })]),
-        outputResponse("", [plan]), outputResponse("已完成实际工作。", [nativeCall("read_file_range", { path: "a.txt" }), nativeCall("finish_task")])
+        outputResponse("", [plan]), outputResponse("已完成实际工作。", [
+            nativeCall("read_file_range", { path: "a.txt" }),
+            nativeCall("update_plan", { plan: [{ step: "完成工作", status: "completed" }] }), nativeCall("finish_task")
+        ])
     ]);
     await f.run();
     assert.equal(f.requests.length, 6);

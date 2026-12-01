@@ -113,6 +113,7 @@
     el('cancel-auth').onclick = () => action('cancel');
     el('clear-records').onclick = () => action('clear');
     el('sign-out').onclick = () => action('logout');
+    el('delete-account').onclick = () => action('delete-account', state.user.id);
     el('sync-now').onclick = () => action('sync');
     api.onStatus(value => { state = value; render(); });
     api.onAppearance(appearance);
