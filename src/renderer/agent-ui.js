@@ -5,7 +5,6 @@
     const MAX_BACKEND_RETRIES = 6;
     const BACKEND_RETRY_DELAY_MS = 5000;
     const BACKEND_IDLE_TIMEOUT_MS = 120000;
-    const DEFAULT_AGENT_DIFF_MAX_LINES = 10;
     const DEFAULT_AGENT_SHELL_TIMEOUT_SECONDS = 120;
     const SHELL_OUTPUT_PAGE_SIZE = 8192;
     const SHELL_OUTPUT_TOOLS = new Set(["run_shell", "start_process", "read_process_output", "stop_process"]);
@@ -672,11 +671,6 @@
         return message?.arguments && typeof message.arguments === "object" ? message.arguments : {};
     }
 
-    function getAgentDiffMaxLines() {
-        const value = Number(localStorage.getItem("agent_diff_max_lines"));
-        return [10, 20, 50, 0].includes(value) ? value : DEFAULT_AGENT_DIFF_MAX_LINES;
-    }
-
     function getAgentShellTimeoutMs() {
         const value = Number(localStorage.getItem("agent_shell_timeout_seconds"));
         const seconds = Number.isFinite(value) ? Math.min(Math.max(Math.round(value), 5), 3600) : DEFAULT_AGENT_SHELL_TIMEOUT_SECONDS;
@@ -728,19 +722,6 @@
         const lines = text.split(/\r\n|\n|\r/);
         if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
         return lines;
-    }
-
-    function truncateAgentDisplayLines(lines) {
-        const limit = getAgentDiffMaxLines();
-        if (limit === 0 || lines.length <= limit) return lines;
-        const headCount = Math.ceil(limit / 2);
-        const tailCount = Math.floor(limit / 2);
-        const omittedCount = lines.length - headCount - tailCount;
-        return [
-            ...lines.slice(0, headCount),
-            { type: "omitted", text: `……（省略${omittedCount}行）` },
-            ...lines.slice(lines.length - tailCount)
-        ];
     }
 
     function getAgentPreviewLines(message) {
@@ -885,15 +866,10 @@
         const firstPage = pageItems(0);
         let pageCount = Math.ceil((stdout.length + stderr.length) / SHELL_OUTPUT_PAGE_SIZE);
         if (pageCount > 1 && !pageItems(pageCount - 1).length) pageCount--;
-        const lines = getAgentDiffMaxLines() ? firstPage.flatMap(({ type, text }) =>
-            splitAgentDisplayLines(text).map(text => ({ type, text }))) : null;
-        const preview = lines ? truncateAgentDisplayLines(lines) : firstPage;
-        container.append(makeOutput(preview === lines ? firstPage : preview));
-        if (pageCount === 1 && (!lines || preview === lines)) return true;
+        container.append(makeOutput(firstPage));
+        if (pageCount === 1) return true;
 
-        const title = pageCount === 1 ? `Show all ${lines.length} lines` : "Show all output";
-        appendAgentFullOutput(toolRow, container, fullWasOpen, title, () => {
-            if (pageCount === 1) return makeOutput(firstPage);
+        appendAgentFullOutput(toolRow, container, fullWasOpen, "Show all output", () => {
             const body = document.createElement("div");
             const navigation = document.createElement("div");
             navigation.className = "agent-shell-output-pages";
@@ -961,13 +937,7 @@
             }
             return output;
         }
-        if (lines.length) {
-            const preview = truncateAgentDisplayLines(lines);
-            previewContent.append(makeOutput(preview));
-            if (preview !== lines) {
-                appendAgentFullOutput(toolRow, previewContent, fullWasOpen, `Show all ${lines.length} lines`, () => makeOutput(lines));
-            }
-        }
+        if (lines.length) previewContent.append(makeOutput(lines));
         const shellOutput = SHELL_OUTPUT_TOOLS.has(message.toolName) && message.result && message.status !== "running" &&
             renderAgentShellOutput(toolRow, previewContent, message.result, fullWasOpen);
         const detail = formatAgentToolDetail(message);
@@ -1161,15 +1131,20 @@
         return message.agentThinking ? message.gatewayThinkingId : message.toolId;
     }
 
+    function expandToolPromptsByDefault() {
+        return localStorage.getItem("agent_tool_prompt_default") === "expanded";
+    }
+
     function captureAgentActivityView(wrapper) {
-        const groups = new Set();
+        const groups = new Map();
         const details = new Map();
         for (const block of wrapper.querySelectorAll(":scope > .agent-round-summary-wrapper")) {
-            if (!block.querySelector(".agent-round-summary")?.classList.contains("expanded")) continue;
+            const expanded = block.querySelector(".agent-round-summary")?.classList.contains("expanded");
             for (const message of block._agentRoundMessages) {
                 const key = activityKey(message);
-                if (key) groups.add(key);
+                if (key) groups.set(key, expanded);
             }
+            if (!expanded) continue;
             for (const row of block.querySelectorAll("[data-agent-detail-key]")) {
                 if (row.querySelector(".agent-tool-summary")?.getAttribute("aria-expanded") !== "true") continue;
                 details.set(row.dataset.agentDetailKey, Boolean(row.querySelector(".agent-full-output")?.open));
@@ -1259,7 +1234,10 @@
         wrapper.append(row);
         if (!options.container) placeAgentTaskFooter();
         refreshAgentRoundSummary(row);
-        if (options.view && row._agentRoundMessages.some(message => options.view.groups.has(activityKey(message)))) expandAgentRoundSummary(row);
+        const previous = row._agentRoundMessages.find(message => options.view?.groups.has(activityKey(message)));
+        const expanded = previous ? options.view.groups.get(activityKey(previous))
+            : expandToolPromptsByDefault() && row._agentRoundMessages.some(message => message.toolName);
+        if (expanded) expandAgentRoundSummary(row);
         lucide.createIcons();
         return row;
     }
@@ -1277,9 +1255,11 @@
         const block = liveActivityBlock;
         if (thinkingRow) block._agentThinkingRows.set(message, thinkingRow);
         else liveToolBlocks.set(message, block);
+        const firstTool = message.toolName && !block._agentRoundMessages.some(item => item.toolName);
         block._agentRoundMessages.push(message);
         refreshAgentRoundSummary(block);
         if (block._agentRoundRendered) appendAgentRoundItem(block, message, thinkingRow);
+        if (firstTool && expandToolPromptsByDefault() && block.querySelector(".agent-round-detail").inert) expandAgentRoundSummary(block);
         scrollChatToBottom();
         return block;
     }
@@ -2961,13 +2941,13 @@
     }
 
     async function populateAgentSettings() {
-        const diffMaxLines = document.getElementById("agent-diff-max-lines");
+        const toolPrompts = document.getElementById("agent-tool-prompt-default");
         const detailBehavior = document.getElementById("agent-detail-default-behavior");
         const shellTimeout = document.getElementById("agent-shell-timeout-seconds");
         const imageDetail = document.getElementById("agent-view-image-detail");
         const searchEngine = document.getElementById("agent-search-engine");
         const messageInsertion = document.getElementById("agent-message-insertion");
-        if (diffMaxLines) diffMaxLines.value = String(getAgentDiffMaxLines());
+        if (toolPrompts) toolPrompts.value = expandToolPromptsByDefault() ? "expanded" : "collapsed";
         if (detailBehavior) detailBehavior.value = getAgentDetailDefaultBehavior();
         if (shellTimeout) shellTimeout.value = String(Math.round(getAgentShellTimeoutMs() / 1000));
         if (imageDetail) imageDetail.value = localStorage.getItem("agent_view_image_detail") || "medium";
@@ -2976,9 +2956,7 @@
         if (!window.electronAPI?.getAgentCommandSettings) return;
         try {
             const settings = await window.electronAPI.getAgentCommandSettings();
-            const defaults = document.getElementById("agent-default-commands");
             const additions = document.getElementById("agent-command-additions");
-            if (defaults) defaults.value = (settings.defaults || []).join("\n");
             if (additions) additions.value = (settings.additions || []).join("\n");
         } catch (error) {
             showVoiceNotification(`Agent 命令设置读取失败：${error.message}`, true, 4000);
@@ -2986,14 +2964,11 @@
     }
 
     async function saveAgentCommandSettings() {
-        const diffMaxLines = document.getElementById("agent-diff-max-lines");
         const detailBehavior = document.getElementById("agent-detail-default-behavior");
         const shellTimeout = document.getElementById("agent-shell-timeout-seconds");
         const imageDetail = document.getElementById("agent-view-image-detail");
         const searchEngine = document.getElementById("agent-search-engine");
         const messageInsertion = document.getElementById("agent-message-insertion");
-        const selectedDiffLimit = Number(diffMaxLines?.value);
-        localStorage.setItem("agent_diff_max_lines", String([10, 20, 50, 0].includes(selectedDiffLimit) ? selectedDiffLimit : DEFAULT_AGENT_DIFF_MAX_LINES));
         localStorage.setItem("agent_detail_default_behavior", detailBehavior?.value === "collapsed" ? "collapsed" : "expanded");
         const requestedSeconds = Number(shellTimeout?.value);
         const timeoutSeconds = Number.isFinite(requestedSeconds)

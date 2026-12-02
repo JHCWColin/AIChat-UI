@@ -3413,18 +3413,15 @@
                     <button class="active-nav" data-section="ai-chat"
                         onclick="switchSettingsSection('ai-chat', this)"><i data-lucide="messages-square" aria-hidden="true"></i><span>对话设置</span></button>
                     <button data-section="appearance" onclick="switchSettingsSection('appearance', this)"><i data-lucide="palette" aria-hidden="true"></i><span>外观设置</span></button>
-                    <button data-section="coding" onclick="switchSettingsSection('coding', this)"><i data-lucide="code-2" aria-hidden="true"></i><span>编码模式</span></button>
                     <button data-section="api" onclick="switchSettingsSection('api', this)"><i data-lucide="key-round" aria-hidden="true"></i><span>API配置</span></button>
+                    <button data-section="agent" onclick="switchSettingsSection('agent', this)"><i data-lucide="bot" aria-hidden="true"></i><span>Agent</span></button>
+                    <button data-section="voice-chat" onclick="switchSettingsSection('voice-chat', this)"><i data-lucide="audio-lines" aria-hidden="true"></i><span>语音聊天</span></button>
                     <button data-section="desktop-work"
                         onclick="switchSettingsSection('desktop-work', this)"><i data-lucide="monitor-up" aria-hidden="true"></i><span>桌面协作</span></button>
-                    <button data-section="other" onclick="switchSettingsSection('other', this)"><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>其他</span></button>
-                    <button data-section="voice-chat" onclick="switchSettingsSection('voice-chat', this)"><i data-lucide="audio-lines" aria-hidden="true"></i><span>语音聊天</span></button>
+                    <button data-section="other" onclick="switchSettingsSection('other', this)"><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>开发与杂项</span></button>
                     <button data-section="tokenizer" onclick="switchSettingsSection('tokenizer', this)"><i data-lucide="braces" aria-hidden="true"></i><span>Tokenizer</span></button>
                     <button data-section="context-capacity" onclick="switchSettingsSection('context-capacity', this)"><i data-lucide="gauge" aria-hidden="true"></i><span>上下文容量</span></button>
-                    <button data-section="agent" onclick="switchSettingsSection('agent', this)"><i data-lucide="bot" aria-hidden="true"></i><span>Agent</span></button>
                     <button data-section="usage" onclick="switchSettingsSection('usage', this)"><i data-lucide="chart-no-axes-column" aria-hidden="true"></i><span>统计信息</span></button>
-                    <button data-section="archive" onclick="switchSettingsSection('archive', this)"><i data-lucide="archive" aria-hidden="true"></i><span>导入导出</span></button>
-                    <button data-section="advanced" onclick="switchSettingsSection('advanced', this)"><i data-lucide="bug" aria-hidden="true"></i><span>开发调试</span></button>
                     <button data-section="guide" onclick="switchSettingsSection('guide', this)"><i data-lucide="book-open" aria-hidden="true"></i><span>使用指导</span></button>
                     <button data-section="about" onclick="switchSettingsSection('about', this)"><i data-lucide="info" aria-hidden="true"></i><span>关于</span></button>
                 </nav>
@@ -3444,7 +3441,25 @@
                         </div>
                     </div>
                     <div id="usage-cards" class="usage-cards" aria-live="polite"></div>
-                    <p class="usage-note">统计自此版本开始，独立保存在本机，删除会话不会减少累计用量。近 7、30、90 天按自然日统计。部分接口未返回完整用量，统计值可能低于账单。</p>
+                    <p class="usage-note">统计独立保存在本机，删除会话不会减少累计用量。近 7、30、90 天按自然日统计。部分接口未返回完整用量，统计值可能低于账单。</p>
+                    <article class="usage-daily" aria-labelledby="usage-daily-heading">
+                        <div class="usage-daily-header">
+                            <div>
+                                <h4 id="usage-daily-heading">每日 Token 用量</h4>
+                                <p>最近 30 天各模式的输入与输出 Token，含缓存</p>
+                            </div>
+                            <div id="usage-view" role="group" aria-label="每日用量显示方式">
+                                <button type="button" data-view="chart" aria-pressed="true" aria-label="图表" title="图表"><i data-lucide="chart-line" aria-hidden="true"></i></button>
+                                <button type="button" data-view="table" aria-pressed="false" aria-label="表格" title="表格"><i data-lucide="table-2" aria-hidden="true"></i></button>
+                            </div>
+                        </div>
+                        <ul class="usage-legend" aria-label="图例">
+                            <li data-category="chat">普通对话</li>
+                            <li data-category="collaboration">语音与桌面协作</li>
+                            <li data-category="agent">Agent</li>
+                        </ul>
+                        <div id="usage-daily-content"></div>
+                    </article>
                 </section>
                 <div id="section-ai-chat" class="settings-content-section active-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
@@ -3526,6 +3541,10 @@
                                 class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"></select>
                             <p class="text-[11px] text-gray-500 mt-2">建议选择价格较低、响应较快的模型；摘要助手越便宜，整体使用体验通常越好，成本也越低。</p>
                         </div>
+                    </div>
+                    <div id="clear-chat-history-card" class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <p class="text-xs text-gray-500">删除此设备上的全部会话。已登录时，删除也会同步到当前账号。</p>
+                        <button id="clear-chat-history" type="button" class="log-action shrink-0 text-red-500" onclick="requestClearChatHistory()">清空所有聊天记录</button>
                     </div>
                 </div>
                 <div id="section-appearance" class="settings-content-section space-y-4">
@@ -3644,11 +3663,6 @@
                         </div>
                     </div>
                     </div>
-                </div>
-                <div id="section-coding" class="settings-content-section space-y-4">
-                    <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
-                        <i data-lucide="code-2" class="w-[18px] h-[18px]" aria-hidden="true"></i>编码模式设置
-                    </h3>
                     <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div>
                             <label class="block text-sm font-medium mb-3 text-gray-300">页面布局</label>
@@ -4040,35 +4054,7 @@
                 </div>
                 <div id="section-other" class="settings-content-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
-                        <i data-lucide="sliders-horizontal" class="w-[18px] h-[18px]" aria-hidden="true"></i>其他
-                    </h3>
-                    <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <div class="flex flex-col">
-                            <span class="text-sm font-medium text-gray-200">LATEX 渲染</span>
-                            <span class="text-[11px] text-gray-500 mt-0.5">关闭后所有 KaTeX、数学公式、化学方程式将以原始标记显示。</span>
-                        </div>
-                        <label class="cloud-toggle">
-                            <input type="checkbox" id="math-render-toggle" onchange="onMathRenderToggleChange()"
-                                checked>
-                            <span class="slider"></span>
-                        </label>
-                    </div>
-                    <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <div class="flex flex-col pr-3">
-                            <span class="text-sm font-medium text-gray-200">自动探测更新</span>
-                            <span class="text-[11px] text-gray-500 mt-0.5">默认开启；仅 Setup 安装版会在每次启动时检查 GitHub
-                                Release，Portable 版本不会检查。</span>
-                        </div>
-                        <label class="cloud-toggle shrink-0">
-                            <input type="checkbox" id="auto-update-toggle" onchange="onAutoUpdateToggleChange()"
-                                checked>
-                            <span class="slider"></span>
-                        </label>
-                    </div>
-                </div>
-                <div id="section-advanced" class="settings-content-section space-y-4">
-                    <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
-                        <i data-lucide="bug" class="w-[18px] h-[18px]" aria-hidden="true"></i>开发调试
+                        <i data-lucide="sliders-horizontal" class="w-[18px] h-[18px]" aria-hidden="true"></i>开发与杂项
                     </h3>
                     <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex flex-col">
@@ -4134,6 +4120,38 @@
                             </div>
                         </div>
                     </div>
+                    <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div class="flex flex-col">
+                            <span class="text-sm font-medium text-gray-200">LATEX 渲染</span>
+                            <span class="text-[11px] text-gray-500 mt-0.5">关闭后所有 KaTeX、数学公式、化学方程式将以原始标记显示。</span>
+                        </div>
+                        <label class="cloud-toggle">
+                            <input type="checkbox" id="math-render-toggle" onchange="onMathRenderToggleChange()"
+                                checked>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div class="flex flex-col pr-3">
+                            <span class="text-sm font-medium text-gray-200">自动探测更新</span>
+                            <span class="text-[11px] text-gray-500 mt-0.5">默认开启；仅 Setup 安装版会在每次启动时检查 GitHub
+                                Release，Portable 版本不会检查。</span>
+                        </div>
+                        <label class="cloud-toggle shrink-0">
+                            <input type="checkbox" id="auto-update-toggle" onchange="onAutoUpdateToggleChange()"
+                                checked>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div id="archive-settings" class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <h4 class="text-sm font-medium text-gray-200">导入导出</h4>
+                        <div class="flex flex-wrap gap-3">
+                            <button id="archive-import" class="settings-guide-entry" type="button"><i data-lucide="file-input"></i>导入记录</button>
+                            <button id="archive-export" class="settings-guide-entry" type="button"><i data-lucide="file-output"></i>导出记录</button>
+                            <input id="archive-input" type="file" accept=".zip" hidden>
+                        </div>
+                        <p id="archive-status" class="text-sm text-gray-400" role="status">支持 AIUI ZIP 存档。导入会追加会话并合并重复记录。</p>
+                    </div>
                 </div>
                 <div id="section-guide" class="settings-content-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
@@ -4172,6 +4190,14 @@
                         </p>
                         <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 图片、附件和 AI 生成图片不会发送给上下文压缩助手。摘要模型沿用全局
                             API Key 与 Base URL，可在对话设置中单独指定。</p>
+
+                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">Agent 模式</p>
+                        <ul class="list-disc pl-6 space-y-1">
+                            <li>新建对话后，从输入框左侧的“+”菜单选择 Agent。绑定任务所在的工作区，并在模型选择器中选用支持工具调用的模型。</li>
+                            <li>描述要完成的任务、相关文件和验收条件。Agent 可以读取和修改工作区文件、搜索网页，并按权限设置运行命令。</li>
+                            <li>默认的命令模式只自动运行已加入「用户始终允许的命令前缀」的命令。需要逐条确认时，可在输入框下方切换命令权限。</li>
+                            <li>点击活动摘要可查看每次工具调用，再点击单条记录可查看详情。运行期间可以停止任务，或从输入框追加消息。</li>
+                        </ul>
 
                         <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">语音聊天</p>
                         <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 首次使用前，在“设置 - 语音聊天”填写对话模型、Fish Audio
@@ -4262,19 +4288,6 @@
                     </div>
                     <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div>
-                            <label for="agent-diff-max-lines"
-                                class="block text-sm font-medium mb-2 text-gray-300">工具与思考详情最大显示行数</label>
-                            <select id="agent-diff-max-lines"
-                                class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
-                                <option value="10">10</option>
-                                <option value="20">20</option>
-                                <option value="50">50</option>
-                                <option value="0">不省略</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <div>
                             <label for="agent-search-engine"
                                 class="block text-sm font-medium mb-2 text-gray-300">联网搜索默认引擎</label>
                             <select id="agent-search-engine"
@@ -4283,6 +4296,14 @@
                                 <option value="duckduckgo">DuckDuckGo</option>
                             </select>
                             <p class="text-[11px] text-gray-500 mt-2">模型调用 web_search 时未指定引擎则使用此选项。所选引擎无结果时会自动尝试另一个引擎。</p>
+                        </div>
+                        <div>
+                            <label for="agent-tool-prompt-default" class="block text-sm font-medium mb-2 text-gray-300">工具调用提示的默认行为</label>
+                            <select id="agent-tool-prompt-default"
+                                class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
+                                <option value="collapsed" selected>折叠</option>
+                                <option value="expanded">展开</option>
+                            </select>
                         </div>
                         <div>
                             <label for="agent-detail-default-behavior"
@@ -4313,28 +4334,12 @@
                     </div>
                     <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div>
-                            <label class="block text-sm font-medium mb-2 text-gray-300">内置安全命令前缀</label>
-                            <textarea id="agent-default-commands" rows="8" readonly
-                                class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-xs font-mono text-gray-400 outline-none"></textarea>
-                        </div>
-                        <div>
                             <label class="block text-sm font-medium mb-2 text-gray-300">用户始终允许的命令前缀</label>
                             <textarea id="agent-command-additions" rows="8"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-xs font-mono outline-none focus:border-emerald-500 transition-colors"
                                 placeholder="每行一个命令前缀"></textarea>
                         </div>
                     </div>
-                </div>
-                <div id="section-archive" class="settings-content-section space-y-4">
-                    <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
-                        <i data-lucide="archive" class="w-[18px] h-[18px]" aria-hidden="true"></i>导入导出
-                    </h3>
-                    <div class="flex flex-wrap gap-3">
-                        <button id="archive-import" class="settings-guide-entry" type="button"><i data-lucide="file-input"></i>导入记录</button>
-                        <button id="archive-export" class="settings-guide-entry" type="button"><i data-lucide="file-output"></i>导出记录</button>
-                        <input id="archive-input" type="file" accept=".zip" hidden>
-                    </div>
-                    <p id="archive-status" class="text-sm text-gray-400" role="status">支持 AIUI ZIP 存档。导入会追加会话并合并重复记录。</p>
                 </div>
                 <div id="section-about" class="settings-content-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
@@ -4356,7 +4361,7 @@
                         </p>
                         <p class="leading-relaxed">
                             <strong class="text-gray-300">版本</strong><br>
-                            <span id="app-version">V11.0.0-beta.3</span>
+                            <span id="app-version">V11.0.0-beta.4</span>
                             <span id="available-update-version" class="hidden ml-2 text-emerald-400"></span>
                             <button type="button" onclick="checkForUpdatesManually()"
                                 class="ml-2 px-2 py-1 rounded-lg border border-gray-700 text-[11px] hover:border-emerald-500 hover:text-emerald-400">检查更新</button>
@@ -5439,11 +5444,11 @@
             if (resolver) resolver(Boolean(confirmed));
         }
 
-        function showDangerConfirm() {
+        function showDangerConfirm(text = '将删除所有语音聊天生成的语音记录（预制语音除外），是否继续？') {
             const modal = document.getElementById('danger-confirm-modal');
             if (!modal) return Promise.resolve(false);
             const message = modal.querySelector('#danger-confirm-message');
-            if (message) message.textContent = '将删除所有语音聊天生成的语音记录（预制语音除外），是否继续？';
+            if (message) message.textContent = text;
             openAnimatedModal(modal, 'modal-active');
             return new Promise(resolve => {
                 dangerConfirmResolver = resolve;
@@ -5469,6 +5474,38 @@
                 console.error('清除语音记录失败', error);
                 showVoiceNotification('清除语音记录失败', true, 2500);
             }
+        }
+
+        async function requestClearChatHistory() {
+            if (!await showDangerConfirm('将清空本机所有聊天记录。已登录时，清空也会同步到当前账号。是否继续？')) return;
+            try {
+                if (window.electronAPI?.clearChatHistory) await window.electronAPI.clearChatHistory();
+                else {
+                    if (isGenerating || contextCompactionRunning || window.isAgentTaskRunning?.() || window.AIUIChatArchive?.isBusy()) {
+                        throw new Error('请在当前会话任务结束后清除记录');
+                    }
+                    await clearLocalChatHistory();
+                }
+                showVoiceNotification('聊天记录已清空');
+            } catch (error) {
+                showVoiceNotification(error.message.replace(/^Error invoking remote method '[^']+': Error: /, ''), true, 4000);
+            }
+        }
+
+        async function clearLocalChatHistory() {
+            const previous = chats;
+            saveChatsToStorage([], false);
+            chats = [];
+            activeChatId = null;
+            voiceReplayController?.stop();
+            resetInputState();
+            clearAttachments();
+            localStorage.removeItem('applied_audio_sessions');
+            if (isImageMode) exitImageMode();
+            window.clearCloudAgentHistory?.();
+            createNewChat();
+            for (const chat of previous) window.AIUIMemory.removeSnapshot(chat.id);
+            await window.AIUICloudLocal.clearChatAssets();
         }
 
         async function clearVoiceRecordHistory() {
@@ -6434,6 +6471,7 @@
         }
         let chats = JSON.parse(readChatsFromStorage() || '[]');
         function saveChatsToStorage(value = chats, notifyCloud = true) {
+            if (notifyCloud) window.AIUICloudSync?.claimChats(value);
             const json = JSON.stringify(value);
             if (largeChatHistory != null) {
                 window.electronAPI.saveLargeChatHistory(json);
@@ -6811,29 +6849,13 @@
             return localStorage.getItem('agent_detail_default_behavior') === 'expanded' ? 'expanded' : 'collapsed';
         }
 
-        function limitThinkingDisplayText(text) {
-            const source = String(text || '');
-            const configured = Number(localStorage.getItem('agent_diff_max_lines'));
-            const limit = [10, 20, 50, 0].includes(configured) ? configured : 10;
-            const lines = source.split(/\r\n|\n|\r/);
-            if (limit === 0 || lines.length <= limit) return source;
-            const headCount = Math.ceil(limit / 2);
-            const tailCount = Math.floor(limit / 2);
-            return [
-                ...lines.slice(0, headCount),
-                `……（省略${lines.length - limit}行）`,
-                ...lines.slice(lines.length - tailCount)
-            ].join('\n');
-        }
-
         function renderThinkingText(element, text) {
             if (!element) return;
             element.replaceChildren();
-            const rawSource = window.ToolCallNormalizer && typeof window.ToolCallNormalizer.stripReasoningSections === 'function'
+            const source = window.ToolCallNormalizer && typeof window.ToolCallNormalizer.stripReasoningSections === 'function'
                 ? window.ToolCallNormalizer.stripReasoningSections(text)
                 : String(text || '');
-            element.style.display = rawSource ? 'block' : 'none';
-            const source = limitThinkingDisplayText(rawSource);
+            element.style.display = source ? 'block' : 'none';
             const pattern = /\*\*([^*]+?)\*\*/g;
             let cursor = 0;
             let match;
@@ -8036,6 +8058,7 @@
                 note.textContent = text; note.classList.toggle('hidden', !disabled);
             };
             lock('ai-chat', compaction, '正在执行上下文压缩，部分设置项暂不可更改。');
+            document.getElementById('clear-chat-history').disabled = isGenerating || agentRunning || compaction || audio || desktop;
             lock('voice-chat', audio || desktop, audio ? '正在执行 Audio Chat，部分设置项暂不可更改。' : '正在执行 Desktop Code Work，部分设置项暂不可更改。');
             lock('desktop-work', desktop || audio, desktop ? '正在执行 Desktop Code Work，部分设置项暂不可更改。' : '正在执行 Audio Chat，部分设置项暂不可更改。');
             lock('agent', agentRunning, '正在执行 Agent Loop，部分设置项暂不可更改。');
@@ -9506,14 +9529,14 @@
                 setupGuidePage === 3 ? `<label class="block text-sm text-gray-300">压缩频次<select id="guide-summary-interval" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="0">不自动压缩</option><option value="10">每10轮</option><option value="15">每15轮</option><option value="20">每20轮</option></select></label><label class="block text-sm text-gray-300">压缩模型<select id="guide-summary-model" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></select></label>` : '',
                 setupGuidePage === 4 ? `<div class="setup-guide-section-title">页面布局</div><div class="flex gap-2"><button type="button" data-layout="classic" class="layout-btn rounded-xl ${currentLayoutMode === 'classic' ? 'active' : ''}" onclick="setLayoutMode('classic',this)">经典布局</button><button type="button" data-layout="split" class="layout-btn rounded-xl ${currentLayoutMode === 'split' ? 'active' : ''}" onclick="setLayoutMode('split',this)">分栏布局</button></div><p class="text-[11px] text-gray-500 mt-2">经典布局让输入框横跨底部；分栏布局将 Canvas 编辑器固定在右侧，适合边看对话边修改代码。</p><div class="setup-guide-section-title">Canvas 代码字号</div><div class="flex gap-2"><button type="button" data-size="small" class="code-size-btn rounded-xl ${currentCanvasFontSize === 'small' ? 'active' : ''}" onclick="setCanvasFontSize('small',this)">小</button><button type="button" data-size="medium" class="code-size-btn rounded-xl ${currentCanvasFontSize === 'medium' ? 'active' : ''}" onclick="setCanvasFontSize('medium',this)">中</button><button type="button" data-size="large" class="code-size-btn rounded-xl ${currentCanvasFontSize === 'large' ? 'active' : ''}" onclick="setCanvasFontSize('large',this)">大</button></div><p class="text-[11px] text-gray-500 mt-2">只影响 Canvas 编辑器中的代码显示大小，不会改变聊天正文。</p>` : '',
                 setupGuidePage === 6 ? `<label class="block text-sm text-gray-300">传图按钮快捷键<input id="guide-desktop-shortcut" value="${escapeHtml(localStorage.getItem('desktop_shortcut') || 'Ctrl+A')}" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></label><label class="block text-sm text-gray-300">传图清晰度<select id="guide-desktop-quality" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="low">低</option><option value="balanced">均衡</option><option value="high">高</option></select></label>${guideToggle('guide-desktop-auto', localStorage.getItem('desktop_auto_screenshot') === 'true', '自动传图')}` : '',
-                setupGuidePage === 7 ? `<label class="block text-sm text-gray-300">工具与思考最大显示行数<select id="guide-agent-diff" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="10">10</option><option value="20">20</option><option value="50">50</option><option value="0">不限制</option></select></label><label class="block text-sm text-gray-300">独立思考与工具详情的默认状态<select id="guide-agent-detail" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="expanded">展开</option><option value="collapsed">折叠</option></select></label><label class="block text-sm text-gray-300">Agent shell 超时<input id="guide-agent-timeout" type="number" min="5" max="3600" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></label><label class="block text-sm text-gray-300">Agent image detail<select id="guide-agent-image" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="original">Original</option></select></label><label class="block text-sm text-gray-300">联网搜索默认引擎<select id="guide-agent-search-engine" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="bing">Bing</option><option value="duckduckgo">DuckDuckGo</option></select></label>` : '',
+                setupGuidePage === 7 ? `<label class="block text-sm text-gray-300">独立思考与工具详情的默认状态<select id="guide-agent-detail" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="expanded">展开</option><option value="collapsed">折叠</option></select></label><label class="block text-sm text-gray-300">Agent shell 超时<input id="guide-agent-timeout" type="number" min="5" max="3600" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></label><label class="block text-sm text-gray-300">Agent image detail<select id="guide-agent-image" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="original">Original</option></select></label><label class="block text-sm text-gray-300">联网搜索默认引擎<select id="guide-agent-search-engine" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="bing">Bing</option><option value="duckduckgo">DuckDuckGo</option></select></label>` : '',
                 setupGuidePage === 8 ? `${guideToggle('guide-math', mathRenderingEnabled, 'LaTeX 渲染', '开启后将数学公式、化学方程式渲染为排版结果；关闭后按原始文本显示。')}${guideToggle('guide-auto-update', autoUpdateEnabled, '自动检测更新', '仅 Setup 安装版会在启动时检查 GitHub Release；Portable 版本不会主动检查。')}` : '',
                 `</div>`
             ].join('');
             c.innerHTML = `<div class="setup-guide-page"><h3 class="text-lg font-semibold mb-2">${page[0]}</h3><img src="${page[2]}" class="setup-guide-gif mb-3" alt="" onerror="this.remove()"><p class="setup-guide-description">${page[1]}</p>${blocks}</div>`;
             if (setupGuidePage === 3) { const i = document.getElementById('guide-summary-interval'); if (i) i.value = String(autoSummaryInterval); const s = document.getElementById('guide-summary-model'); if (s) { renderModelOptions(s, textModelList.length ? textModelList : loadModelList()); s.value = localStorage.getItem('context_compaction_model') || DEFAULT_CONTEXT_COMPACTION_MODEL; } }
             if (setupGuidePage === 6) { const q = document.getElementById('guide-desktop-quality'); if (q) q.value = localStorage.getItem('desktop_image_quality') || 'balanced'; }
-            if (setupGuidePage === 7) { const d = document.getElementById('guide-agent-diff'); if (d) d.value = localStorage.getItem('agent_diff_max_lines') || '10'; const b = document.getElementById('guide-agent-detail'); if (b) b.value = getAgentDetailDefaultBehavior(); const t = document.getElementById('guide-agent-timeout'); if (t) t.value = localStorage.getItem('agent_shell_timeout_seconds') || '120'; const im = document.getElementById('guide-agent-image'); if (im) im.value = localStorage.getItem('agent_view_image_detail') || 'medium'; const se = document.getElementById('guide-agent-search-engine'); if (se) se.value = localStorage.getItem('agent_search_engine') === 'duckduckgo' ? 'duckduckgo' : 'bing'; }
+            if (setupGuidePage === 7) { const b = document.getElementById('guide-agent-detail'); if (b) b.value = getAgentDetailDefaultBehavior(); const t = document.getElementById('guide-agent-timeout'); if (t) t.value = localStorage.getItem('agent_shell_timeout_seconds') || '120'; const im = document.getElementById('guide-agent-image'); if (im) im.value = localStorage.getItem('agent_view_image_detail') || 'medium'; const se = document.getElementById('guide-agent-search-engine'); if (se) se.value = localStorage.getItem('agent_search_engine') === 'duckduckgo' ? 'duckduckgo' : 'bing'; }
             document.getElementById('setup-guide-prev').disabled = setupGuidePage === 0;
             document.getElementById('setup-guide-next').textContent = setupGuidePage === setupGuidePages.length - 1 ? '完成' : '下一页';
         }
@@ -9526,7 +9549,7 @@
             if (setupGuidePage === 1) { const b = document.getElementById('guide-base-url')?.value.trim(); const k = document.getElementById('guide-api-key')?.value.trim(); const mt = Number(document.getElementById('guide-max-tokens')?.value || 0); if (b) localStorage.setItem('base_url', b); if (k) localStorage.setItem('api_key', k); localStorage.setItem('max_tokens_limit', String(Number.isFinite(mt) ? Math.max(0, mt) : 0)); maxTokensLimit = Math.max(0, mt) || 0; const maxInput = document.getElementById('max-tokens-input'); if (maxInput) maxInput.value = String(maxTokensLimit); const baseInput = document.getElementById('base-url-input'); if (baseInput && b) baseInput.value = b; const keyInput = document.getElementById('api-key-input'); if (keyInput && k) keyInput.value = k; if (window._guideEndpoint) { localStorage.setItem('request_endpoint', window._guideEndpoint); const endpointInput = document.querySelector(`input[name="request-endpoint"][value="${window._guideEndpoint}"]`); if (endpointInput) endpointInput.checked = true; } }
             if (setupGuidePage === 3) { const i = document.getElementById('guide-summary-interval')?.value; const m = document.getElementById('guide-summary-model')?.value; if (i) { autoSummaryInterval = Number(i); localStorage.setItem('auto_summary_interval', i); const radio = document.querySelector(`input[name="auto-summary-interval"][value="${i}"]`); if (radio) radio.checked = true; } if (m) { localStorage.setItem('context_compaction_model', m); const select = document.getElementById('context-compaction-model-select'); if (select) select.value = m; } }
             if (setupGuidePage === 6) { const s = document.getElementById('guide-desktop-shortcut')?.value.trim(); const q = document.getElementById('guide-desktop-quality')?.value; if (s) { localStorage.setItem('desktop_shortcut', s); const input = document.getElementById('desktop-shortcut-input'); if (input) input.value = s; } if (q) { localStorage.setItem('desktop_image_quality', q); const select = document.getElementById('desktop-image-quality-input'); if (select) select.value = q; } const auto = document.getElementById('guide-desktop-auto')?.checked ? 'true' : 'false'; localStorage.setItem('desktop_auto_screenshot', auto); const toggle = document.getElementById('desktop-auto-screenshot-input'); if (toggle) toggle.checked = auto === 'true'; }
-            if (setupGuidePage === 7) { ['guide-agent-diff', 'guide-agent-detail', 'guide-agent-timeout', 'guide-agent-image'].forEach((id, i) => { const v = document.getElementById(id)?.value; if (v) localStorage.setItem(['agent_diff_max_lines', 'agent_detail_default_behavior', 'agent_shell_timeout_seconds', 'agent_view_image_detail'][i], v); }); const guideEngine = document.getElementById('guide-agent-search-engine')?.value; if (guideEngine) localStorage.setItem('agent_search_engine', guideEngine === 'duckduckgo' ? 'duckduckgo' : 'bing'); }
+            if (setupGuidePage === 7) { ['guide-agent-detail', 'guide-agent-timeout', 'guide-agent-image'].forEach((id, i) => { const v = document.getElementById(id)?.value; if (v) localStorage.setItem(['agent_detail_default_behavior', 'agent_shell_timeout_seconds', 'agent_view_image_detail'][i], v); }); const guideEngine = document.getElementById('guide-agent-search-engine')?.value; if (guideEngine) localStorage.setItem('agent_search_engine', guideEngine === 'duckduckgo' ? 'duckduckgo' : 'bing'); }
             if (setupGuidePage === 8) { mathRenderingEnabled = Boolean(document.getElementById('guide-math')?.checked); autoUpdateEnabled = Boolean(document.getElementById('guide-auto-update')?.checked); localStorage.setItem('math_rendering_enabled', mathRenderingEnabled ? 'true' : 'false'); localStorage.setItem('auto_update_enabled', autoUpdateEnabled ? 'true' : 'false'); }
         }
         function setupGuideBack() { if (setupGuidePage === 0) closeSetupGuide(); else setupGuidePrev(); }

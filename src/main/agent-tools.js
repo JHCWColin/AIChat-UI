@@ -100,21 +100,13 @@ function parseCommandFile(content) {
         });
 }
 
-async function readCommandFile(filePath) {
+async function loadAllowedCommands(filePath) {
     try {
         return parseCommandFile(await fs.readFile(filePath, "utf8"));
     } catch (error) {
         if (error && error.code === "ENOENT") return [];
         throw error;
     }
-}
-
-async function loadAllowedCommands(defaultFile, userFile) {
-    const [defaults, additions] = await Promise.all([
-        readCommandFile(defaultFile),
-        readCommandFile(userFile)
-    ]);
-    return { defaults, additions, all: parseCommandFile([...defaults, ...additions].join("\n")) };
 }
 
 async function saveUserAllowedCommands(userFile, commands) {

@@ -42,7 +42,6 @@ app.whenReady().then(async () => {
 
         await run(main, `(() => {
             setTheme('dark');
-            localStorage.setItem('agent_diff_max_lines','10');
             localStorage.setItem('agent_detail_default_behavior','expanded');
             const chat = chats.find(c => c.id === activeChatId);
             chat.agentEnabled = true;

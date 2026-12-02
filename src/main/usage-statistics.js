@@ -24,7 +24,8 @@ function openUsageStatistics(directory) {
             data = next;
             return true;
         },
-        read: (days, now) => buckets.read(data, days, now)
+        read: (days, now) => buckets.read(data, days, now),
+        readDaily: now => buckets.readDaily(data, now)
     };
 }
 

@@ -8,7 +8,7 @@
     ];
     const localFields = [
         'agentEnvironment', 'agentFixedPrompt', 'agentSystemPrompt', 'agentWorkspace', 'agentWorkspaceAvailable',
-        'agentWorkspaceConfirmed', 'agentAutoCompactionPromptShown', 'promptCacheKey', 'promptPrefix'
+        'agentWorkspaceConfirmed', 'agentAutoCompactionPromptShown', 'promptCacheKey', 'promptPrefix', 'cloudOwner', 'cloudId'
     ];
     const privateFields = new Set([
         'apikey', 'baseurl', 'apibase', 'apibaseurl', 'apisecret', 'authorization', 'accesstoken', 'refreshtoken',
@@ -52,6 +52,18 @@
         return !chat.ephemeralCollaboration && (Boolean(chat.messages?.length) || (chat.title && chat.title !== '新对话')
             || (Array.isArray(chat.canvasCode) && chat.canvasCode.some(line => String(line).trim()))
             || Boolean(chat.agentPlan?.steps?.length));
+    }
+    const chatSyncId = chat => String(chat.cloudId ?? chat.id);
+    const isChatInScope = (chat, owner) => !chat.cloudOwner || chat.cloudOwner === owner;
+    function claimChats(chats, owner) {
+        let changed = false;
+        for (const chat of chats) {
+            if (owner && !chat.cloudOwner && isHistory(chat)) {
+                chat.cloudOwner = owner;
+                changed = true;
+            }
+        }
+        return changed;
     }
     function withLocalFields(incoming, current) {
         const chat = projectChat(incoming);
@@ -134,7 +146,8 @@
         return { lastId, records };
     }
 
-    const api = { canonical, digest, isHistory, projectChat, stripPrivate, withLocalFields, mergeChat, mergeMemory };
+    const api = { canonical, digest, isHistory, projectChat, stripPrivate, withLocalFields, mergeChat, mergeMemory,
+        chatSyncId, isChatInScope, claimChats };
     if (typeof module === 'object' && module.exports) module.exports = api;
     if (root) root.AIUICloudRecords = api;
 })(typeof window === 'object' ? window : null);

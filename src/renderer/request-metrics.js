@@ -71,8 +71,12 @@
     }
     const usageKey = 'aiui_local_usage_statistics';
     const readLocalUsage = () => JSON.parse(globalThis.localStorage.getItem(usageKey) || '{}');
-    function readUsage(days) {
-        return globalThis.electronAPI?.getUsageStatistics?.(days) ?? globalThis.AIUIUsageBuckets.read(readLocalUsage(), days);
+    function readUsage(days, includeDaily) {
+        if (globalThis.electronAPI?.getUsageStatistics) return globalThis.electronAPI.getUsageStatistics(days, includeDaily);
+        const data = readLocalUsage();
+        const now = new Date();
+        const totals = globalThis.AIUIUsageBuckets.read(data, days, now);
+        return includeDaily ? { totals, daily: globalThis.AIUIUsageBuckets.readDaily(data, now) } : totals;
     }
     async function recordUsage(category, state, model, text = state?.text) {
         if (!state || state.usageRecorded) return;

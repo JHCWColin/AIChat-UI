@@ -28,6 +28,7 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
     let window;
     let auth;
     let changingAccount = false;
+    let memoryOwner;
     let sync = { phase: 'idle', history: [], error: '', retained: false };
     const requests = new Map();
 
@@ -74,6 +75,15 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
         const status = state();
         for (const target of [getMainWindow(), window]) {
             if (target && !target.isDestroyed()) target.webContents.send('cloud:state-changed', status);
+        }
+        if (memoryOwner !== status.user?.id) {
+            memoryOwner = status.user?.id;
+            broadcastMemoryChanged();
+        }
+    }
+    function broadcastMemoryChanged() {
+        for (const target of BrowserWindow.getAllWindows()) {
+            if (!target.isDestroyed()) target.webContents.send('memory:changed');
         }
     }
     function getAuth() {
@@ -138,6 +148,22 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
         if (!isPreferences(event)) assertMain(event);
         if (changingAccount || isCollaborationActive()) throw new Error('请先结束语音聊天或桌面协作');
         await requestRenderer('clear-voice');
+    });
+    ipcMain.handle('cloud:clear-chats', async event => {
+        if (!isPreferences(event)) assertMain(event);
+        if (changingAccount || isCollaborationActive()) throw new Error('请先结束当前账号操作或语音会话');
+        getAuth();
+        changingAccount = true;
+        broadcast();
+        try {
+            await requestRenderer('clear-chats');
+            await clearBindings();
+        } finally {
+            changingAccount = false;
+            broadcast();
+            const main = getMainWindow();
+            if (main && !main.isDestroyed()) main.webContents.send('cloud:control', { action: 'resume' });
+        }
     });
     ipcMain.on('cloud:sync-status', (event, value) => {
         if (!isTopPage(event, getMainWindow(), chatPage)) return;
@@ -214,21 +240,26 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
 
     ipcMain.handle('cloud:request', async (event, operation, owner, argument) => {
         assertMain(event);
-        if (operation === 'memory-read') return memoryStore().readCloudRecords();
-        if (operation === 'memory-write' || operation === 'memory-clear') {
-            const store = memoryStore();
-            let changed = true;
-            if (operation === 'memory-clear') store.clearCloudRecords();
-            else {
-                if (getAuth().state().user?.id !== owner) throw new Error('登录状态已变更，请重新登录');
-                changed = store.writeCloudRecords(argument.expected, argument.value);
-            }
-            if (changed) {
-                for (const target of BrowserWindow.getAllWindows()) {
-                    if (!target.isDestroyed()) target.webContents.send('memory:changed');
-                }
-            }
+        if (operation === 'memory-scope') {
+            if (typeof argument !== 'string' || !argument || argument.length > 100 || argument.includes(':')) throw new Error('无效的记忆归属');
+            memoryStore().setLegacyOwner(argument);
+            broadcastMemoryChanged();
+            return;
+        }
+        if (operation === 'memory-read' || operation === 'memory-write') {
+            if (!owner || getAuth().state().user?.id !== owner) throw new Error('登录状态已变更，请重新登录');
+            const base = memoryStore();
+            base.setLegacyOwner(owner);
+            const store = base.forAccount(owner);
+            if (operation === 'memory-read') return store.readCloudRecords();
+            const changed = store.writeCloudRecords(argument.expected, argument.value);
+            if (changed) broadcastMemoryChanged();
             return changed;
+        }
+        if (operation === 'memory-clear') {
+            memoryStore().clearCloudRecords();
+            broadcastMemoryChanged();
+            return;
         }
         const session = await getAuth().session(owner);
         const transport = createCloudTransport(fetch, session);
@@ -240,6 +271,7 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
         throw new Error('云同步请求无效');
     });
     app.once('before-quit', () => auth?.dispose());
+    return { getMemoryOwner: () => auth?.state().user?.id };
 }
 
 module.exports = { registerCloudAccount };

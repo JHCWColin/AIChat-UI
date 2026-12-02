@@ -10,7 +10,8 @@ const {
     desktopCapturer,
     screen,
     nativeImage,
-    Notification
+    Notification,
+    powerSaveBlocker
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const crypto = require("crypto");
@@ -79,11 +80,12 @@ let agentShellShutdown;
 let rendererRuntimeState = {};
 let userMemoryStore;
 let usageStatistics;
+let idleSleepBlocker;
 const desktopEnhancements = require('./desktop-enhancements').registerDesktopEnhancements({
     app, BrowserWindow, ipcMain, Notification, getMainWindow: () => mainWindow, isMainSender,
     getRuntimeState: () => ({ ...rendererRuntimeState, audio: Boolean(audioSession), desktop: Boolean(audioSession?.mode === 'desktop') })
 });
-registerCloudAccount({
+const cloudAccount = registerCloudAccount({
     getMainWindow: () => mainWindow,
     getAppearance: desktopEnhancements.getAppearance,
     memoryStore: () => userMemoryStore ??= createDiskMemoryStore(app.getPath("userData")),
@@ -412,11 +414,8 @@ function getAgentWorkspaceStore() {
     return agentWorkspaceStore;
 }
 
-function getAgentCommandPaths() {
-    return {
-        defaultFile: path.join(__dirname, "alwaysAllowedCommand.txt"),
-        userFile: path.join(app.getPath("userData"), "alwaysAllowedCommand.user.txt")
-    };
+function getAgentCommandFile() {
+    return path.join(app.getPath("userData"), "alwaysAllowedCommand.user.txt");
 }
 
 function sanitizeTurns(turns) {
@@ -498,10 +497,13 @@ ipcMain.on("usage:add", (event, category, sample) => {
     if (isMainSender(event) && (category === "chat" || category === "agent")) addUsageStatistics(category, sample);
     else if (isAudioSender(event) && category === "collaboration") addUsageStatistics(category, sample);
 });
-ipcMain.handle("usage:read", (event, days) => {
+ipcMain.handle("usage:read", (event, days, includeDaily) => {
     if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
         (!isMainSender(event) && !desktopEnhancements.isPreferences(event))) throw new Error("无法读取用量统计");
-    return getUsageStatistics().read([7, 30, 90].includes(days) ? days : 0);
+    const store = getUsageStatistics();
+    const now = new Date();
+    const totals = store.read([7, 30, 90].includes(days) ? days : 0, now);
+    return includeDaily === true ? { totals, daily: store.readDaily(now) } : totals;
 });
 
 function handleMemoryRequest(event, operation, payload) {
@@ -516,7 +518,10 @@ function handleMemoryRequest(event, operation, payload) {
         if (!win.isDestroyed()) win.webContents.send("memory:changed");
     });
     try {
-        const store = userMemoryStore ??= createDiskMemoryStore(app.getPath("userData"));
+        const disk = userMemoryStore ??= createDiskMemoryStore(app.getPath("userData"));
+        const owner = cloudAccount.getMemoryOwner();
+        disk.setLegacyOwner(owner);
+        const store = disk.forAccount(owner);
         if (operation === "isEnabled") return store.isEnabled();
         if (operation === "getContext" && (chat || collaboration)) {
             const id = collaboration ? audioSession.targetChatId : payload?.chatId;
@@ -1132,31 +1137,28 @@ ipcMain.handle("agent:remove-workspace", async (event, chatId) => {
 
 ipcMain.handle("agent:get-command-settings", async (event) => {
     if (!isMainSender(event) && !desktopEnhancements.isPreferences(event)) throw new Error("非法的 Agent 命令设置请求");
-    const paths = getAgentCommandPaths();
-    return loadAllowedCommands(paths.defaultFile, paths.userFile);
+    return { additions: await loadAllowedCommands(getAgentCommandFile()) };
 });
 
 ipcMain.handle("agent:save-command-additions", async (event, commands) => {
     if (!isMainSender(event) && !desktopEnhancements.isPreferences(event)) throw new Error("非法的 Agent 命令设置请求");
-    const paths = getAgentCommandPaths();
-    const additions = await saveUserAllowedCommands(paths.userFile, commands);
+    const additions = await saveUserAllowedCommands(getAgentCommandFile(), commands);
     return { success: true, additions };
 });
 
 ipcMain.handle("agent:add-allowed-command", async (event, prefix) => {
     if (!isMainSender(event)) throw new Error("非法的 Agent 命令设置请求");
-    const paths = getAgentCommandPaths();
-    const policy = await loadAllowedCommands(paths.defaultFile, paths.userFile);
+    const file = getAgentCommandFile();
+    const prefixes = await loadAllowedCommands(file);
     const nextPrefix = String(prefix || "").trim();
-    const additions = await saveUserAllowedCommands(paths.userFile, [...policy.additions, nextPrefix]);
+    const additions = await saveUserAllowedCommands(file, [...prefixes, nextPrefix]);
     return { success: true, additions };
 });
 
 ipcMain.handle("agent:check-command", async (event, command) => {
     if (!isMainSender(event)) throw new Error("非法的 Agent 命令请求");
-    const paths = getAgentCommandPaths();
-    const policy = await loadAllowedCommands(paths.defaultFile, paths.userFile);
-    const matchedPrefix = findAllowedCommandPrefix(command, policy.all);
+    const prefixes = await loadAllowedCommands(getAgentCommandFile());
+    const matchedPrefix = findAllowedCommandPrefix(command, prefixes);
     return {
         allowed: Boolean(matchedPrefix),
         matchedPrefix,
@@ -1448,6 +1450,20 @@ ipcMain.on("app-state:update", (event, state) => {
     refreshTrayMenu();
 });
 
+function setAgentKeepAwake(enabled) {
+    if (enabled && idleSleepBlocker === undefined && !isQuitting) {
+        idleSleepBlocker = powerSaveBlocker.start('prevent-app-suspension');
+    } else if (!enabled && idleSleepBlocker !== undefined) {
+        powerSaveBlocker.stop(idleSleepBlocker);
+        idleSleepBlocker = undefined;
+    }
+}
+
+ipcMain.on('agent:keep-awake', (event, enabled) => {
+    if (event.senderFrame !== event.sender.mainFrame || (!isMainSender(event) && !desktopEnhancements.isPreferences(event))) return;
+    if (typeof enabled === 'boolean') setAgentKeepAwake(enabled);
+});
+
 function trayTemplate() {
     const collaborationDisabled = hasConversationWindow();
     return [
@@ -1521,6 +1537,7 @@ if (!gotTheLock) {
 
 app.on("before-quit", () => {
     isQuitting = true;
+    setAgentKeepAwake(false);
     agentGateway.dispose();
     clearDesktopShortcut();
 });

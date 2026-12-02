@@ -81,7 +81,7 @@ async function captureWindow(width, height, fileName, prepare) {
         hasAgentEntry: Boolean(document.getElementById('agent-entry-btn')),
         hasCommandMode: Boolean(document.getElementById('agent-command-mode-select')),
         hasAgentSettings: Boolean(document.getElementById('section-agent')),
-        hasAgentDiffSetting: Boolean(document.getElementById('agent-diff-max-lines')),
+        hasAgentToolPromptSetting: Boolean(document.getElementById('agent-tool-prompt-default')),
         hasAgentDetailBehaviorSetting: Boolean(document.getElementById('agent-detail-default-behavior')),
         hasAgentTimeoutSetting: Boolean(document.getElementById('agent-shell-timeout-seconds')),
         hasLegacyApprovalPrefixInput: Boolean(document.getElementById('agent-command-approval-prefix')),
@@ -268,7 +268,6 @@ app.whenReady().then(async () => {
             showAgentAutoCompactionConfirm(10);
         });
         const active = await captureWindow(1200, 800, "agent-active.png", function () {
-            localStorage.setItem("agent_diff_max_lines", "10");
             const chat = chats.find(item => item.id === activeChatId);
             chat.agentEnabled = true;
             chat.agentWorkspace = "D:\\workspace\\demo";
@@ -336,7 +335,6 @@ app.whenReady().then(async () => {
         });
         const mixedProtocol = await captureWindow(1200, 800, "agent-mixed-protocol.png", async function () {
             localStorage.setItem("request_endpoint", "/responses");
-            localStorage.setItem("agent_diff_max_lines", "10");
             localStorage.setItem("agent_detail_default_behavior", "expanded");
             const chat = chats.find(item => item.id === activeChatId);
             chat.agentEnabled = true;
@@ -451,7 +449,7 @@ app.whenReady().then(async () => {
         });
         const result = { main, contextMobile, settings, workspaceTrust, autoCompaction, active, mixedProtocol, fallback, consoleErrors };
         console.log(JSON.stringify(result, null, 2));
-        if (!main.state.hasProtocol || !main.state.hasAgentEntry || !main.state.hasCommandMode || main.state.hasLegacyApprovalPrefixInput || !settings.state.hasAgentSettings || !settings.state.hasAgentDiffSetting || !settings.state.hasAgentDetailBehaviorSetting || !settings.state.hasAgentTimeoutSetting) {
+        if (!main.state.hasProtocol || !main.state.hasAgentEntry || !main.state.hasCommandMode || main.state.hasLegacyApprovalPrefixInput || !settings.state.hasAgentSettings || !settings.state.hasAgentToolPromptSetting || !settings.state.hasAgentDetailBehaviorSetting || !settings.state.hasAgentTimeoutSetting) {
             process.exitCode = 1;
         }
         if (main.state.bodyWidth > main.state.viewportWidth + 2 || settings.state.bodyWidth > settings.state.viewportWidth + 2) {
@@ -472,7 +470,7 @@ app.whenReady().then(async () => {
         if (!active.state.commandModeVisible || active.state.workspaceText !== "D:\\workspace\\demo" || active.state.canvasDisplay !== "none" || active.state.inputTopRightRadius !== "0px" || active.state.agentRoundSummaries !== 1 || active.state.agentToolRows !== 4 || active.state.agentSegmentRows !== 3 || active.state.agentPreviewLines !== 12 || !active.state.agentToolCollapsed || active.state.visibleHasToolJson || active.state.visibleHasJsonWrapper || !active.state.finishInsideFinal || !active.state.finishBeforeFooter || !active.state.agentShowsMilliseconds || !active.state.agentShowsChineseOutput || active.state.agentCompletedTaskTurns !== 2 || Math.abs(active.state.agentToolIconSize - active.state.agentToolFontSize) > 1) {
             process.exitCode = 1;
         }
-        if (mixedProtocol.state.agentMockApiCalls !== 4 || !mixedProtocol.state.agentMockStructuredInput || !mixedProtocol.state.agentMockVisibleClean || !mixedProtocol.state.agentMockHasFinalAnswer || mixedProtocol.state.agentMockHasInternalNarration || mixedProtocol.state.agentMockReasoningRenderCount < 8 || !mixedProtocol.state.agentMockHasThinkingStrong || !mixedProtocol.state.agentMockThinkingWasLimited || mixedProtocol.state.agentPersistentThinkingRows !== 4 || !mixedProtocol.state.agentThinkingTitlesFinalized || mixedProtocol.state.agentThinkingRowsStillRunning || mixedProtocol.state.agentRoundSummaries !== 1 || mixedProtocol.state.agentToolRows !== 7 || mixedProtocol.state.agentSegmentRows !== 2 || !mixedProtocol.state.finishInsideFinal || !mixedProtocol.state.finishBeforeFooter) {
+        if (mixedProtocol.state.agentMockApiCalls !== 4 || !mixedProtocol.state.agentMockStructuredInput || !mixedProtocol.state.agentMockVisibleClean || !mixedProtocol.state.agentMockHasFinalAnswer || mixedProtocol.state.agentMockHasInternalNarration || mixedProtocol.state.agentMockReasoningRenderCount < 8 || !mixedProtocol.state.agentMockHasThinkingStrong || mixedProtocol.state.agentMockThinkingWasLimited || mixedProtocol.state.agentPersistentThinkingRows !== 4 || !mixedProtocol.state.agentThinkingTitlesFinalized || mixedProtocol.state.agentThinkingRowsStillRunning || mixedProtocol.state.agentRoundSummaries !== 1 || mixedProtocol.state.agentToolRows !== 7 || mixedProtocol.state.agentSegmentRows !== 2 || !mixedProtocol.state.finishInsideFinal || !mixedProtocol.state.finishBeforeFooter) {
             process.exitCode = 1;
         }
         if (fallback.state.agentFallbackRequests.length !== 2 || !fallback.state.agentFallbackRequests[0].endsWith('/responses') || !fallback.state.agentFallbackRequests[1].endsWith('/chat/completions') || !fallback.state.agentSaw501Warning || fallback.state.agentFallbackHasProtocolError) {

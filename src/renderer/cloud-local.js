@@ -77,6 +77,18 @@
         attachments, allKeys, readAsset, storeAsset,
         read: key => transaction('state', 'readonly', store => store.get(key)),
         write: (key, value) => transaction('state', 'readwrite', store => store.put(value, key)),
+        resetOtherAccounts: owner => transaction('state', 'readwrite', store => {
+            const request = store.openKeyCursor();
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) return;
+                if (typeof cursor.key === 'string' && cursor.key.startsWith('account:') && cursor.key !== 'account:' + owner) {
+                    store.delete(cursor.key);
+                }
+                cursor.continue();
+            };
+        }),
+        clearChatAssets: () => Promise.all(['image', 'voice', 'tool'].map(kind => transaction(kind, 'readwrite', store => store.clear()))),
         async clear() {
             await Promise.all(Object.keys(stores).map(kind => transaction(kind, 'readwrite', store => store.clear())));
         }

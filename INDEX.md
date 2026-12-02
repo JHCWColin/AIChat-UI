@@ -313,7 +313,7 @@
 | `src/main/agent-tools.js` | 主进程使用的工作区 realpath 校验、行范围读取、覆盖写入、唯一文本替换、批量原子编辑、glob 匹配、路径增删移动复制、行差异生成、Shell 执行器、后台进程管理器、命令前缀匹配。 |
 | `src/main/agent-search.js` | `web_search` 的引擎适配层：Bing 与 DuckDuckGo 免密钥 HTML 结果解析、Bing 跳转链接还原、Bing 官方 API 响应映射、引擎与结果数量归一化。浏览器和 Node 测试均可复用。 |
 | `src/renderer/agent-ui.js` | Agent 会话绑定、上下文组装、正文/工具顺序渲染、模型请求循环、工具结果 IndexedDB 持久化、正文内命令授权、阈值上下文压缩、可折叠 diff/命令输出和绿竖线工具状态。 |
-| `src/main/alwaysAllowedCommand.txt` | 发布包内置安全命令前缀；用户增项写入 Electron `userData/alwaysAllowedCommand.user.txt`。 |
+| `userData/alwaysAllowedCommand.user.txt` | Safe commands only 模式使用的用户始终允许命令前缀。 |
 | `src/test/agent-*.test.js` | 不调用 AI API 的协议、路径、文件、白名单、搜索解析和 Shell 单元测试。 |
 | `src/test/agent-live-smoke.js` | 显式启用的真实模型与工具回归；复制连接设置到临时档案，仅操作隔离工作区，退出后清理。 |
 | `test/gateway-electron-smoke.js` | 真实 Electron 网关、移动端亮暗主题、安全 Markdown、桌面队列与设备权限集成测试。 |

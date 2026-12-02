@@ -34,5 +34,19 @@
         return result;
     }
 
-    return { add, read };
+    function readDaily(data, now = new Date()) {
+        const start = dayNumber(now) - 29;
+        return Array.from({ length: 30 }, (_, index) => {
+            const day = start + index;
+            const date = new Date(day * 86400000).toISOString().slice(0, 10);
+            const amounts = categories.map(category => {
+                const bucket = data[day]?.[category] || {};
+                return [category, ['input', 'output', 'cacheRead', 'cacheWrite5m', 'cacheWrite1h', 'cacheWriteOther']
+                    .reduce((sum, metric) => Math.min(Number.MAX_SAFE_INTEGER, sum + count(bucket[metric])), 0)];
+            });
+            return { date, ...Object.fromEntries(amounts) };
+        });
+    }
+
+    return { add, read, readDaily };
 });

@@ -71,6 +71,8 @@
             let completed = 0;
             for (const chat of chats) {
                 const copy = { ...chat,messages:[] };
+                delete copy.cloudOwner;
+                delete copy.cloudId;
                 for (const message of chat.messages || []) { copy.messages.push(await materialize(message)); await progress(++completed/total*40,'整理会话和图片'); }
                 archive.push(copy);
             }
@@ -132,6 +134,8 @@
                     else delete target.agentActivity;
                     // A workspace trust decision cannot be imported from an archive.
                     delete target.agentWorkspace; delete target.agentWorkspaceConfirmed; delete target.agentEnvironment;
+                    delete target.cloudOwner;
+                    delete target.cloudId;
                     staged.push(target); addedChats++;
                 }
                 // Counters belong to the chat; re-importing the same archive must

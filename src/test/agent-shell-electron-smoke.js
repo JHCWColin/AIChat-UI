@@ -100,7 +100,6 @@ app.whenReady().then(async () => {
 
         phase = "output pagination";
         const view = await evaluate(async () => {
-            localStorage.setItem("agent_diff_max_lines", "0");
             const row = window.appendAgentToolMessageToUI({ toolId: "flood", toolName: "run_shell", status: "done", result: window.flood });
             const details = row.querySelector(".agent-full-output");
             details.open = true;

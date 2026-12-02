@@ -2,7 +2,8 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { canonical, isHistory, projectChat, withLocalFields, mergeChat, mergeMemory } = require('../shared/cloud-records');
+const { canonical, isHistory, projectChat, withLocalFields, mergeChat, mergeMemory,
+    chatSyncId, isChatInScope, claimChats } = require('../shared/cloud-records');
 const { createCloudAuth, openCallback } = require('../main/cloud-auth');
 
 test('cloud conversations retain history and references while keeping local configuration', () => {
@@ -47,6 +48,21 @@ test('concurrent appends retain each branch and deduplicate shared messages by o
     assert.equal(mergeChat({ ...base, canvasCode: ['initial'] }, { ...base, canvasCode: ['their edit'] },
         { ...base, canvasCode: ['our edit'] }), null);
     assert.equal(canonical({ a: 1, b: 2 }), canonical({ b: 2, a: 1 }));
+});
+
+test('retained chats stay with their account and sync aliases stay local', () => {
+    const original = { id: 'shared', title: 'A', messages: [] };
+    const draft = { id: 'draft', title: '新对话', messages: [] };
+    assert.equal(claimChats([original, draft], 'first'), true);
+    assert.equal(isChatInScope(original, 'second'), false);
+    assert.equal(isChatInScope(original, undefined), false);
+    assert.equal(draft.cloudOwner, undefined);
+    const local = { ...original, id: 'alias', cloudId: 'shared' };
+    assert.equal(claimChats([local], 'second'), false);
+    assert.equal(chatSyncId(local), 'shared');
+    const portable = projectChat({ ...local, id: chatSyncId(local) });
+    assert.deepEqual(portable, { id: 'shared', title: 'A', messages: [] });
+    assert.deepEqual(withLocalFields(portable, local), local);
 });
 
 test('concurrent new memories preserve unique text when both devices pick the same ID', () => {

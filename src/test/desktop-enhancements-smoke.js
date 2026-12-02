@@ -219,8 +219,8 @@ app.whenReady().then(async () => {
         assert.deepEqual(await evaluate(archivePrefs,"[...document.querySelectorAll('.usage-cards h4')].map(el => el.textContent)"),['普通对话','语音与桌面协作','Agent']);
         await evaluate(archivePrefs,"document.querySelector('[data-days=\"7\"]').click()");
         await until(() => evaluate(archivePrefs,"document.querySelector('[data-days=\"7\"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.usage-summary strong')?.textContent === '25'"),'seven-day usage');
-        await evaluate(archivePrefs,"document.querySelector('[data-section=archive]').click()");
-        assert.deepEqual(await evaluate(archivePrefs,"Array.from(document.querySelectorAll('#section-archive.active-section button'), b => b.textContent.trim())"),['导入记录','导出记录']);
+        await evaluate(archivePrefs,"document.querySelector('[data-section=other]').click()");
+        assert.deepEqual(await evaluate(archivePrefs,"Array.from(document.querySelectorAll('#section-other.active-section #archive-settings button'), b => b.textContent.trim())"),['导入记录','导出记录']);
         await fs.writeFile(path.join(artifacts,'archive-preferences.png'),(await archivePrefs.webContents.capturePage()).toPNG());
         await closePreferences(archivePrefs);
         assert.equal(await evaluate(main,"(() => { const current=document.querySelector('#chat-history .history-entry.current'); return current.querySelector('.history-title[aria-current=true]')?.firstElementChild === null && getComputedStyle(current.querySelector('.delete-chat-btn')).opacity==='0'; })()"),true);

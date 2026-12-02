@@ -479,7 +479,12 @@
     }
     function initializeSettings() {
         addSetting('section-ai-chat','input-max-lines','输入框最大行数','number',Number(localStorage.getItem('input_max_lines')) || 6,'超过此行数后在输入框内滚动。');
+        $('section-ai-chat').append($('clear-chat-history-card'));
         addSetting('section-agent','agent-native-notifications','任务完成或需要回答时发送系统通知','checkbox',localStorage.getItem('agent_native_notifications') !== 'false','仅在主窗口未激活时通知，并播放系统通知音效。');
+        const keepAwake = addSetting('section-agent', 'agent-keep-awake', '运行时使系统保持唤醒', 'checkbox',
+            localStorage.getItem('agent_keep_awake') !== 'false',
+            'Prevent your computer from idle-sleeping while AIUI is open so scheduled tasks can run. Your display can still turn off. Closing the laptop lid will still put it to sleep.');
+        if (!preferences) window.electronAPI?.setAgentKeepAwake?.(keepAwake.checked);
         addSetting('developer-options','enhanced-tool-parser','增强的工具调用解析','checkbox',localStorage.getItem('enhanced_tool_parser') === 'true','兼容 Dot / Liquid 平台的特殊工具标记，默认关闭。');
         const immediateSettings = {
             'sys-prompt':'sys_prompt',
@@ -493,7 +498,8 @@
             'math-render-toggle':'math_rendering_enabled', 'auto-update-toggle':'auto_update_enabled',
             'developer-mode-toggle':'developer_mode', 'record-logs-toggle':'record_logs',
             'input-max-lines':'input_max_lines',
-            'agent-native-notifications':'agent_native_notifications', 'enhanced-tool-parser':'enhanced_tool_parser'
+            'agent-native-notifications':'agent_native_notifications', 'agent-keep-awake':'agent_keep_awake',
+            'agent-tool-prompt-default':'agent_tool_prompt_default', 'enhanced-tool-parser':'enhanced_tool_parser'
         };
         function persistImmediateSetting(event) {
             const input = event.target;
@@ -506,10 +512,11 @@
                     ? String(Math.max(1,Math.min(30,Math.round(Number(input.value) || 6)))) : input.value;
                 localStorage.setItem(key,value);
                 if (key === 'voice_auto_read') window.stopDisabledAutoRead?.();
+                if (key === 'agent_keep_awake' && event.type === 'change') window.electronAPI?.setAgentKeepAwake?.(input.checked);
                 if (input.id === 'sys-prompt') systemPrompt = input.value;
             }
             if (input.name === 'auto-summary-interval') onContextSettingChange();
-            if (section.id === 'section-agent' && event.type === 'change' && input.id !== 'agent-native-notifications') saveAgentCommandSettings();
+            if (section.id === 'section-agent' && !key && event.type === 'change') saveAgentCommandSettings();
             window.electronAPI?.preferencesChanged();
         }
         $('settings-modal').addEventListener('input',persistImmediateSetting);

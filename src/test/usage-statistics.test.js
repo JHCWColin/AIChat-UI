@@ -28,3 +28,18 @@ test('local usage only accumulates and range filters include the current calenda
     assert.equal(restored.read(0).chat.input, 572);
     assert.equal(restored.read(0).chat.output, 15);
 });
+
+test('daily usage includes 30 local calendar days, zero-filled dates and cached input', t => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aiui-daily-'));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const store = openUsageStatistics(directory);
+    const now = new Date(2026, 11, 2, 1);
+    store.add('chat', { input: 99 }, new Date(2026, 10, 2, 23));
+    store.add('agent', { input: 1, cacheRead: 1000000, cacheWrite5m: 20, output: 50 }, new Date(2026, 10, 3, 23));
+    store.add('collaboration', { input: 40, output: 8, webSearches: 1 }, now);
+    const rows = store.readDaily(now);
+    assert.equal(rows.length, 30);
+    assert.deepEqual(rows[0], { date: '2026-11-03', chat: 0, collaboration: 0, agent: 1000071 });
+    assert.deepEqual(rows[1], { date: '2026-11-04', chat: 0, collaboration: 0, agent: 0 });
+    assert.deepEqual(rows.at(-1), { date: '2026-12-02', chat: 0, collaboration: 48, agent: 0 });
+});
