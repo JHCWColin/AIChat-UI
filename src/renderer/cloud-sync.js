@@ -4,7 +4,7 @@
     if (!api?.cloudRequest || new URLSearchParams(location.search).has('preferences')) return;
     const local = window.AIUICloudLocal;
     const { canonical, digest, projectChat, withLocalFields, isHistory, mergeChat, mergeMemory, stripPrivate,
-        chatSyncId, isChatInScope, claimChats } = window.AIUICloudRecords;
+        chatSyncId, isChatInScope, claimChats, directoryKey, chatSummary } = window.AIUICloudRecords;
     const memoryKey = 'memory:user';
     const stateKey = 'account';
     const historyKey = 'sync-history';
@@ -20,6 +20,8 @@
     let paused = false;
     let timer;
     let running;
+    let opening;
+    let openingChatId;
     let pending = false;
     let initialized = false;
     let attempt = 0;
@@ -76,7 +78,10 @@
             const id = chatSyncId(chat);
             const key = 'chat:' + id;
             if (records.has(key)) throw new Error('本机有重复的会话 ID，请检查导入记录');
-            records.set(key, await pack(projectChat({ ...chat, id })));
+            const data = chat.cloudPlaceholder
+                ? { hash: chat.cloudPlaceholder, preview: { id, ...chatSummary(chat) } }
+                : await pack(projectChat({ ...chat, id }));
+            records.set(key, data);
         }
         const memory = await call('memory-read', undefined, account);
         if (memory) records.set(memoryKey, await pack(memory));
@@ -101,6 +106,14 @@
         if (!row.hash) return null;
         const json = await call('download', row, account);
         return { hash: row.hash, json, value: JSON.parse(json) };
+    }
+    async function unpackChat(key, row, account) {
+        const record = await unpack(row, account);
+        if (record) {
+            const portable = projectChat(record.value);
+            if ('chat:' + portable.id !== key || canonical(portable) !== record.json) throw new Error('云端会话格式无效');
+        }
+        return record;
     }
     function checkScope(account) {
         if (account !== owner || paused) throw interrupted;
@@ -127,7 +140,7 @@
         let received = 0;
         for (const [key, row] of changes) {
             checkScope(account);
-            showProgress('正在下载云端记录…', 10 + 32 * received++ / changes.size);
+            showProgress('正在同步会话目录…', 10 + 32 * received++ / changes.size);
             if (kindOf(key) !== 'chat' && key !== memoryKey) {
                 manifest[key] = acknowledge(row);
                 continue;
@@ -136,15 +149,22 @@
             const base = saved[key];
             if (kindOf(key) === 'chat' && state.clearChats && !here) {
                 // Keep the remote revision so this clear can commit even after a concurrent edit.
-                manifest[key] = acknowledge(row, row.hash ? await unpack(row, account) : null);
+                manifest[key] = acknowledge(row);
                 continue;
             }
-            const remote = row.hash && here?.hash === row.hash ? here : await unpack(row, account);
-            const locallyChanged = (here?.hash || null) !== (base?.hash || null);
-            if (remote && kindOf(key) === 'chat') {
-                const portable = projectChat(remote.value);
-                if ('chat:' + portable.id !== key || canonical(portable) !== remote.json) throw new Error('云端会话格式无效');
+            if (kindOf(key) === 'chat' && (here?.preview || (!here && !base?.json))) {
+                const id = key.slice(5);
+                manifest[key] = acknowledge(row);
+                if (row.hash) records.set(key, { hash: row.hash, preview: here?.preview || {
+                    id, title: '云端会话 · ' + id.slice(-8), updatedAt: 0, canvasEnabled: false, agentEnabled: false
+                } });
+                else records.delete(key);
+                continue;
             }
+            const remote = row.hash && here?.hash === row.hash ? here : await (
+                key === memoryKey ? unpack(row, account) : unpackChat(key, row, account)
+            );
+            const locallyChanged = (here?.hash || null) !== (base?.hash || null);
             manifest[key] = acknowledge(row, remote);
             if (!locallyChanged || row.hash === (here?.hash || null)) {
                 if (remote) records.set(key, remote);
@@ -170,7 +190,7 @@
                 return canonical(content);
             };
             for (const [key, data] of records) {
-                if (kindOf(key) === 'chat' && manifest[key]?.hash === data.hash) cloud.add(fingerprint(data));
+                if (kindOf(key) === 'chat' && !data.preview && manifest[key]?.hash === data.hash) cloud.add(fingerprint(data));
             }
             for (const key of chatKeys) {
                 if (!manifest[key] && records.has(key) && cloud.has(fingerprint(records.get(key)))) records.delete(key);
@@ -178,16 +198,67 @@
         }
         return { records, manifest };
     }
+    async function updateDirectory(account, records, manifest, changes) {
+        if (!changes.size) return;
+        const entries = [];
+        for (const [key, data] of records) {
+            if (!data.preview) continue;
+            const summaryKey = await directoryKey(key);
+            const row = manifest[summaryKey];
+            if (row?.hash && row.parts === 1 && (changes.has(key) || changes.has(summaryKey))) {
+                entries.push({ key, data, row });
+            }
+        }
+        const hashes = [...new Set(entries.map(({ row }) => row.hash))];
+        const summaries = new Map();
+        for (let index = 0; index < hashes.length; index += 50) {
+            const values = await call('download-directory', hashes.slice(index, index + 50), account);
+            checkScope(account);
+            for (const [hash, json] of values) summaries.set(hash, JSON.parse(json));
+        }
+        for (const { key, data, row } of entries) {
+            const summary = summaries.get(row.hash);
+            if (!summary) throw new Error('云端会话目录缺少数据分块');
+            if (summary.chatHash === data.hash) {
+                const preview = chatSummary(summary);
+                records.set(key, { ...data, preview: { ...preview, id: data.preview.id, title: preview.title || '新对话' } });
+            }
+        }
+    }
+    async function planWrites(records, manifest) {
+        const groups = [];
+        for (const key of new Set([...Object.keys(manifest), ...records.keys()])) {
+            const kind = kindOf(key);
+            if (kind !== 'chat' && key !== memoryKey) continue;
+            const data = records.get(key) || null;
+            if (data?.preview) continue;
+            const group = [];
+            if ((data?.hash || null) !== (manifest[key]?.hash || null)) group.push([key, data]);
+            if (kind === 'chat') {
+                const summaryKey = await directoryKey(key);
+                const summary = data && await pack({ chatHash: data.hash, ...chatSummary(data.value) });
+                if ((summary?.hash || null) !== (manifest[summaryKey]?.hash || null)) group.push([summaryKey, summary]);
+            }
+            if (group.length) groups.push(group);
+        }
+        return groups;
+    }
     async function prepareAttachments(account, records, manifest, saved, remoteChanges, downloaded) {
         const refs = new Set();
         for (const [key, record] of records) {
-            if (kindOf(key) === 'chat') for (const ref of local.attachments(record.value)) refs.add(ref);
+            if (kindOf(key) === 'chat' && !record.preview) for (const ref of local.attachments(record.value)) refs.add(ref);
         }
         const unused = new Set();
-        for (const [key, old] of Object.entries(saved)) {
-            if (kindOf(key) !== 'chat' || !old.json || old.hash === records.get(key)?.hash) continue;
-            for (const ref of local.attachments(JSON.parse(old.json))) {
-                if (!refs.has(ref) && manifest[ref]?.hash) unused.add(ref);
+        if (state.clearChats) {
+            for (const [key, row] of Object.entries(manifest)) {
+                if (row.hash && ['image', 'voice', 'tool'].includes(kindOf(key)) && !refs.has(key)) unused.add(key);
+            }
+        } else if (![...records.values()].some(record => record.preview)) {
+            for (const [key, old] of Object.entries(saved)) {
+                if (kindOf(key) !== 'chat' || !old.json || old.hash === records.get(key)?.hash) continue;
+                for (const ref of local.attachments(JSON.parse(old.json))) {
+                    if (!refs.has(ref) && manifest[ref]?.hash) unused.add(ref);
+                }
             }
         }
         const available = new Set();
@@ -216,6 +287,14 @@
         }
         return { uploads, unused };
     }
+    function localChat(record, current) {
+        if (!record.preview) return withLocalFields(record.value, current);
+        return { ...record.preview, id: current?.id ?? record.preview.id, messages: [],
+            cloudId: current?.cloudId ?? record.preview.id, cloudPlaceholder: record.hash };
+    }
+    function chatChanged(before, after) {
+        return before?.hash !== after?.hash || canonical(before?.preview) !== canonical(after?.preview);
+    }
     async function applyLocal(account, before, records) {
         assertSnapshot(before, account);
         const plannedMemory = records.get(memoryKey);
@@ -241,16 +320,18 @@
                 continue;
             }
             const next = records.get(key);
-            if (next?.hash === before.records.get(key)?.hash) result.push(current);
-            else if (next) result.push(withLocalFields(next.value, current));
-            if (next?.hash !== before.records.get(key)?.hash) chatChanges = true;
+            if (!chatChanged(before.records.get(key), next)) result.push(current);
+            else {
+                if (next) result.push({ ...localChat(next, current), cloudOwner: account });
+                chatChanges = true;
+            }
         }
         for (const [key, next] of records) {
             if (kindOf(key) !== 'chat' || before.records.has(key)) continue;
             const current = localByCloudId.get(key);
-            const chat = withLocalFields(next.value, current);
+            const chat = localChat(next, current);
             if (!current && usedIds.has(String(chat.id))) {
-                chat.cloudId = next.value.id;
+                chat.cloudId = chat.id;
                 chat.id = crypto.randomUUID();
             }
             usedIds.add(String(chat.id));
@@ -267,8 +348,7 @@
         if (active !== previousActive) {
             if (isImageMode && (!active || active.agentEnabled)) exitImageMode();
             if (active) switchChat(active.id, { preserveDraft: true });
-            else if (chats.length) switchChat(chats[0].id);
-            else createNewChat();
+            else switchToLocalChat();
         }
         renderChatHistory();
         await window.restoreCloudAgentHistory?.();
@@ -283,12 +363,8 @@
         checkScope(account);
         if (remote.changes.size) report('running');
         const { records, manifest } = await reconcile(account, before, saved, remote.changes);
-        const changed = [];
-        for (const key of new Set([...Object.keys(manifest), ...records.keys()])) {
-            if (kindOf(key) !== 'chat' && key !== memoryKey) continue;
-            const data = records.get(key) || null;
-            if ((data?.hash || null) !== (manifest[key]?.hash || null)) changed.push([key, data]);
-        }
+        await updateDirectory(account, records, manifest, remote.changes);
+        const changed = await planWrites(records, manifest);
         const hasWork = Boolean(remote.changes.size || changed.length || state.clearChats);
         if (!hasWork && state.lastSync && !manual) return false;
         affected = new Set([...before.records.keys(), ...records.keys(), ...remote.changes.keys()]);
@@ -299,19 +375,20 @@
         // Write downloaded attachments and records locally before advancing the pull cursor.
         await applyLocal(account, before, records);
         for (const key of new Set([...before.records.keys(), ...records.keys()])) {
-            if (before.records.get(key)?.hash !== records.get(key)?.hash) downloaded.set(key, records.has(key));
+            if (!records.get(key)?.preview && before.records.get(key)?.hash !== records.get(key)?.hash) {
+                downloaded.set(key, records.has(key));
+            }
         }
         checkScope(account);
         await saveState({ ...state, records: manifest, cursor });
-        const queue = [...uploads, ...changed, ...Array.from(unused, key => [key, null])];
-        let processed = 0;
-        for (let i = 0; i < queue.length; i += 400) {
-            const slice = queue.slice(i, i + 400);
+        const queue = [...uploads.map(item => [item]), ...changed, ...Array.from(unused, key => [[key, null]])];
+        for (let i = 0; i < queue.length; i += 200) {
+            const slice = queue.slice(i, i + 200).flat();
             const batch = [];
             const staged = new Map();
             for (const [key, data] of slice) {
                 checkScope(account);
-                showProgress('正在上传云端记录…', 72 + 23 * processed++ / queue.length);
+                showProgress('正在上传云端记录…', 72 + 23 * i / queue.length);
                 let parts = data && staged.get(data.hash);
                 if (data && !parts) {
                     parts = await call('stage', { hash: data.hash, json: data.json }, account);
@@ -320,6 +397,7 @@
                 batch.push({ record_key: key, hash: data?.hash || null, parts: parts || 0, expected: manifest[key]?.revision || 0 });
             }
             checkScope(account);
+            const processed = Math.min(queue.length, i + 200);
             showProgress('正在提交云端更新…', 72 + 25 * processed / queue.length);
             const written = await call('apply', { after: cursor, changes: batch }, account);
             if (written == null) throw retry;
@@ -438,6 +516,10 @@
     }
     async function run(manual = false) {
         if (!owner || paused) return;
+        if (opening) {
+            if (manual) { await opening; await run(true); }
+            return;
+        }
         if (running) { if (manual) await running; return; }
         if (isBusy()) {
             report('waiting');
@@ -458,6 +540,77 @@
             running = null;
             schedule(pending ? 1500 : Math.min(180000, pollMs * 2 ** Math.min(attempt, 3)));
         }
+    }
+    async function hydrateChat(id, account) {
+        checkScope(account);
+        const chat = chats.find(item => item.id === id);
+        if (!chat || !chat.cloudPlaceholder) return Boolean(chat);
+        if (isBusy()) throw new Error('请在当前任务结束后打开云端会话');
+        const key = 'chat:' + chatSyncId(chat);
+        const saved = await loadAccount(account);
+        const row = saved.records[key];
+        checkScope(account);
+        if (!row?.hash || row.hash !== chat.cloudPlaceholder) throw new Error('会话目录正在更新，请稍后重试');
+        islandDismissed = false;
+        islandProgress.value = 0;
+        showProgress('正在加载云端会话…', 10);
+        const remote = await unpackChat(key, row, account);
+        checkScope(account);
+        const refs = [...local.attachments(remote.value)];
+        for (const [index, ref] of refs.entries()) {
+            showProgress('正在加载会话附件…', 50 + 40 * index / refs.length);
+            const asset = saved.records[ref];
+            const cached = await local.readAsset(ref);
+            if (asset?.hash && (!cached || (await pack(JSON.parse(JSON.stringify(cached, stripPrivate)))).hash !== asset.hash)) {
+                const content = await unpack(asset, account);
+                checkScope(account);
+                await local.storeAsset(ref, content.value);
+            } else if (!cached) {
+                throw new Error('云端会话缺少附件');
+            }
+            checkScope(account);
+        }
+        if (isBusy() || chats.find(item => item.id === id) !== chat) throw interrupted;
+        showProgress('正在保存会话…', 95);
+        await saveState({ ...saved, records: { ...saved.records, [key]: acknowledge(row, remote) } });
+        checkScope(account);
+        if (isBusy() || chats.find(item => item.id === id) !== chat) throw interrupted;
+        const hydrated = withLocalFields(remote.value, chat);
+        const next = chats.map(item => item === chat ? hydrated : item);
+        next.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        saveChatsToStorage(next, false);
+        chats = next;
+        renderChatHistory();
+        await window.restoreCloudAgentHistory?.();
+        return true;
+    }
+    function openChat(chat) {
+        if (opening && openingChatId === chat.id) return opening;
+        if (!owner || chat.cloudOwner !== owner || paused || accountChanging) {
+            notify('请登录此会话所属的溶液云账号后再打开', true);
+            return Promise.resolve(false);
+        }
+        const account = owner;
+        const previous = opening || running;
+        openingChatId = chat.id;
+        const task = (async () => {
+            try {
+                await previous;
+                return await hydrateChat(chat.id, account);
+            } catch (error) {
+                if (error !== interrupted) notify('无法加载云端会话：' + error.message, true);
+                return false;
+            } finally {
+                island.hidden = true;
+                if (opening === task) {
+                    opening = null;
+                    openingChatId = null;
+                    schedule(1800);
+                }
+            }
+        })();
+        opening = task;
+        return task;
     }
     async function wipe() {
         if (isBusy()) throw new Error('请在当前会话任务和存档操作结束后删除本机记录');
@@ -502,7 +655,7 @@
                 if (paused || isBusy()) throw new Error('请在当前会话任务结束后清除记录');
                 paused = true;
                 try {
-                    await running;
+                    await (opening || running);
                     if (isBusy()) throw new Error('请在当前会话任务结束后清除记录');
                     if (action === 'clear-voice') await clearVoiceRecordHistory();
                     else {
@@ -517,7 +670,7 @@
             } else {
                 paused = true;
                 clearTimeout(timer);
-                await running;
+                await (opening || running);
                 if (action === 'wipe') await wipe();
                 else if (owner) {
                     if (claimChats(chats, owner)) saveChatsToStorage(chats, false);
@@ -561,18 +714,18 @@
     function cloudButton(chat) {
         const key = 'chat:' + chatSyncId(chat);
         const status = !isChatInScope(chat, owner) ? 'excluded' : owner && (affected.has(key) && phase === 'failed' ? 'failed'
-            : affected.has(key) && phase === 'running' ? 'running' : linked.has(key) ? 'ok' : '');
+            : affected.has(key) && phase === 'running' ? 'running' : chat.cloudPlaceholder ? 'remote' : linked.has(key) ? 'ok' : '');
         if (!status) return null;
         const button = document.createElement('button');
-        const name = { ok: '已同步到云端', running: '正在同步', failed: '同步失败，查看原因',
+        const name = { ok: '已同步到云端', remote: '仅在云端，点击加载会话', running: '正在同步', failed: '同步失败，查看原因',
             excluded: '属于其他账号，不在当前同步范围内' }[status];
         button.type = 'button';
         button.className = 'chat-cloud-status';
         button.dataset.phase = status;
         button.title = status === 'failed' ? name + '：' + failure : name;
         button.setAttribute('aria-label', button.title);
-        button.innerHTML = '<i data-lucide="' + { ok: 'cloud', running: 'cloud-upload', failed: 'cloud-alert', excluded: 'cloud-off' }[status] + '"></i>';
-        button.onclick = () => void api.openAccount();
+        button.innerHTML = '<i data-lucide="' + { ok: 'cloud', remote: 'cloud-download', running: 'cloud-upload', failed: 'cloud-alert', excluded: 'cloud-off' }[status] + '"></i>';
+        button.onclick = () => status === 'remote' ? switchChat(chat.id, { fromHistory: true }) : void api.openAccount();
         return button;
     }
     function refreshIcons() {
@@ -590,6 +743,7 @@
 
     window.AIUICloudSync = {
         cloudButton,
+        openChat,
         claimChats: value => claimChats(value, legacyOwner || owner),
         changed() {
             pending = true;

@@ -14,6 +14,7 @@ const compress = promisify(gzip);
 const decompress = promisify(gunzip);
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const RECORD_FIELDS = 'record_key,revision,hash,parts';
+const MAX_DIRECTORY_BYTES = 4096;
 const AVATAR_BUCKET = 'aiui-avatars';
 const MAX_AVATAR_BYTES = 128 * 1024;
 
@@ -99,6 +100,17 @@ function createCloudTransport(fetch, session) {
         async changes(after) {
             return unwrap(client.from('aiui_cloud_records').select(RECORD_FIELDS)
                 .eq('user_id', owner).gt('revision', after).order('revision').limit(200));
+        },
+        async downloadDirectory(hashes) {
+            if (!Array.isArray(hashes) || !hashes.length || hashes.length > 50
+                || hashes.some(hash => !/^[a-f0-9]{64}$/.test(hash))) throw new Error('云端会话目录索引无效');
+            const rows = await unwrap(client.from('aiui_cloud_chunks').select('hash,data')
+                .eq('user_id', owner).in('hash', hashes).eq('part', 0));
+            return Promise.all(rows.map(async row => {
+                const json = await decompress(Buffer.from(row.data, 'base64'), { maxOutputLength: MAX_DIRECTORY_BYTES });
+                if (sha256(json) !== row.hash) throw new Error('云端会话目录完整性校验失败');
+                return [row.hash, json.toString('utf8')];
+            }));
         },
         async download(hash, parts) {
             if (!/^[a-f0-9]{64}$/.test(hash) || !Number.isInteger(parts) || parts < 1 || parts > 2048) {

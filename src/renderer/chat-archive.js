@@ -69,7 +69,7 @@
             const archive = [];
             const total = Math.max(1,chats.reduce((count,chat) => count+(chat.messages || []).length,0));
             let completed = 0;
-            for (const chat of chats) {
+            for (const chat of chats.filter(item => !item.cloudPlaceholder)) {
                 const copy = { ...chat,messages:[] };
                 delete copy.cloudOwner;
                 delete copy.cloudId;
@@ -88,11 +88,13 @@
         if (archiveBusy || document.body.inert) return;
         try {
             const progress = await beginProgress('导出');
+            const localCount = chats.filter(chat => !chat.cloudPlaceholder).length;
+            const cloudCount = chats.length - localCount;
             const zip = await buildArchive(progress);
             const blob = await zip.generateAsync({ type:'blob',compression:'DEFLATE',compressionOptions:{ level:6 } },metadata => { void progress(50+metadata.percent*.48,'压缩 ZIP'); });
             await progress(100,'完成');
             const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `AIUI-chats-${new Date().toISOString().slice(0,10)}.zip`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url),30000);
-            const message = `已导出 ${chats.length} 个会话`;
+            const message = `已导出 ${localCount} 个会话` + (cloudCount ? `，另有 ${cloudCount} 个云端会话，打开后可导出` : '');
             status(message, false); showVoiceNotification(message,false,3000);
         } catch (error) {
             const message = `导出失败：${error.message}`;
@@ -121,14 +123,15 @@
                 await progress(25+index/Math.max(1,data.chats.length)*45,'合并并去重');
                 if (!incoming || !Array.isArray(incoming.messages)) throw new Error('无效的会话记录');
                 const messages = incoming.messages.filter(message => message && ['user','assistant','tool','system'].includes(message.role));
-                let target = staged.find(chat => String(chat.id) === String(incoming.id));
+                const match = staged.find(chat => String(chat.id) === String(incoming.id));
+                let target = match?.cloudPlaceholder ? null : match;
                 if (!target) {
                     // Different IDs can still be copies of exactly the same export.
                     const incomingHash = await digest(messages);
                     let duplicate = false;
-                    for (const existing of staged) if (await digest(await Promise.all((existing.messages || []).map(materialize))) === incomingHash) { duplicate = true; break; }
+                    for (const existing of staged) if (!existing.cloudPlaceholder && await digest(await Promise.all((existing.messages || []).map(materialize))) === incomingHash) { duplicate = true; break; }
                     if (duplicate) continue;
-                    target = { ...incoming,id:incoming.id || crypto.randomUUID(),messages:[] };
+                    target = { ...incoming,id:(!match && incoming.id) || crypto.randomUUID(),messages:[] };
                     const importedActivity = window.AgentActivity ? window.AgentActivity.normalize(incoming.agentActivity) : null;
                     if (importedActivity && !window.AgentActivity.isEmpty(importedActivity)) target.agentActivity = importedActivity;
                     else delete target.agentActivity;
@@ -136,6 +139,7 @@
                     delete target.agentWorkspace; delete target.agentWorkspaceConfirmed; delete target.agentEnvironment;
                     delete target.cloudOwner;
                     delete target.cloudId;
+                    delete target.cloudPlaceholder;
                     staged.push(target); addedChats++;
                 }
                 // Counters belong to the chat; re-importing the same archive must

@@ -502,8 +502,9 @@ ipcMain.handle("usage:read", (event, days, includeDaily) => {
         (!isMainSender(event) && !desktopEnhancements.isPreferences(event))) throw new Error("无法读取用量统计");
     const store = getUsageStatistics();
     const now = new Date();
-    const totals = store.read([7, 30, 90].includes(days) ? days : 0, now);
-    return includeDaily === true ? { totals, daily: store.readDaily(now) } : totals;
+    const period = [7, 30, 90].includes(days) ? days : 0;
+    const totals = store.read(period, now);
+    return includeDaily === true ? { totals, daily: store.readDaily(period, now) } : totals;
 });
 
 function handleMemoryRequest(event, operation, payload) {
@@ -1468,6 +1469,8 @@ function trayTemplate() {
     const collaborationDisabled = hasConversationWindow();
     return [
         { label: "打开主页面", click: showMainWindow },
+        { label: "溶液云", click: () => { showMainWindow(); sendMainCommand("open-account"); } },
+        { label: "设置……", click: () => { showMainWindow(); sendMainCommand("open-settings"); } },
         { label: "Agent 网关", click: () => agentGateway.openConsole().catch(error => console.warn(`[AgentGateway] ${error.message}`)) },
         { label: "开启新语音聊天", enabled: !collaborationDisabled, click: () => sendMainCommand("new-audio-chat") },
         { label: "开启新桌面协作", enabled: !collaborationDisabled, click: () => sendMainCommand("new-desktop-work") },

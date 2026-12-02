@@ -483,7 +483,7 @@
         addSetting('section-agent','agent-native-notifications','任务完成或需要回答时发送系统通知','checkbox',localStorage.getItem('agent_native_notifications') !== 'false','仅在主窗口未激活时通知，并播放系统通知音效。');
         const keepAwake = addSetting('section-agent', 'agent-keep-awake', '运行时使系统保持唤醒', 'checkbox',
             localStorage.getItem('agent_keep_awake') !== 'false',
-            'Prevent your computer from idle-sleeping while AIUI is open so scheduled tasks can run. Your display can still turn off. Closing the laptop lid will still put it to sleep.');
+            'AIUI 打开时防止电脑因闲置而休眠，让计划任务可以继续运行。显示器仍可关闭，合上笔记本电脑屏幕仍会使电脑休眠。');
         if (!preferences) window.electronAPI?.setAgentKeepAwake?.(keepAwake.checked);
         addSetting('developer-options','enhanced-tool-parser','增强的工具调用解析','checkbox',localStorage.getItem('enhanced_tool_parser') === 'true','兼容 Dot / Liquid 平台的特殊工具标记，默认关闭。');
         const immediateSettings = {

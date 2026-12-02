@@ -1019,12 +1019,12 @@ body :is(#agent-workspace-trust-modal,#agent-yolo-warning-modal) > div {
 .usage-daily [data-category="agent"] { --usage-color: #00af94; }
 .usage-legend li::before { content: ''; width: 9px; height: 9px; border-radius: 2px; background: var(--usage-color); }
 .usage-chart { padding: 14px 0 25px 60px; }
-.usage-plot { position: relative; display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); height: 220px; }
+.usage-plot { position: relative; display: grid; grid-template-columns: repeat(var(--usage-columns, 1), minmax(0, 1fr)); height: 220px; }
 .usage-gridline { position: absolute; inset-inline: 0; border-top: 1px solid var(--detail-line); pointer-events: none; }
 .usage-gridline span { position: absolute; right: calc(100% + 8px); transform: translateY(-55%); }
 .usage-bar { position: relative; min-width: 0; padding: 0; border-radius: 3px; }
 .usage-bar:hover, .usage-bar:focus-visible { background: var(--control-hover-glass); }
-.usage-bar-stack { position: absolute; inset: 0 10%; display: flex; flex-direction: column-reverse; }
+.usage-bar-stack { position: absolute; inset: 0 10%; display: flex; flex-direction: column-reverse; transform-origin: bottom; }
 .usage-bar-stack > span { flex-shrink: 0; min-height: 2px; background: var(--usage-color); }
 .usage-bar-stack > span:last-child { border-radius: 4px 4px 0 0; }
 .usage-axis-date {
@@ -1034,7 +1034,13 @@ body :is(#agent-workspace-trust-modal,#agent-yolo-warning-modal) > div {
     transform: translateX(-50%);
     white-space: nowrap;
 }
-.usage-bar:nth-last-child(2) .usage-axis-date { inset-inline: auto 0; transform: none; }
+.usage-bar:nth-last-child(2):not(:first-of-type) .usage-axis-date { inset-inline: auto 0; transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .usage-chart, .usage-table-scroll { animation: usage-content-in 200ms ease-out both; }
+    .usage-bar-stack { animation: usage-stack-in 320ms cubic-bezier(.2, .75, .25, 1) both; }
+}
+@keyframes usage-content-in { from { opacity: .45; } }
+@keyframes usage-stack-in { from { transform: scaleY(.15); } }
 .usage-tooltip {
     position: absolute;
     top: 6px;
@@ -1062,5 +1068,5 @@ body :is(#agent-workspace-trust-modal,#agent-yolo-warning-modal) > div {
 .usage-table-scroll thead th { position: sticky; top: 0; background: var(--settings-bg, var(--main-surface-bg)); }
 @media (max-width: 520px) {
     .usage-axis-date { font-size: 10px; }
-    .usage-bar:nth-of-type(7) .usage-axis-date, .usage-bar:nth-of-type(18) .usage-axis-date { display: none; }
+    .usage-axis-secondary { display: none; }
 }

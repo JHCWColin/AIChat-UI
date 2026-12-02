@@ -6,6 +6,8 @@
     const periods = document.getElementById('usage-period');
     const view = document.getElementById('usage-view');
     const dailyContent = document.getElementById('usage-daily-content');
+    const dailyHeading = document.getElementById('usage-daily-heading');
+    const dailyDescription = document.getElementById('usage-daily-description');
     const format = new Intl.NumberFormat('zh-CN');
     const millions = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
     const tokenCount = count => count >= 1000000 ? millions.format(count / 1000000) + 'M' : format.format(count);
@@ -23,6 +25,9 @@
     let request = 0;
     let mode = 'chart';
     let daily;
+    let renderedDays;
+
+    const periodLabel = () => renderedDays ? `最近 ${renderedDays} 天` : '累计';
 
     function makeCard(title, totals) {
         const card = document.createElement('article');
@@ -55,7 +60,7 @@
         viewport.className = 'usage-table-scroll';
         viewport.tabIndex = 0;
         viewport.setAttribute('role', 'region');
-        viewport.setAttribute('aria-label', '最近 30 天用量表格');
+        viewport.setAttribute('aria-label', periodLabel() + '每日用量表格');
         const table = document.createElement('table');
         const header = table.createTHead().insertRow();
         for (const title of ['日期', ...categories.map(([, label]) => label)]) {
@@ -85,10 +90,12 @@
         const chart = document.createElement('div');
         chart.className = 'usage-chart';
         chart.setAttribute('role', 'group');
-        chart.setAttribute('aria-label', '最近 30 天用量堆叠柱状图');
+        chart.setAttribute('aria-label', periodLabel() + '用量堆叠柱状图');
         const plot = document.createElement('div');
         plot.className = 'usage-plot';
-        const max = Math.max(1, ...data.map(day => categories.reduce((sum, [category]) => sum + day[category], 0)));
+        plot.style.setProperty('--usage-columns', data.length);
+        const max = data.reduce((largest, day) => Math.max(largest,
+            categories.reduce((sum, [category]) => sum + day[category], 0)), 1);
         const magnitude = 10 ** Math.floor(Math.log10(max / 4));
         const step = Math.max(1, magnitude * [1, 2, 2.5, 5, 10].find(value => value >= max / (4 * magnitude)));
         const ticks = Math.ceil(max / step);
@@ -108,6 +115,9 @@
         tooltip.className = 'usage-tooltip';
         tooltip.setAttribute('aria-hidden', 'true');
         tooltip.hidden = true;
+        const axisLabels = Math.min(5, data.length - 1);
+        const labelIndexes = Array.from({ length: axisLabels + 1 }, (_, tick) =>
+            Math.round(tick * (data.length - 1) / Math.max(1, axisLabels)));
         const bars = data.map((day, index) => {
             const bar = document.createElement('button');
             bar.type = 'button';
@@ -115,7 +125,7 @@
             bar.tabIndex = index === 0 ? 0 : -1;
             const date = new Date(day.date);
             const details = categories.map(([key, label]) => `${label} ${format.format(day[key])}`);
-            const dateLabel = fullDate.format(date);
+            const dateLabel = day.endDate ? fullDate.formatRange(date, new Date(day.endDate)) : fullDate.format(date);
             bar.setAttribute('aria-label', [dateLabel, ...details].join('，'));
             const mark = document.createElement('span');
             mark.className = 'usage-bar-stack';
@@ -127,9 +137,12 @@
                 mark.append(segment);
             }
             bar.append(mark);
-            if ([0, 6, 12, 17, 23, 29].includes(index)) {
+            if (labelIndexes.includes(index)) {
                 const label = document.createElement('span');
                 label.className = 'usage-axis-date';
+                if (index !== 0 && index !== data.length - 1 && index !== labelIndexes[Math.floor(labelIndexes.length / 2)]) {
+                    label.classList.add('usage-axis-secondary');
+                }
                 label.setAttribute('aria-hidden', 'true');
                 label.textContent = shortDate.format(date);
                 bar.append(label);
@@ -167,7 +180,22 @@
     }
 
     function renderDaily() {
-        if (daily) dailyContent.replaceChildren(mode === 'chart' ? makeChart(daily) : makeTable(daily));
+        if (!daily) return;
+        const groupSize = daily.length > 90 ? Math.ceil(daily.length / 90) : 1;
+        const grouped = mode === 'chart' && groupSize > 1;
+        dailyHeading.textContent = grouped ? '分段 Token 用量' : '每日 Token 用量';
+        dailyDescription.textContent = `${periodLabel()}各模式的输入与输出 Token，含缓存`
+            + (grouped ? `。每柱最多汇总 ${groupSize} 天。` : '');
+        if (mode === 'table') {
+            dailyContent.replaceChildren(makeTable(daily));
+            return;
+        }
+        const bars = grouped ? Array.from({ length: Math.ceil(daily.length / groupSize) }, (_, index) => {
+            const slice = daily.slice(index * groupSize, (index + 1) * groupSize);
+            const totals = categories.map(([category]) => [category, slice.reduce((sum, day) => sum + day[category], 0)]);
+            return { date: slice[0].date, endDate: slice.at(-1).date, ...Object.fromEntries(totals) };
+        }) : daily;
+        dailyContent.replaceChildren(makeChart(bars));
     }
 
     async function render() {
@@ -176,7 +204,8 @@
             const result = await window.AIUIRequestMetrics.readUsage(days, true);
             if (id !== request) return;
             cards.replaceChildren(...categories.map(([key, title]) => makeCard(title, result.totals[key])));
-            if (JSON.stringify(daily) !== JSON.stringify(result.daily)) {
+            if (renderedDays !== days || JSON.stringify(daily) !== JSON.stringify(result.daily)) {
+                renderedDays = days;
                 daily = result.daily;
                 renderDaily();
             }

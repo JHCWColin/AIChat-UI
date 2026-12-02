@@ -3446,7 +3446,7 @@
                         <div class="usage-daily-header">
                             <div>
                                 <h4 id="usage-daily-heading">每日 Token 用量</h4>
-                                <p>最近 30 天各模式的输入与输出 Token，含缓存</p>
+                                <p id="usage-daily-description">各模式的输入与输出 Token，含缓存</p>
                             </div>
                             <div id="usage-view" role="group" aria-label="每日用量显示方式">
                                 <button type="button" data-view="chart" aria-pressed="true" aria-label="图表" title="图表"><i data-lucide="chart-line" aria-hidden="true"></i></button>
@@ -4361,7 +4361,7 @@
                         </p>
                         <p class="leading-relaxed">
                             <strong class="text-gray-300">版本</strong><br>
-                            <span id="app-version">V11.0.0-beta.4</span>
+                            <span id="app-version">V11.0.0-beta.5</span>
                             <span id="available-update-version" class="hidden ml-2 text-emerald-400"></span>
                             <button type="button" onclick="checkForUpdatesManually()"
                                 class="ml-2 px-2 py-1 rounded-lg border border-gray-700 text-[11px] hover:border-emerald-500 hover:text-emerald-400">检查更新</button>
@@ -9847,7 +9847,7 @@
                 select.textContent = String(chat.title || '新对话');
                 select.title = [select.textContent, chat.agentEnabled ? 'Agent' : chat.canvasEnabled ? 'Canvas' : ''].filter(Boolean).join(' · ');
                 if (active) select.setAttribute('aria-current', 'true');
-                select.onclick = () => switchChat(chat.id);
+                select.onclick = () => switchChat(chat.id, { fromHistory: true });
                 const remove = document.createElement('button');
                 remove.type = 'button';
                 remove.className = 'delete-chat-btn';
@@ -9879,8 +9879,7 @@
             }
             saveChatsToStorage();
             if (activeChatId === chatId) {
-                if (chats.length > 0) switchChat(chats[0].id);
-                else createNewChat();
+                switchToLocalChat();
             }
             filterChats();
         }
@@ -9911,15 +9910,29 @@
             return id;
         }
 
-        function switchChat(id, { preserveDraft = false } = {}) {
+        function switchToLocalChat() {
+            const local = chats.find(chat => !chat.cloudPlaceholder);
+            if (local) switchChat(local.id);
+            else createNewChat();
+        }
+
+        let chatSelection = 0;
+        function switchChat(id, { preserveDraft = false, fromHistory = false } = {}) {
             if (typeof isAgentTaskRunning === 'function' && isAgentTaskRunning() && id !== activeChatId) {
                 showVoiceNotification('Agent 正在运行，暂时不能切换会话', true, 3000);
                 return;
             }
             const chat = chats.find(c => c.id === id);
             if (!chat) return;
+            const selection = ++chatSelection;
             if (chat.agentEnabled && isImageMode) {
                 showVoiceNotification('请先退出图像生成或编辑状态，再切换到 Agent 会话', true, 3500);
+                return;
+            }
+            if (chat.cloudPlaceholder) {
+                if (fromHistory) void window.AIUICloudSync?.openChat(chat).then(loaded => {
+                    if (loaded && selection === chatSelection) switchChat(id, { preserveDraft });
+                });
                 return;
             }
             if (id !== activeChatId) voiceReplayController.stop();
@@ -10271,7 +10284,8 @@
                     saveChatsToStorage();
                     renderChatHistory();
                     if (activeChatId === chat.id) {
-                        const next = chats.find(item => Array.isArray(item.messages) && item.messages.length) || chats[0];
+                        const next = chats.find(item => Array.isArray(item.messages) && item.messages.length)
+                            || chats.find(item => !item.cloudPlaceholder);
                         if (next) switchChat(next.id);
                         else createNewChat();
                     }
@@ -10304,6 +10318,14 @@
             });
             window.electronAPI.onTrayAction(async command => {
                 if (!command) return;
+                if (command.action === 'open-account') {
+                    await window.electronAPI.openAccount().catch(error => showVoiceNotification(error.message, true, 4000));
+                    return;
+                }
+                if (command.action === 'open-settings') {
+                    toggleSettings();
+                    return;
+                }
                 if (command.action === 'clear-logs') {
                     clearLogs(true);
                     return;
@@ -10698,7 +10720,7 @@
             highlightBackgroundThumb();
             renderChatHistory();
             chats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-            const latestChat = chats.length ? chats[0] : null;
+            const latestChat = chats.find(chat => !chat.cloudPlaceholder);
             if (!preferencesPage) {
                 if (!latestChat || (latestChat.messages && latestChat.messages.length > 0)) createNewChat();
                 else switchChat(latestChat.id);

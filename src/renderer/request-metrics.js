@@ -76,7 +76,7 @@
         const data = readLocalUsage();
         const now = new Date();
         const totals = globalThis.AIUIUsageBuckets.read(data, days, now);
-        return includeDaily ? { totals, daily: globalThis.AIUIUsageBuckets.readDaily(data, now) } : totals;
+        return includeDaily ? { totals, daily: globalThis.AIUIUsageBuckets.readDaily(data, days, now) } : totals;
     }
     async function recordUsage(category, state, model, text = state?.text) {
         if (!state || state.usageRecorded) return;

@@ -49,9 +49,20 @@
         return JSON.parse(JSON.stringify(portable, stripPrivate));
     }
     function isHistory(chat) {
-        return !chat.ephemeralCollaboration && (Boolean(chat.messages?.length) || (chat.title && chat.title !== '新对话')
+        return !chat.ephemeralCollaboration && (chat.cloudPlaceholder || Boolean(chat.messages?.length) || (chat.title && chat.title !== '新对话')
             || (Array.isArray(chat.canvasCode) && chat.canvasCode.some(line => String(line).trim()))
             || Boolean(chat.agentPlan?.steps?.length));
+    }
+    // Older clients ignore memory records other than memory:user.
+    const directoryPrefix = 'memory:chat-directory:';
+    const directoryKey = async chatKey => directoryPrefix + await digest(chatKey);
+    function chatSummary(chat) {
+        return {
+            title: typeof chat.title === 'string' ? [...chat.title.replace(/\0/g, '')].slice(0, 256).join('') : '',
+            updatedAt: Number.isFinite(chat.updatedAt) ? chat.updatedAt : 0,
+            agentEnabled: chat.agentEnabled === true,
+            canvasEnabled: chat.canvasEnabled === true
+        };
     }
     const chatSyncId = chat => String(chat.cloudId ?? chat.id);
     const isChatInScope = (chat, owner) => !chat.cloudOwner || chat.cloudOwner === owner;
@@ -147,7 +158,7 @@
     }
 
     const api = { canonical, digest, isHistory, projectChat, stripPrivate, withLocalFields, mergeChat, mergeMemory,
-        chatSyncId, isChatInScope, claimChats };
+        chatSyncId, isChatInScope, claimChats, directoryKey, chatSummary };
     if (typeof module === 'object' && module.exports) module.exports = api;
     if (root) root.AIUICloudRecords = api;
 })(typeof window === 'object' ? window : null);

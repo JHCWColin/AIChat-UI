@@ -34,9 +34,13 @@
         return result;
     }
 
-    function readDaily(data, now = new Date()) {
-        const start = dayNumber(now) - 29;
-        return Array.from({ length: 30 }, (_, index) => {
+    function readDaily(data, days, now = new Date()) {
+        const end = dayNumber(now);
+        const start = days ? end - days + 1 : Object.keys(data).reduce((first, key) => {
+            const day = Number(key);
+            return Number.isSafeInteger(day) && day >= 0 ? Math.min(first, day) : first;
+        }, end);
+        return Array.from({ length: end - start + 1 }, (_, index) => {
             const day = start + index;
             const date = new Date(day * 86400000).toISOString().slice(0, 10);
             const amounts = categories.map(category => {

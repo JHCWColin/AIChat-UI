@@ -264,6 +264,7 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
         const session = await getAuth().session(owner);
         const transport = createCloudTransport(fetch, session);
         if (operation === 'changes' && Number.isSafeInteger(argument) && argument >= 0) return transport.changes(argument);
+        if (operation === 'download-directory') return transport.downloadDirectory(argument);
         if (operation === 'download') return transport.download(argument.hash, argument.parts);
         if (operation === 'stage') return transport.stage(argument.hash, argument.json);
         if (operation === 'apply' && Number.isSafeInteger(argument?.after)
