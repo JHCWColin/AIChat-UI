@@ -591,7 +591,7 @@
         modelRequest:() => { const chat = currentChat(); if (!chat) return; chat.modelRequestSteps = (chat.modelRequestSteps || 0)+1; chat.lastRequestFailed = false; renderMetrics(); },
         beginRequestTask:() => { freezeRuntimeAPI(); syncAppStateToMain(); },
         endRequestTask:() => { runtimeApi = null; syncAppStateToMain(); },
-        taskStart:chat => { freezeRuntimeAPI(); chat._activeTaskStartIndex = chat.messages.length; chat.agentTaskMetrics = { input:0,cached:0,output:0,streamMs:0,hasUsage:false }; taskBase = { ...chat.agentTaskMetrics }; chat.lastRequestFailed = false; renderMetrics(); syncAppStateToMain(); },
+        taskStart:chat => { freezeRuntimeAPI(); chat.agentTaskMetrics = { input:0,cached:0,output:0,streamMs:0,hasUsage:false }; taskBase = { ...chat.agentTaskMetrics }; chat.lastRequestFailed = false; renderMetrics(); syncAppStateToMain(); },
         requestMetrics:(chat,state,done = false,fallback = 0) => {
             if (done) state.metricsDone = true;
             if (!done && (!state.hasOutputUsage || (state.reasoningText && !state.hasReasoningUsage)) && state.text && !state.counting && performance.now() - (state.countedAt || 0) > 250) {
@@ -609,14 +609,12 @@
             } else chat.lastRequestMetrics = request;
             renderMetrics();
         },
-        taskEnd:chat => {
-            const completed = !chat.messages.at(-1)?.failed && chat.messages.slice(chat._activeTaskStartIndex || 0).some(m => m.toolName === 'finish_task' && m.result?.success !== false && m.status === 'done' && !m._countedRound);
+        taskEnd:(chat, completed) => {
             if (completed) {
                 chat.agentCompletedRounds = (chat.agentCompletedRounds || 0)+1;
-                for (const message of chat.messages) if (message.toolName === 'finish_task') message._countedRound = true;
                 if (localStorage.getItem('agent_native_notifications') !== 'false') window.electronAPI?.notifyAgent({ type:'completed',body:chat.title || '当前任务已完成' });
             }
-            runtimeApi = null; taskBase = null; delete chat._activeTaskStartIndex; renderMetrics(); updateTokenEstimate(); renderSidebar(); syncAppStateToMain();
+            runtimeApi = null; taskBase = null; renderMetrics(); updateTokenEstimate(); renderSidebar(); syncAppStateToMain();
         },
         failed:chat => { chat.lastRequestFailed = true; renderMetrics(); },
         context:() => { renderSidebarContext(); renderMetrics(); },

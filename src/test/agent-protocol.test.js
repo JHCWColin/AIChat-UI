@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
     parseSequentialToolCalls,
     buildFixedAgentPrompt,
+    getLegacyTaskDurations,
     formatCurrentTime
 } = require("../renderer/agent-protocol");
 
@@ -177,6 +178,18 @@ test("keeps final prose returned after finish_task for compatibility", () => {
     ]);
 });
 
+test("recovers elapsed time from legacy completion rows within the same user turn", () => {
+    const user = { role: "user" };
+    const first = { role: "assistant", agentFinal: true };
+    const second = { role: "assistant", agentFinal: true };
+    const third = { role: "assistant", agentFinal: true };
+    const oldFinish = taskDurationMs => ({ role: "tool", toolName: "finish_task", status: "done", taskDurationMs });
+    const durations = getLegacyTaskDurations([user, first, oldFinish(100), user, oldFinish(200), second, user, third]);
+    assert.equal(durations.get(first), 100);
+    assert.equal(durations.get(second), 200);
+    assert.equal(durations.has(third), false);
+});
+
 test("does not treat a JSON array as the requested sequential object protocol", () => {
     const parsed = parseSequentialToolCalls('[{"tool_call":{"name":"finish_task","arguments":{}}}]');
     assert.equal(parsed.calls.length, 0);
@@ -188,7 +201,8 @@ test("fixed prompt keeps tool definitions before agent rules and environment", (
     assert.ok(prompt.indexOf("Tool Definitions") < prompt.indexOf("Core Agent Rules"));
     assert.ok(prompt.indexOf("Core Agent Rules") < prompt.indexOf("User System Prompt"));
     assert.ok(prompt.indexOf("User System Prompt") < prompt.indexOf("Current Environment"));
-    assert.match(prompt, /end with text alone or append one finish_task JSON object after the answer as the last tool call/i);
+    assert.match(prompt, /End with the answer as text alone/i);
+    assert.doesNotMatch(prompt, /finish_task/);
     assert.match(prompt, /use commentary for progress and final_answer for the complete user-facing result/i);
     assert.match(prompt, /run_shell\nArguments: \{"command":"string","description":"string"\}/);
     assert.match(prompt, /start_process\nArguments: \{"command":"string","process_id":"string","description":"string"\}/);

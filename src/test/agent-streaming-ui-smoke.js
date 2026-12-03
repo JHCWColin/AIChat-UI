@@ -187,21 +187,20 @@ app.whenReady().then(async () => {
         delta(final, "\n" + plan.slice(0, 45));
         await sleep(100);
         assert.equal(await streamText(main), liveAnswer);
-        delta(final, plan.slice(45) + "\n" + tool("finish_task"));
+        delta(final, plan.slice(45));
         await sleep(100);
         assert.equal(await streamText(main), liveAnswer);
-        finish(final, [message(`${answer}\n${plan}\n${tool("finish_task")}`)]);
+        finish(final, [message(`${answer}\n${plan}`)]);
+        const finalAfterPlan = await request(5);
+        assert.ok(inputText(finalAfterPlan).some(text => /^\[Tool Result: update_plan\]/.test(text)));
+        finish(finalAfterPlan, [message(answer)]);
         const completionAfterTools = `(() => {
             const wrapper = document.getElementById('messages-wrapper');
             const answer = [...wrapper.querySelectorAll('.agent-final-row')].at(-1);
-            const activity = answer?.nextElementSibling;
-            const completion = activity?.nextElementSibling;
-            const elapsed = completion?.querySelector('.response-worked-duration');
-            const time = elapsed?.nextElementSibling;
-            return !isGenerating && activity?.matches('.agent-round-summary-wrapper') &&
-                completion === wrapper.lastElementChild && completion?.matches('.agent-task-duration-row') &&
-                elapsed.textContent.startsWith('Worked for ') && time?.matches('time.message-time') &&
-                Boolean(time.textContent && time.dateTime) && !answer.querySelector('.message-time');
+            const elapsed = answer?.querySelector('.response-worked-duration');
+            const time = answer?.querySelector('time.message-time');
+            return !isGenerating && answer === wrapper.lastElementChild &&
+                elapsed?.textContent.startsWith('Worked for ') && Boolean(time?.textContent && time.dateTime);
         })()`;
         await until(() => evaluate(main, completionAfterTools), "completion footer after trailing plan update");
         assert.deepEqual(await evaluate(main, "window.observeAnswer.disconnect(); window.answerGaps"), []);
@@ -210,7 +209,7 @@ app.whenReady().then(async () => {
         await until(() => evaluate(main, `(() => {
             const progress = [...document.querySelectorAll('.agent-segment-row')];
             const final = document.querySelector('.agent-final-row');
-            return progress.length === 2 && progress.every(row => !row.querySelector('.message-footer')) &&
+            return progress.length === 3 && progress.every(row => !row.querySelector('.message-footer')) &&
                 final?.querySelector('[title="复制回复"]') && final?.querySelector('[data-voice-source]') &&
                 !document.querySelector('.agent-backend-retry-row,.agent-streaming-row') &&
                 !document.getElementById('messages-wrapper').textContent.includes('"tool_call"');
@@ -245,7 +244,7 @@ app.whenReady().then(async () => {
         await until(() => prefs.isDestroyed(), "preferences closed");
 
         await send(main, "先列出一份完整的阅读计划。");
-        const interrupted = await request(5);
+        const interrupted = await request(6);
         delta(interrupted, "正在整理详细计划。\n");
         const writeCall = { type: "function_call", id: "write-item", call_id: "write-call", name: "write_file" };
         event(interrupted, { type: "response.output_item.added", item: writeCall });
@@ -261,7 +260,7 @@ app.whenReady().then(async () => {
         await until(async () => (await liveCounts()).join(',') === '+3,−2', "rolling additions update while arguments are incomplete");
         assert.match(await fs.readFile(path.join(workspace, "README.md"), "utf8"), /^# 示例项目/);
         await send(main, "改成两句话，先给我入口文件和验证方法。");
-        const replacement = await request(6);
+        const replacement = await request(7);
         await until(() => interrupted.cancelled, "backend stream cancelled by inserted user message");
         assert.equal(inputText(replacement).at(-1), "改成两句话，先给我入口文件和验证方法。");
         assert.ok(!inputText(replacement).some(text => text.includes("正在整理详细计划")));
@@ -270,7 +269,7 @@ app.whenReady().then(async () => {
         await until(() => evaluate(main, "!isGenerating && document.querySelectorAll('.agent-final-row').length === 2"), "interrupted task resumed");
 
         await send(main, "请给出详细的验证报告并更新计划。");
-        const report = await request(7);
+        const report = await request(8);
         const reportMarker = "这份验证报告已经完成。";
         const reportText = [reportMarker, ...paragraphs].join("\n\n");
         delta(report, reportText);
@@ -283,33 +282,33 @@ app.whenReady().then(async () => {
         assert.equal(await streamText(main), reportPreview);
         delta(report, plan.slice(45));
         finish(report, [message(`${reportText}\n${plan}`)]);
-        const finishOnly = await request(8);
-        assert.ok(inputText(finishOnly).some(text => /^\[Tool Result: update_plan\]/.test(text)));
-        assert.equal(await evaluate(main, `document.querySelectorAll('.agent-segment-row h3').length === 24 &&
+        const reportFinal = await request(9);
+        assert.ok(inputText(reportFinal).some(text => /^\[Tool Result: update_plan\]/.test(text)));
+        assert.equal(await evaluate(main, `document.querySelectorAll('.agent-segment-row h3').length >= 24 &&
             [...document.querySelectorAll('.agent-segment-row .ai-content-area')].some(area =>
                 area.textContent.trim() === ${JSON.stringify(reportPreview)})`), true);
-        finish(finishOnly, [message(tool("finish_task"))]);
+        finish(reportFinal, [message(reportText)]);
         await until(() => evaluate(main, `!isGenerating &&
             [...document.querySelectorAll('.agent-final-row .ai-content-area')].at(-1)?.textContent.trim() === ${JSON.stringify(reportPreview)}`),
-            "plan-only round promoted to the final answer");
-        await until(() => evaluate(main, completionAfterTools), "completion footer after a separate finish-only response");
+            "separate final answer after plan update");
+        await until(() => evaluate(main, completionAfterTools), "completion footer on the final response");
         await evaluate(main, "renderMessagesWithResolvedRefs(chats.find(c => c.id === activeChatId).messages, true)");
-        assert.equal(await evaluate(main, completionAfterTools), true, "rendered history keeps the footer below the last tool group");
+        assert.equal(await evaluate(main, completionAfterTools), true, "rendered history keeps the final response footer");
 
+        const completedRounds = await evaluate(main, "chats.find(c => c.id === activeChatId).agentCompletedRounds");
         await send(main, "核对报告的截止日期，缺少范围时先问我。");
-        const review = await request(9);
+        const review = await request(10);
         const openPlan = tool("update_plan", { plan: [{ step: "核对截止日期", status: "in_progress" }] });
         finish(review, [message(openPlan)]);
-        const unmarked = await request(10);
+        const unmarked = await request(11);
         const clarification = "你希望采用哪个日期范围？";
         finish(unmarked, [message(clarification)]);
-        const confirmation = await request(11);
-        assert.ok(inputText(confirmation).some(text => text.includes("unfinished_plan")));
         assert.doesNotMatch(await evaluate(main, "document.getElementById('messages-wrapper').textContent"), /正在请求继续|任务计划仍有未完成步骤|模型尚未确认任务完成/);
-        finish(confirmation, [message(clarification)]);
         await until(() => evaluate(main, `!isGenerating &&
             [...document.querySelectorAll('.agent-final-row .ai-content-area')].at(-1)?.textContent.trim() === ${JSON.stringify(clarification)}`),
-            "confirmed pure-text answer in the final row");
+            "pure-text answer in the final row");
+        assert.equal(requestLog.length, 11);
+        assert.equal(await evaluate(main, "chats.find(c => c.id === activeChatId).agentCompletedRounds"), completedRounds + 1);
         assert.equal(await evaluate(main, `[...document.querySelectorAll('.ai-content-area')].filter(area =>
             area.textContent.trim() === ${JSON.stringify(clarification)}).length`), 1);
 

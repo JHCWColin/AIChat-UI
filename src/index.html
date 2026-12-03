@@ -7605,39 +7605,20 @@
             const activeChat = chats.find(chat => chat.id === activeChatId);
             const renderingAgentChat = Boolean(activeChat?.agentEnabled);
             if (!renderingAgentChat) {
-                let pendingFinalRow = null;
-                let deferredFinishMessage = null;
                 messages.forEach((msg, idx) => {
+                    if (AgentProtocol.isRetiredToolMessage(msg)) return;
                     if (msg?.hidden === true) {
                         if (msg.agentThinking === true && msg.reasoning && window.appendAgentThinkingMessageToUI) {
                             appendAgentThinkingMessageToUI(msg);
-                            pendingFinalRow = null;
                         }
                         return;
                     }
                     if (msg?.role === 'tool') {
-                        if (msg.toolName === 'finish_task' && pendingFinalRow) {
-                            const contentCol = pendingFinalRow.querySelector('.message-content-col');
-                            appendAgentToolMessageToUI(msg, {
-                                inline: true,
-                                container: contentCol,
-                                before: contentCol?.querySelector('.message-footer')
-                            });
-                        } else if (msg.toolName === 'finish_task') {
-                            const nextVisibleMessage = messages.slice(idx + 1).find(message => message?.hidden !== true);
-                            if (nextVisibleMessage?.role === 'assistant' && nextVisibleMessage.agentFinal === true) {
-                                deferredFinishMessage = msg;
-                            } else {
-                                appendAgentToolMessageToUI(msg);
-                            }
-                        } else {
-                            appendAgentToolMessageToUI(msg);
-                        }
-                        pendingFinalRow = null;
+                        appendAgentToolMessageToUI(msg);
                         return;
                     }
                     const isLast = idx === messages.length - 1;
-                    const renderedRow = appendMessageToUI(msg.role, msg.content, msg.model, isLast && msg.role === 'assistant', msg
+                    appendMessageToUI(msg.role, msg.content, msg.model, isLast && msg.role === 'assistant', msg
                         .reasoning || '', msg.attachments || [], msg.generatedImages || [], msg.voiceRecordId || '', {
                         voiceMessage: msg,
                         voiceMessageKey: getTextVoiceMessageKey(activeChatId, idx),
@@ -7649,29 +7630,13 @@
                         thinkingDurationMs: msg.thinkingDurationMs,
                         memoryActivity: msg.memoryActivity
                     });
-                    pendingFinalRow = msg.role === 'assistant' && msg.agentFinal === true ? renderedRow : null;
-                    if (pendingFinalRow && deferredFinishMessage) {
-                        const contentCol = pendingFinalRow.querySelector('.message-content-col');
-                        appendAgentToolMessageToUI(deferredFinishMessage, {
-                            inline: true,
-                            container: contentCol,
-                            before: contentCol?.querySelector('.message-footer')
-                        });
-                        deferredFinishMessage = null;
-                    }
                 });
                 scrollChatToBottom();
                 return;
             }
 
             let activity = [];
-            let lastFinalRow = null;
-            let pendingFinish = null;
-            function flushPendingFinish() {
-                const duration = pendingFinish?.taskDurationMs;
-                if (Number.isFinite(duration)) window.appendAgentTaskDuration?.(wrapper, duration);
-                pendingFinish = null;
-            }
+            const legacyDurations = AgentProtocol.getLegacyTaskDurations(messages);
             function flushActivity() {
                 if (!activity.length) return;
                 window.appendAgentRoundSummaryUI?.({ messages: activity, container: wrapper, view: activityView });
@@ -7683,32 +7648,19 @@
             }
 
             for (const [index, msg] of messages.entries()) {
+                if (AgentProtocol.isRetiredToolMessage(msg)) continue;
                 if (msg.hidden === true) {
                     if (msg.agentThinking && msg.reasoning) activity.push(msg);
                     continue;
                 }
                 if (msg.role === 'tool') {
-                    if (msg.toolName === 'finish_task' && msg.result?.success && msg.status === 'done') {
-                        flushActivity();
-                        if (!lastFinalRow) {
-                            pendingFinish = msg;
-                        } else if (wrapper.lastElementChild === lastFinalRow) {
-                            window.appendAgentFinishStatus?.(msg, lastFinalRow);
-                        } else if (Number.isFinite(msg.taskDurationMs)) {
-                            const time = lastFinalRow.querySelector('.message-time');
-                            window.appendAgentTaskDuration?.(wrapper, msg.taskDurationMs, time);
-                        }
-                        lastFinalRow = null;
-                    } else {
-                        activity.push(msg);
-                        if (msg.toolName === 'ask_user_question') flushActivity();
-                    }
+                    activity.push(msg);
+                    if (msg.toolName === 'ask_user_question') flushActivity();
                     continue;
                 }
                 flushActivity();
-                if (msg.role === 'user') flushPendingFinish();
                 const isFinal = msg.agentFinal === true;
-                const rendered = appendMessageToUI(msg.role, msg.content, msg.model, isFinal, msg.reasoning || '',
+                appendMessageToUI(msg.role, msg.content, msg.model, isFinal, msg.reasoning || '',
                     msg.attachments || [], msg.generatedImages || [], msg.voiceRecordId || '', {
                         container: wrapper,
                         voiceMessage: msg,
@@ -7720,17 +7672,11 @@
                         failed: msg.failed === true,
                         userExpanded: msg.role === 'user' && expandedUserMessages[userMessageIndex++],
                         thinkingDurationMs: msg.thinkingDurationMs,
-                        taskDurationMs: msg.taskDurationMs,
+                        taskDurationMs: msg.taskDurationMs ?? legacyDurations.get(msg),
                         memoryActivity: msg.memoryActivity
                     });
-                lastFinalRow = isFinal ? rendered : null;
-                if (lastFinalRow && pendingFinish) {
-                    window.appendAgentFinishStatus?.(pendingFinish, lastFinalRow);
-                    pendingFinish = null;
-                }
             }
             flushActivity();
-            flushPendingFinish();
             window.placeAgentTaskFooter?.();
             scrollChatToBottom();
         }

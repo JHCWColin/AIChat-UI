@@ -87,11 +87,7 @@ Pauses the Agent Loop until the user answers. Use for missing information or a m
 
 update_plan
 Arguments: {"explanation":"string","plan":[{"step":"string","status":"pending|in_progress|completed"}]}
-Records or updates the task plan. This tool does not execute any system operation. The plan is displayed to the user and stored for the session. At most one step may be in_progress at a time. Call this when starting a multi-step task or when the plan changes.
-
-finish_task
-Arguments: {}
-Optionally signals that the user-facing answer is complete. If used, it must be the final tool call, after the complete user-facing answer.`;
+Records or updates the task plan. This tool does not execute any system operation. The plan is displayed to the user and stored for the session. At most one step may be in_progress at a time. Call this when starting a multi-step task or when the plan changes.`;
 
     const CORE_AGENT_RULES = `Core Agent Rules
 
@@ -108,7 +104,7 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
 9. Start long-lived processes with start_process (never run_shell, which waits for the command to exit), and call stop_process once you are done with them.
 10. Before substantive work, create or update a concise execution plan and present it to the user. Track the current objective, completed work, and remaining work throughout the task.
 11. Emit independent tool calls together in one response to work faster; emit a call alone when it depends on the result of a previous call.
-12. When the task is ready for a final answer, give the complete user-facing result, including any blockers or questions for the user. You may end with text alone or append one finish_task JSON object after the answer as the last tool call. While work remains, call the next required tool in the same response as any progress prose. If the API supports message phases, use commentary for progress and final_answer for the complete user-facing result.
+12. While work remains, call the next required tool in the same response as any progress prose. Read the tool results before giving the complete user-facing answer, including any blockers or questions for the user. End with the answer as text alone. If the API supports message phases, use commentary for progress and final_answer for the complete user-facing result.
 13. Never include tool-call syntax, protocol markers, or other parser-triggering characters in user-facing content. Explain tool usage, behavior, and results in natural language.
 14. For every run_shell and start_process call, include a short, accurate description in the user's language. The description is shown to the user during approval and in the activity view. Explain the command's purpose and any material side effects in one sentence.
 15. Before a batch of tools that does work, prefer one or two short, user-facing sentences in the user's language. Say what you are doing next or what you have learned so far. Keep the following tool JSON separate from that text.`;
@@ -537,6 +533,31 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
         return `Current Time: ${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second} ${timeZone}`;
     }
 
+    // Older transcripts and cached model context can still contain this retired tool.
+    const isRetiredTool = name => String(name || "").split(".").at(-1) === "finish_task";
+    const isRetiredToolMessage = message => message?.role === "tool" && isRetiredTool(message.toolName || message.name);
+
+    function getLegacyTaskDurations(messages) {
+        const durations = new Map();
+        let answer;
+        let pendingDuration;
+        for (const message of messages) {
+            if (message.role === "user") {
+                answer = undefined;
+                pendingDuration = undefined;
+            } else if (message.role === "assistant" && message.agentFinal && !message.hidden) {
+                answer = message;
+                if (pendingDuration !== undefined) durations.set(answer, pendingDuration);
+                pendingDuration = undefined;
+            } else if (isRetiredToolMessage(message) && message.status === "done" && message.result?.success !== false
+                && Number.isFinite(message.taskDurationMs)) {
+                if (answer) durations.set(answer, message.taskDurationMs);
+                else pendingDuration = message.taskDurationMs;
+            }
+        }
+        return durations;
+    }
+
     return {
         TOOL_DEFINITIONS,
         CORE_AGENT_RULES,
@@ -558,6 +579,9 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
         collectResponsesReasoningItems,
         createResponsesReasoningState,
         getResponsesReasoningItems,
+        isRetiredTool,
+        isRetiredToolMessage,
+        getLegacyTaskDurations,
         stripToolCallsForDisplay: text => parseSequentialToolCalls(text).text,
         formatCurrentTime
     };

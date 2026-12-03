@@ -380,7 +380,6 @@ app.whenReady().then(async () => {
                     "ToolResult:read_file_range",
                     '{"success":true,"path":"views/index.ejs","content":"final mock content\\n</｜｜DSML｜｜>"}',
                     "好的，我已经完整了解了这个项目。现在用中文回答用户的问题。",
-                    '<{"tool_call":{"name":"finish_task","arguments":{}}}/>',
                     "这是一个 Node.js + Express 局域网文件共享项目。"
                 ].join("\n")
             ];
@@ -435,7 +434,7 @@ app.whenReady().then(async () => {
                 const encoder = new TextEncoder();
                 const stream = new ReadableStream({
                     start(controller) {
-                        const text = '已通过备用接口完成。\n{"tool_call":{"name":"finish_task","arguments":{}}}';
+                        const text = '已通过备用接口完成。';
                         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`));
                         controller.close();
                     }

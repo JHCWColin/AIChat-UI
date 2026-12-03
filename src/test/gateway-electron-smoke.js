@@ -114,7 +114,7 @@ app.whenReady().then(async () => {
                     const encoder = new TextEncoder();
                     controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: "先验证请求格式\n核对当前会话\n分析运行条件\n实时中间步骤一\n实时中间步骤二\n准备处理消息\n正在运行验证\n实时思考末行" } }] })}\n\n`));
                     const finish = () => {
-                        const text = `桌面模型回复 ${index}。\n{"tool_call":{"name":"finish_task","arguments":{}}}`;
+                        const text = `桌面模型回复 ${index}。`;
                         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`));
                         controller.close();
                     };

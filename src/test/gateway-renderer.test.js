@@ -95,7 +95,7 @@ test("snapshot shares active prose, reasoning previews and allowed tool summarie
         { role: "user", content: "可见问题", attachments: [{ data: "SECRET_ATTACHMENT" }] },
         { role: "assistant", content: "SECRET_RAW_TOOL_JSON", hidden: true, reasoning: "公开思考" },
         { role: "tool", toolName: "agent_protocol", hidden: true, status: "done", content: "SECRET_CORRECTION" },
-        { role: "tool", toolName: "finish_task", hidden: true, status: "error", result: { success: false } },
+        { role: "tool", toolName: "finish_task", status: "done", result: { success: true } },
         { role: "tool", toolName: "run_shell", status: "done", arguments: { command: "npm run test\nSECRET_COMMAND_LINE_2", env: "SECRET_ENV" }, content: "SECRET_OUTPUT" },
         { role: "assistant", content: '可见回答\n{"tool_call":{"name":"finish_task","arguments":{}}}', reasoning: "公开思考" }
     ];
@@ -345,8 +345,7 @@ test("all tool kinds preserve identity and narrowly allowed useful details", () 
         ["list_dir", { dir_path: "src" }, "src"],
         ["read_process_output", { process_id: "server-1" }, "server-1"],
         ["grep_files", { pattern: "gateway", path: "src" }, "gateway · src"],
-        ["unknown_tool", { url: "https://example.com", secret: "SECRET_UNKNOWN" }, "https://example.com"],
-        ["finish_task", {}, ""]
+        ["unknown_tool", { url: "https://example.com", secret: "SECRET_UNKNOWN" }, "https://example.com"]
     ];
     f.chat.messages = tools.map(([toolName, args]) => ({ role: "tool", toolName, arguments: args, status: "done",
         content: "SECRET_TOOL_RESULT", result: { stdout: "SECRET_STDOUT" } }));

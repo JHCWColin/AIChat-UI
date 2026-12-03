@@ -37,7 +37,7 @@ function completion(body) {
     const user = body.messages.findLast(message => message.role === "user")?.content;
     if (body.messages.some(message => message.role === "tool")) return { text: "" };
     if (user === firstQuestion) return { text: ordinaryAnswer, memory: ordinaryMemory };
-    if (user === agentQuestion) return { text: `${agentAnswer}\n{"tool_call":{"name":"finish_task","arguments":{}}}`, memory: agentMemory };
+    if (user === agentQuestion) return { text: agentAnswer, memory: agentMemory };
     if (user === audioQuestion) return { text: voiceAnswer, memory: audioMemory };
     if (user === desktopQuestion) return { text: voiceAnswer, memory: desktopMemory };
     if (user === disabledQuestion) return { text: "记忆已关闭。", memory: ignoredMemory };

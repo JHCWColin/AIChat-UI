@@ -382,7 +382,7 @@ app.whenReady().then(async () => {
                 }
                 event({ type:'response.output_text.delta',delta:'已收到' }); await sleep(30);
                 event({ type:'response.output_text.delta',delta:'方案 A。' });
-                event({ type:'response.completed',response:{ status:'completed',output:[{ type:'message',role:'assistant',content:[{ type:'output_text',text:'已收到方案 A。' }] },{ type:'function_call',name:'finish_task',call_id:'finish-1',arguments:'{}' }],usage:{ input_tokens:100,output_tokens:25,output_tokens_details:{ reasoning_tokens:10 },input_tokens_details:{ cached_tokens:40 } } } });
+                event({ type:'response.completed',response:{ status:'completed',output:[{ type:'message',role:'assistant',content:[{ type:'output_text',text:'已收到方案 A。' }] }],usage:{ input_tokens:100,output_tokens:25,output_tokens_details:{ reasoning_tokens:10 },input_tokens_details:{ cached_tokens:40 } } } });
             }
             res.write('data: [DONE]\n\n'); res.end();
         });

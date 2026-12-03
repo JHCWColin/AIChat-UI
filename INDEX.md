@@ -334,7 +334,7 @@
 | `run_shell` | 运行命令并等待结束 | 可访问工作区外，可能触发用户授权 |
 | `start_process` / `read_process_output` / `stop_process` / `list_processes` | 后台长驻进程 | 30 分钟自动回收；停止任务或退出应用时统一终止 |
 | `web_search` / `browse_web` | 联网搜索与网页抓取 | 免密钥；搜索可分引擎并自动回退 |
-| `update_plan` / `finish_task` | 计划与终止 | 不执行系统操作 |
+| `update_plan` | 跟踪计划 | 不执行系统操作 |
 
 ### 7.2 Agent Loop 顺序
 
@@ -345,12 +345,14 @@
         → 模型连续独立 JSON Tool Call
         → 主进程执行并追加 role=tool 历史
         → 再次请求模型
-        → finish_task → 显示最终文本并结束
+        → 收到无工具调用的最终正文 → 显示并结束
 ```
 
 单次模型回复中的工具会先在界面上按正文顺序渲染，再成批执行：标记为只读的工具（read_file_range、list_dir、glob_files、grep_files、view_image、web_search、browse_web、read_process_output、list_processes）并发运行，写操作与 shell 仍逐个串行，并在遇到写操作前先排空已积攒的只读批次，以保证"后续调用能看到先前改动"的语义。
 
-Agent 工具 JSON 不直接渲染给用户。Agent 的 `/responses` 请求使用结构化消息数组保留角色边界，不会把上下文压成带 `user:`/`assistant:` 标签的字符串。解析器将单次回复拆成有序正文段和工具段，兼容标准对象、扁平 `tool_call`、`<.../>` 和 DSML 包装，并丢弃回显的 `ToolResult` 与工具结果正文；可见 Agent 文本在进入 Markdown/KaTeX 前还会再次剥离工具对象。模型 SSE 事件按 `id` 或 `sequence_number` 去重，因此正文、工具提示和 reasoning 思考过程可以流式显示且不会在后续任务中重复 JSON。每次含 reasoning 的 Agent 模型轮次会保留独立思考记录，运行时显示文字扫描高光，完成后标题改为“思考了 N 秒”；思考详情只解析 `**加粗**`，与工具详情共用行数与默认折叠设置。固定 Agent 提示词强制所有完成任务以 `finish_task` 结束，包括无需其他工具的纯文本回答。开发者模式会记录 Agent 流数据累计字节；任一接口返回 501 时转接另一端点并显示黄色提示。工具消息不会被上下文压缩删除；Agent 自动压缩按已完成的用户任务轮次统计，内部循环调用不计数。
+Agent 工具 JSON 不直接渲染给用户。Agent 的 `/responses` 请求使用结构化消息数组保留角色边界，不会把上下文压成带 `user:`/`assistant:` 标签的字符串。解析器将单次回复拆成有序正文段和工具段，兼容标准对象、扁平 `tool_call`、`<.../>` 和 DSML 包装，并丢弃回显的 `ToolResult` 与工具结果正文；可见 Agent 文本在进入 Markdown/KaTeX 前还会再次剥离工具对象。每次含 reasoning 的 Agent 模型轮次会保留独立思考记录，运行时显示文字扫描高光，完成后标题改为“思考了 N 秒”；思考详情只解析 `**加粗**`，与工具详情共用行数与默认折叠设置。
+
+工具结果回传后，Agent 等待模型给出最终正文。只有进度或部分答复、服务端明确返回 `end_turn: false`，或者响应被截断时，Agent 会继续处理。对于缺少阶段标记的接口，正常结束且没有工具调用的正文会直接成为最终答复。计划状态用于跟踪工作。工具消息不会被上下文压缩删除；Agent 自动压缩按已完成的用户任务轮次统计，内部循环调用不计数。开发者模式会记录 Agent 流数据累计字节；任一接口返回 501 时转接另一端点并显示黄色提示。
 
 V8.2.0 将可见思考文字与实际模型上下文分离：普通 `reasoning` / `reasoning_content` 仅用于界面展示，不回灌后续请求；Responses 端点返回的原生 `type: reasoning` item（含需原样回传的 opaque / encrypted 协议数据）仍按顺序保留。不可读取的协议数据无法在本地精确分词，界面明确标记其限制。
 

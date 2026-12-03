@@ -231,7 +231,7 @@ if (process.env.AIUI_AGENT_LIVE_TEST !== "1") {
                 const imageCapabilityError = allowImageCapabilityError && progress.finals.some(final => final.failed && /(?:image|vision|multimodal|图片|图像)/i.test(final.content) && /(?:unsupported|not support|不支持|400|invalid)/i.test(final.content));
                 if (imageCapabilityError) { round.capabilityLimitation = "The configured model/provider rejected image input; actual view_image succeeded and the loop returned an explicit nonempty error."; }
                 else {
-                    const nonemptyFinal = !progress.failed && progress.finals.some(final => final.content.trim() && !final.failed) && progress.tools.some(tool => tool.name === "finish_task" && tool.status === "done");
+                    const nonemptyFinal = !progress.failed && progress.finals.some(final => final.content.trim() && !final.failed);
                     const proseFinal = progress.finals.length > 0 && progress.finals.every(final => !/DSML|<\/?tool_call|"tool_call"|"tool_calls"/.test(final.content));
                     report.assertions.push({ name: `${label}: nonempty final and completed loop`, passed: nonemptyFinal }, { name: `${label}: final contains prose rather than tool protocol`, passed: proseFinal });
                     round.validFinal = nonemptyFinal && proseFinal;
@@ -296,7 +296,7 @@ if (process.env.AIUI_AGENT_LIVE_TEST !== "1") {
             localStorage.setItem("auto_update", "false");
             localStorage.setItem("agent_shell_timeout_seconds", "30");
             localStorage.setItem("agent_view_image_detail", "original");
-            const testChat = { id, title: "隔离真实 Agent 回归", messages: [], createdAt: Date.now(), updatedAt: Date.now(), agentEnabled: true, agentWorkspace: boundWorkspace, agentWorkspaceAvailable: true, agentSystemPrompt: "你是正在隔离工作区执行真实软件测试的智能体。文件操作仅限已绑定工作区；只有用户明确要求时才访问指定公开网页或公开搜索，绝不读取其他文件夹。严格调用已定义工具，不要伪称完成。必须给出经工具验证的非空最终答复，然后调用 finish_task。" };
+            const testChat = { id, title: "隔离真实 Agent 回归", messages: [], createdAt: Date.now(), updatedAt: Date.now(), agentEnabled: true, agentWorkspace: boundWorkspace, agentWorkspaceAvailable: true, agentSystemPrompt: "你是正在隔离工作区执行真实软件测试的智能体。文件操作仅限已绑定工作区；只有用户明确要求时才访问指定公开网页或公开搜索，绝不读取其他文件夹。严格调用已定义工具，不要伪称完成。必须给出经工具验证的非空最终答复。" };
             chats.splice(0, chats.length, testChat);
             activeChatId = id;
             window.queuedAgentMessages = [];
@@ -317,21 +317,21 @@ if (process.env.AIUI_AGENT_LIVE_TEST !== "1") {
     scheduleCleanup();
     globalTimer = setTimeout(() => finish(1, new Error("Controlled total live test timeout")), 14 * 60000);
     prepare().then(async () => {
-        const first = await runRound("file-refactor", "这是实际工具回归，请确实完成，禁止只描述。仅操作当前工作区。先使用 list_dir、glob_files、grep_files 与 read_file_range 探索 src/计算器.cjs 和 verify.cjs。用 edit_file 修复 add 的加法错误，再用 multi_edit_file 同时将 label 改为'已验证🙂'、version改为1。用 apply_patch 新建 docs/补丁记录.md（内容包含PATCH_OK）；本地支持apply_patch，调用格式为独立JSON对象 {\"tool_call\":{\"name\":\"apply_patch\",\"arguments\":{\"input\":\"*** Begin Patch\\n*** Add File: docs/补丁记录.md\\n+PATCH_OK\\n*** End Patch\"}}}，不要用write_file代替这个补丁步骤。再用 write_file 新建 docs/结果.md（包含'验证通过'）。然后 run_shell 执行 node verify.cjs，必须得到VERIFY_OK和exitCode0；失败则修复再验证。最后给出中文简短最终总结，然后finish_task。", 360000);
+        const first = await runRound("file-refactor", "这是实际工具回归，请确实完成，禁止只描述。仅操作当前工作区。先使用 list_dir、glob_files、grep_files 与 read_file_range 探索 src/计算器.cjs 和 verify.cjs。用 edit_file 修复 add 的加法错误，再用 multi_edit_file 同时将 label 改为'已验证🙂'、version改为1。用 apply_patch 新建 docs/补丁记录.md（内容包含PATCH_OK）；本地支持apply_patch，调用格式为独立JSON对象 {\"tool_call\":{\"name\":\"apply_patch\",\"arguments\":{\"input\":\"*** Begin Patch\\n*** Add File: docs/补丁记录.md\\n+PATCH_OK\\n*** End Patch\"}}}，不要用write_file代替这个补丁步骤。再用 write_file 新建 docs/结果.md（包含'验证通过'）。然后 run_shell 执行 node verify.cjs，必须得到VERIFY_OK和exitCode0；失败则修复再验证。最后给出中文简短最终总结。", 360000);
         const calculator = await fsp.readFile(path.join(workspace, "src", "计算器.cjs"), "utf8");
         await check("calculator persisted required refactor", /a\s*\+\s*b/.test(calculator) && calculator.includes("已验证🙂") && /version\s*=\s*1/.test(calculator));
         await check("patch artifact exists", (await fsp.readFile(path.join(workspace, "docs", "补丁记录.md"), "utf8")).includes("PATCH_OK"));
         await check("write artifact exists", (await fsp.readFile(path.join(workspace, "docs", "结果.md"), "utf8")).includes("验证通过"));
         await check("first round executed a successful shell verification", first.tools.some(tool => tool.name === "run_shell" && tool.status === "done" && tool.exitCode === 0 && tool.verificationMarker));
         await check("first round executed actual apply_patch", first.tools.some(tool => ["apply_patch", "_codex_apply_patch"].includes(tool.name) && tool.status === "done"));
-        const second = await runRound("process-followup", "继续上一轮真实回归，文件改动必须保留。这一轮不要调用view_image。用start_process启动 node worker.cjs，process_id='live-worker'；用read_process_output读取到WORKER_READY，可再次轮询，使用list_processes确认运行，再stop_process停止，最后再次list_processes确认没有运行中的后台进程。再使用copy_path将docs/结果.md复制为docs/副本.md，move_path改名为docs/归档.md，read_file_range确认内容，然后delete_path删除docs/归档.md。请确实调用这些工具。用write_file创建followup.json，内容为JSON {\"processStopped\":true,\"previousResult\":\"VERIFY_OK\"}；最后给出非空中文最终答复并finish_task。", 360000);
+        const second = await runRound("process-followup", "继续上一轮真实回归，文件改动必须保留。这一轮不要调用view_image。用start_process启动 node worker.cjs，process_id='live-worker'；用read_process_output读取到WORKER_READY，可再次轮询，使用list_processes确认运行，再stop_process停止，最后再次list_processes确认没有运行中的后台进程。再使用copy_path将docs/结果.md复制为docs/副本.md，move_path改名为docs/归档.md，read_file_range确认内容，然后delete_path删除docs/归档.md。请确实调用这些工具。用write_file创建followup.json，内容为JSON {\"processStopped\":true,\"previousResult\":\"VERIFY_OK\"}；最后给出非空中文最终答复。", 360000);
         await check("followup metadata persisted", JSON.parse(await fsp.readFile(path.join(workspace, "followup.json"), "utf8")).processStopped === true);
         await check("temporary archive removed", !fs.existsSync(path.join(workspace, "docs", "归档.md")));
         for (const name of ["start_process", "read_process_output", "list_processes", "stop_process", "copy_path", "move_path", "delete_path"]) await check(`followup executed ${name}`, second.tools.some(tool => tool.name === name && tool.status === "done"));
         await check("background worker readiness actually observed", second.tools.some(tool => tool.name === "read_process_output" && tool.workerReadyMarker));
         const active = await evaluate(() => window.electronAPI.listAgentProcesses());
         await check("no background processes remain", !active.processes.some(process => process.running));
-        const webRound = await runRound("public-web-tools", "继续进行两种真实联网工具测试（本轮明确授权访问公开网络）。实际调用web_search搜索'Electron BrowserWindow docs'，并实际调用browse_web读取https://example.com，max_chars=2000。只根据真实工具返回说明搜索是否成功，以及example.com页面写了什么；如任一网络工具失败、超时或无结果，最终回答必须诚实写明失败，不能编造结果。禁止用run_shell替代这两个工具。给出非空中文最终回答并finish_task。", 180000);
+        const webRound = await runRound("public-web-tools", "继续进行两种真实联网工具测试（本轮明确授权访问公开网络）。实际调用web_search搜索'Electron BrowserWindow docs'，并实际调用browse_web读取https://example.com，max_chars=2000。只根据真实工具返回说明搜索是否成功，以及example.com页面写了什么；如任一网络工具失败、超时或无结果，最终回答必须诚实写明失败，不能编造结果。禁止用run_shell替代这两个工具。给出非空中文最终回答。", 180000);
         for (const name of ["web_search", "browse_web"]) {
             const tool = webRound.tools.find(item => item.name === name);
             await check(`public network invoked ${name}`, Boolean(tool));
@@ -341,7 +341,7 @@ if (process.env.AIUI_AGENT_LIVE_TEST !== "1") {
                 report.networkLimitations.push({ name, error: tool.error || "The tool did not return a successful result." });
             } else await check(`${name} returned actual content`, name === "web_search" ? tool.resultCount > 0 && tool.electronResult : tool.outputChars > 0 && tool.exampleDomainText);
         }
-        const imageRound = await runRound("image-inspection", "最后一轮：实际调用view_image查看像素.png，它是64x64的双色PNG，只有左右两块实色。请根据实际图片回答左侧与右侧分别是什么颜色，禁止凭文件名猜测。如果服务明确不支持图像，请如实说明能力限制，不要编造颜色。给出非空最终回答并finish_task。", 180000, { allowImageCapabilityError: true });
+        const imageRound = await runRound("image-inspection", "最后一轮：实际调用view_image查看像素.png，它是64x64的双色PNG，只有左右两块实色。请根据实际图片回答左侧与右侧分别是什么颜色，禁止凭文件名猜测。如果服务明确不支持图像，请如实说明能力限制，不要编造颜色。给出非空最终回答。", 180000, { allowImageCapabilityError: true });
         await check("image round invoked actual view_image", imageRound.tools.some(tool => tool.name === "view_image" && tool.status === "done"));
         if (!imageRound.capabilityLimitation) {
             await check("image answer identifies both colored regions", imageRound.finals.some(final => /红|red/i.test(final.content) && /蓝|blue/i.test(final.content)));

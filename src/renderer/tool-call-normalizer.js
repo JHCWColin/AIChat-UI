@@ -665,10 +665,10 @@
         const markers = hasMalformedToolCall(source);
         let issue = "no_tool_call";
         let location = "response";
-        let suggestion = "Return one standalone JSON object per tool call using the required tool_call wrapper; include finish_task as the final call.";
+        let suggestion = "Return one standalone JSON object per tool call using the required tool_call wrapper.";
         if (!source) {
             issue = "empty_response";
-            suggestion = "Return a tool call now. If the task is already complete, return finish_task.";
+            suggestion = "Return the next required tool call or give the final answer in plain text.";
         } else if (markers) {
             issue = "malformed_or_unsupported_tool_call";
             location = evidence ? "tool-call fragment" : "response";
@@ -681,7 +681,7 @@
             }
         } else if (source) {
             issue = "missing_tool_call";
-            suggestion = "Do not send prose alone. Encode the intended action as a standalone tool_call JSON object, then end with finish_task when done.";
+            suggestion = "Encode each intended action as a standalone tool_call JSON object. Give the final answer after receiving any required tool results.";
         }
         return { issue, location, suggestion, evidence, sourceLength: source.length };
     }
