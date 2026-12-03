@@ -91,7 +91,7 @@ Records or updates the task plan. This tool does not execute any system operatio
 
 finish_task
 Arguments: {}
-Ends the Agent Loop. Every completed task must end with finish_task, including tasks that require no other tools. It must be the final tool call, after the complete user-facing answer.`;
+Optionally signals that the user-facing answer is complete. If used, it must be the final tool call, after the complete user-facing answer.`;
 
     const CORE_AGENT_RULES = `Core Agent Rules
 
@@ -108,10 +108,10 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
 9. Start long-lived processes with start_process (never run_shell, which waits for the command to exit), and call stop_process once you are done with them.
 10. Before substantive work, create or update a concise execution plan and present it to the user. Track the current objective, completed work, and remaining work throughout the task.
 11. Emit independent tool calls together in one response to work faster; emit a call alone when it depends on the result of a previous call.
-12. Every task must end with this sequence: do the work, provide the complete user-facing result, then emit exactly one finish_task JSON object as the final tool call. finish_task is mandatory even for pure-text tasks and must never replace or precede the final user-facing result.
+12. When the task is ready for a final answer, give the complete user-facing result, including any blockers or questions for the user. You may end with text alone or append one finish_task JSON object after the answer as the last tool call. While work remains, call the next required tool in the same response as any progress prose. If the API supports message phases, use commentary for progress and final_answer for the complete user-facing result.
 13. Never include tool-call syntax, protocol markers, or other parser-triggering characters in user-facing content. Explain tool usage, behavior, and results in natural language.
 14. For every run_shell and start_process call, include a short, accurate description in the user's language. The description is shown to the user during approval and in the activity view. Explain the command's purpose and any material side effects in one sentence.
-15. Before a batch of tools that does work, prefer one or two short, user-facing sentences in the user's language. Say what you are doing next or what you have learned so far. Keep the following tool JSON separate from that text. The final answer already serves as the user-facing text for finish_task.`;
+15. Before a batch of tools that does work, prefer one or two short, user-facing sentences in the user's language. Say what you are doing next or what you have learned so far. Keep the following tool JSON separate from that text.`;
 
     function buildFixedAgentPrompt(options = {}) {
         const environment = String(options.environment || "").trim();

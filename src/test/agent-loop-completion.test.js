@@ -302,6 +302,66 @@ test("Responses events sharing an SSE id retain final item/completed text after 
     assert.ok(!f.visible().some(message => message.content.includes("先计划再回答")));
 });
 
+test("Responses commentary with native memory continues until an actual answer", async () => {
+    const progress = "我先定位项目里的 Agent Loop，再根据代码说明。";
+    const final = "纯文本通过隐式结束条件后，Agent Loop 会结束。";
+    const saved = "用户偏好简洁的代码分析。";
+    const item = { ...outputMessage(progress), id: "progress", phase: "commentary" };
+    const memory = nativeCall("manage_memory", { action: "add", text: saved });
+    const f = fixture([streamResponse([
+        event("response.output_item.added", { item: { ...item, content: [] }, output_index: 0 }),
+        event("response.output_text.delta", { item_id: item.id, delta: progress }),
+        event("response.output_item.done", { item, output_index: 0 }),
+        event("response.output_item.done", { item: memory, output_index: 1 }),
+        event("response.completed", { response: { status: "completed", output: [item, memory] } })
+    ]), outputResponse(final)], { memory: true });
+
+    await f.run();
+    assert.equal(f.requests.length, 2);
+    assert.deepEqual(f.memoryAtRequest, [[], []]);
+    assert.deepEqual(f.memoryStore.list().map(record => record.text), [saved]);
+    assert.ok(f.visible().some(message => message.content === progress && message.agentSegment && !message.agentFinal));
+    assert.equal(f.chat.messages.find(message => message.toolName === "agent_protocol").result.diagnostics.issue, "commentary_without_answer");
+    assert.deepEqual(f.visible().filter(message => message.agentFinal).map(message => message.content), [final]);
+    assert.equal(f.successfulFinishes().length, 1);
+    assert.equal(f.successfulFinishes()[0].result.implicit, true);
+});
+
+test("Responses finish calls cannot promote current or earlier commentary", async () => {
+    const progress = { ...outputMessage("先检查项目。"), phase: "commentary" };
+    const response = (...output) => payloadResponse({ status: "completed", output });
+    const final = { ...outputMessage("检查完成，下面是结果。"), phase: "final_answer" };
+    const f = fixture([
+        response(progress, nativeCall("finish_task")),
+        response(nativeCall("finish_task")),
+        response(progress, final, nativeCall("finish_task"))
+    ]);
+
+    await f.run();
+    assert.equal(f.requests.length, 3);
+    assert.equal(f.chat.messages.filter(message => message.toolName === "finish_task" && message.result?.success === false).length, 2);
+    assert.equal(f.visible().filter(message => message.content === progress.content[0].text && message.agentSegment).length, 2);
+    assert.deepEqual(f.visible().filter(message => message.agentFinal).map(message => message.content), [final.content[0].text]);
+    assert.equal(f.successfulFinishes().length, 1);
+});
+
+test("commentary-only Responses streams with an empty result snapshot stop after bounded recovery", async () => {
+    const progress = "我会继续检查。";
+    const response = () => streamResponse([
+        event("response.output_text.delta", { item_id: "progress", output_index: 0, delta: progress }),
+        event("response.output_item.done", { output_index: 0, item: { ...outputMessage(progress), id: "progress", phase: "commentary" } }),
+        event("response.completed", { response: { status: "completed", output: [] } })
+    ]);
+    const f = fixture([response(), response(), response()]);
+
+    await f.run();
+    assert.equal(f.requests.length, 3);
+    assert.equal(f.successfulFinishes().length, 0);
+    assert.equal(f.visible().filter(message => message.content === progress && message.agentSegment).length, 3);
+    assert.match(f.visible().at(-1).content, /本轮任务未完成/);
+    assert.ok(f.visible().at(-1).failed);
+});
+
 test("an identical Responses replay is ignored without dropping distinct output deltas", async () => {
     const first = event("response.output_text.delta", { delta: "第一段。", sequence_number: 1 }, "reused-id");
     const f = fixture([streamResponse([
@@ -344,9 +404,9 @@ test("thinking-only prose plus native finish cannot silently complete and recove
     await f.run();
     assert.equal(f.requests.length, 2);
     assert.equal(f.successfulFinishes().length, 1);
-    assert.ok(f.chat.messages.some(message => message.toolName === "finish_task" && message.result?.success === false));
+    assert.ok(f.chat.messages.some(message => message.toolName === "finish_task" && message.result?.success === false && message.hidden));
     assert.ok(f.visible().some(message => message.content === "这是实际给用户的完整总结。"));
-    assert.ok(f.visible().some(message => message.agentRecovery && message.content.includes("尚未提供最终答复")));
+    assert.ok(!f.visible().some(message => message.agentRecovery));
     assert.ok(!f.visible().some(message => /THOUGHT_ONLY|任务已完成。/.test(message.content)));
     assert.equal(f.chat.messages.find(message => message.toolName === "agent_protocol").result.diagnostics.issue, "missing_final_answer");
     assert.equal(f.executedTools.length, 0);
@@ -421,10 +481,11 @@ test("a completed Responses envelope containing progress prose cannot finish a p
     assert.ok(f.requests[2].messages.some(message => /unfinished_plan/.test(message.content)));
     assert.deepEqual(f.executedTools.map(request => request.name), ["grep_files", "run_shell"]);
     assert.equal(f.successfulFinishes().length, 1);
+    assert.ok(!f.visible().some(message => message.agentRecovery));
     assert.equal(f.visible().find(message => message.agentFinal).content, final);
 });
 
-test("plain progress after work without a plan requires an explicit finish acknowledgment", async () => {
+test("plain progress after work can resume with another tool during private confirmation", async () => {
     const work = nativeCall("list_dir", { path: "." });
     const f = fixture([outputResponse("", [work]), outputResponse("准备检查下一项。"),
         outputResponse("", [work]), outputResponse("已检查所有项目。", [nativeCall("finish_task")])]);
@@ -432,7 +493,50 @@ test("plain progress after work without a plan requires an explicit finish ackno
     assert.equal(f.requests.length, 4);
     assert.equal(f.executedTools.length, 2);
     assert.ok(f.visible().some(message => message.content === "准备检查下一项。" && !message.agentFinal));
+    assert.ok(f.requests[2].messages.some(message => /ambiguous_answer/.test(message.content)));
+    assert.ok(!f.visible().some(message => message.agentRecovery));
     assert.equal(f.successfulFinishes().length, 1);
+});
+
+test("a marked final answer closes after real work even if the plan is stale", async () => {
+    const final = { ...outputMessage("权限不足，只读到了目录列表。"), phase: "final_answer" };
+    const plan = [{ step: "读取目录", status: "completed" }, { step: "写入报告", status: "pending" }];
+    const f = fixture([
+        outputResponse("", [nativeCall("update_plan", { plan }), nativeCall("list_dir", { path: "." })]),
+        payloadResponse({ status: "completed", output: [final] })
+    ]);
+    await f.run();
+    assert.equal(f.requests.length, 2);
+    assert.equal(f.chat.agentPlan.steps[1].status, "pending");
+    assert.ok(f.visible().at(-1).agentFinal);
+    assert.equal(f.successfulFinishes()[0].result.implicit, true);
+    assert.ok(Number.isFinite(f.successfulFinishes()[0].taskDurationMs));
+    assert.ok(!f.chat.messages.some(message => message.toolName === "agent_protocol"));
+});
+
+test("a plain answer can confirm itself through an unmarked gateway without being displayed twice", async () => {
+    const final = "要继续处理报告，你希望采用哪个日期范围？";
+    const plan = [{ step: "写入报告", status: "pending" }];
+    const f = fixture([
+        outputResponse("", [nativeCall("update_plan", { plan }), nativeCall("list_dir", { path: "." })]),
+        gatewayResponse([final]), gatewayResponse([final])
+    ]);
+    await f.run();
+    assert.equal(f.requests.length, 3);
+    assert.ok(f.requests[2].messages.some(message => /unfinished_plan/.test(message.content)));
+    assert.equal(f.successfulFinishes()[0].result.implicit, true);
+    assert.deepEqual(f.visible().map(message => [message.content, message.agentFinal]), [[final, true]]);
+});
+
+test("a bare finish can confirm the previous answer with a pending plan", async () => {
+    const final = "报告已生成，可以下载。";
+    const plan = [{ step: "写入报告", status: "in_progress" }];
+    const f = fixture([outputResponse("", [nativeCall("update_plan", { plan })]),
+        outputResponse(final), outputResponse("", [nativeCall("finish_task")])]);
+    await f.run();
+    assert.equal(f.requests.length, 3);
+    assert.equal(f.successfulFinishes().length, 1);
+    assert.deepEqual(f.visible().map(message => [message.content, message.agentFinal]), [[final, true]]);
 });
 
 test("finish before another tool does not skip the remaining call or reuse earlier prose", async () => {
@@ -482,7 +586,7 @@ test("a live double-fullwidth DSML plan is executable protocol and never a final
     assert.equal(f.requests.length, 3);
     assert.ok(f.chat.messages.some(message => message.toolName === "update_plan" && message.result?.success));
     assert.ok(f.visible().some(message => message.agentFinal && message.content === "已完成文件修改，实际验证通过。"));
-    assert.ok(f.visible().some(message => message.agentRecovery && /尚未提供最终答复/.test(message.content)));
+    assert.ok(!f.visible().some(message => message.agentRecovery));
     assert.doesNotMatch(f.visible().map(message => message.content).join("\n"), /DSML|dsml_|string="false"/);
     assert.equal(f.successfulFinishes().length, 1);
 });
@@ -618,7 +722,7 @@ test("a bare finish after real work cannot promote an earlier progress sentence"
     assert.equal(f.successfulFinishes().length, 1);
     assert.ok(f.visible().some(message => message.content === progress && !message.agentFinal));
     assert.ok(f.visible().some(message => message.content === final && message.agentFinal));
-    assert.ok(f.visible().some(message => message.agentRecovery && /尚未提供最终答复/.test(message.content)));
+    assert.ok(!f.visible().some(message => message.agentRecovery));
 });
 
 test("a newly consumed queued user turn receives a fresh reasoning-only retry budget", async () => {
@@ -633,7 +737,8 @@ test("a newly consumed queued user turn receives a fresh reasoning-only retry bu
     await f.run();
     assert.equal(f.requests.length, 5);
     assert.equal(f.chat.messages.filter(message => message.role === "user").length, 2);
-    assert.equal(f.visible().filter(message => /（1\/3）/.test(message.content)).length, 2);
+    assert.equal(f.chat.messages.filter(message => message.hidden && message.result?.diagnostics?.issue === "reasoning_without_output").length, 4);
+    assert.equal(f.visible().filter(message => message.agentRecovery).length, 1);
     assert.ok(f.visible().at(-1).failed);
 });
 
@@ -684,7 +789,7 @@ test("failed work batched with finish defers success claims and requests an actu
     assert.equal(f.successfulFinishes().length, 1);
     assert.equal(f.executedTools.length, 2);
     assert.ok(!f.visible().some(message => message.content === "文件已写入并验证。"));
-    assert.ok(f.visible().some(message => /实际工具执行失败/.test(message.content)));
+    assert.ok(!f.visible().some(message => message.agentRecovery));
     assert.ok(f.visible().some(message => message.content === "已重试写入并确认完成。" && message.agentFinal));
     assert.ok(f.requests[1].messages.some(message => message.content.includes("DISK_FULL")));
     assert.equal(f.chat.messages.find(message => message.toolName === "agent_protocol").result.diagnostics.issue, "tool_execution_failed");

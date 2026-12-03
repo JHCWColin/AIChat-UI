@@ -296,9 +296,26 @@ app.whenReady().then(async () => {
         await evaluate(main, "renderMessagesWithResolvedRefs(chats.find(c => c.id === activeChatId).messages, true)");
         assert.equal(await evaluate(main, completionAfterTools), true, "rendered history keeps the footer below the last tool group");
 
+        await send(main, "核对报告的截止日期，缺少范围时先问我。");
+        const review = await request(9);
+        const openPlan = tool("update_plan", { plan: [{ step: "核对截止日期", status: "in_progress" }] });
+        finish(review, [message(openPlan)]);
+        const unmarked = await request(10);
+        const clarification = "你希望采用哪个日期范围？";
+        finish(unmarked, [message(clarification)]);
+        const confirmation = await request(11);
+        assert.ok(inputText(confirmation).some(text => text.includes("unfinished_plan")));
+        assert.doesNotMatch(await evaluate(main, "document.getElementById('messages-wrapper').textContent"), /正在请求继续|任务计划仍有未完成步骤|模型尚未确认任务完成/);
+        finish(confirmation, [message(clarification)]);
+        await until(() => evaluate(main, `!isGenerating &&
+            [...document.querySelectorAll('.agent-final-row .ai-content-area')].at(-1)?.textContent.trim() === ${JSON.stringify(clarification)}`),
+            "confirmed pure-text answer in the final row");
+        assert.equal(await evaluate(main, `[...document.querySelectorAll('.ai-content-area')].filter(area =>
+            area.textContent.trim() === ${JSON.stringify(clarification)}).length`), 1);
+
         await evaluate(main, "createNewChat(); AIUIMemory.setEnabled(true)");
         await send(main, "请帮我记住我喜欢四格缩进。");
-        const ordinary = await request(9);
+        const ordinary = await request(12);
         assert.match(ordinary.body.instructions, /explicit consent for that specific change/);
         assert.match(ordinary.body.instructions, /several meaningful sentences/);
         finish(ordinary, [message("我会保留你偏好四格缩进这条设置。下次提供代码示例时，我会按这个格式排版。遇到已有代码风格的项目时，我也会参考项目内的约定。")],

@@ -13,7 +13,7 @@
         delete_path: "删除文件", move_path: "移动文件", copy_path: "复制文件",
         view_image: "查看图片", update_plan: "更新任务计划", web_search: "搜索网页",
         browse_web: "浏览网页", _claude_insert_text: "编辑文件", _claude_undo_edit: "撤销编辑",
-        _codex_apply_patch: "编辑文件", finish_task: "任务完成", agent_protocol: "调整请求格式"
+        _codex_apply_patch: "编辑文件", finish_task: "任务完成"
     });
     const handledRequests = new Map();
     let previousSignature = "";
@@ -107,8 +107,7 @@
                     if (thinking) messages.push(thinking);
                 }
             }
-            // Hidden assistant contents contain protocol JSON and are not prose.
-            if (message.role !== "tool" && message.hidden) continue;
+            if (message.hidden) continue;
             let content;
             let status;
             if (message.role === "tool") {

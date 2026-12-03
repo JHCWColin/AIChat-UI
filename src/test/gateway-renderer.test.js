@@ -94,6 +94,8 @@ test("snapshot shares active prose, reasoning previews and allowed tool summarie
         { role: "system", content: "SECRET_SYSTEM" },
         { role: "user", content: "可见问题", attachments: [{ data: "SECRET_ATTACHMENT" }] },
         { role: "assistant", content: "SECRET_RAW_TOOL_JSON", hidden: true, reasoning: "公开思考" },
+        { role: "tool", toolName: "agent_protocol", hidden: true, status: "done", content: "SECRET_CORRECTION" },
+        { role: "tool", toolName: "finish_task", hidden: true, status: "error", result: { success: false } },
         { role: "tool", toolName: "run_shell", status: "done", arguments: { command: "npm run test\nSECRET_COMMAND_LINE_2", env: "SECRET_ENV" }, content: "SECRET_OUTPUT" },
         { role: "assistant", content: '可见回答\n{"tool_call":{"name":"finish_task","arguments":{}}}', reasoning: "公开思考" }
     ];
