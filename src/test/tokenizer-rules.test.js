@@ -88,6 +88,16 @@ test('context capacity accepts K/k, M/m, 万 and plain numbers', () => {
     assert.equal(Rules.formatTokenValue(128000), '128K');
 });
 
+test('catalog capacity takes priority over unchanged defaults and respects edited rules', () => {
+    const config = Rules.normalizeConfig(null);
+    const window = () => Rules.resolveContextWindow(config.contextRules, 'glm-5.3', 128000, 1000000);
+    assert.equal(window(), 1000000);
+    config.contextRules.find(rule => rule.id === 'ctx-glm-5').value = 700000;
+    assert.equal(window(), 700000);
+    config.contextRules.unshift({ id: 'custom', pattern: 'glm-5.3', value: 2000000 });
+    assert.equal(window(), 2000000);
+});
+
 test('conflicts cover prefix shadowing, duplicates and regex overlap', () => {
     const shadowed = Rules.detectConflicts([
         { id: 'a', pattern: 'gpt-', enabled: true },

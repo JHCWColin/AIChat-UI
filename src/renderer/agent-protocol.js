@@ -134,6 +134,7 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
         let depth = 0;
         let arrayDepth = 0;
         let inString = false;
+        let curlyString = false;
         let escaped = false;
 
         for (let index = 0; index < source.length; index += 1) {
@@ -141,12 +142,20 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
             if (inString) {
                 if (escaped) escaped = false;
                 else if (char === "\\") escaped = true;
-                else if (char === '"') inString = false;
+                else if ((char === '"' || char === '＂' || char === '“' || char === '”')
+                    && (curlyString || char === '"' || char === '＂')) {
+                    // A straight-opened string closes only on straight quotes, so curly
+                    // quotes inside legal JSON string values stay plain content; a
+                    // curly-opened string closes on any quote character.
+                    inString = false;
+                    curlyString = false;
+                }
                 continue;
             }
             // Prose quotes before a tool call must not poison JSON scanning.
             if ((depth > 0 || arrayDepth > 0) && (char === '"' || char === '＂' || char === '“' || char === '”')) {
                 inString = true;
+                curlyString = char === '“' || char === '”';
                 continue;
             }
             if (char === "[" || char === "［") {
@@ -476,13 +485,20 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
         for (const candidate of scanJsonObjects(source)) {
             let parsed;
             try {
-                parsed = JSON.parse(candidate.raw
-                    .replace(/[｛]/g, "{").replace(/[｝]/g, "}")
-                    .replace(/[［]/g, "[").replace(/[］]/g, "]")
-                    .replace(/[：]/g, ":").replace(/[，]/g, ",")
-                    .replace(/[“”＂]/g, '"'));
+                // Parse the raw text first so full-width quotes inside legal JSON
+                // string values survive verbatim; punctuation normalization remains
+                // the fallback for calls delimited by full-width punctuation.
+                parsed = JSON.parse(candidate.raw);
             } catch {
-                continue;
+                try {
+                    parsed = JSON.parse(candidate.raw
+                        .replace(/[｛]/g, "{").replace(/[｝]/g, "}")
+                        .replace(/[［]/g, "[").replace(/[］]/g, "]")
+                        .replace(/[：]/g, ":").replace(/[，]/g, ",")
+                        .replace(/[“”＂]/g, '"'));
+                } catch {
+                    continue;
+                }
             }
             const toolCall = normalizeToolCall(parsed);
             if (!toolCall || typeof toolCall.name !== "string") continue;

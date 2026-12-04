@@ -166,9 +166,13 @@
         return null;
     }
 
-    function resolveContextWindow(rules, model, fallback = DEFAULT_CONTEXT_WINDOW) {
-        const match = resolveRule(rules, model);
-        const value = Number(match && match.value);
+    function resolveContextWindow(rules, model, fallback = DEFAULT_CONTEXT_WINDOW, catalogWindow) {
+        const overrides = Array.isArray(rules) ? rules.filter(rule => {
+            const builtin = rule.builtin && DEFAULT_CONTEXT_RULES.find(item => item.id === rule.id);
+            return !builtin || builtin.pattern !== rule.pattern || builtin.value !== rule.value || rule.regex;
+        }) : [];
+        const match = resolveRule(overrides, model);
+        const value = Number(match?.value ?? catalogWindow ?? resolveRule(rules, model)?.value);
         return Number.isFinite(value) && value >= 1 ? Math.round(value) : fallback;
     }
 

@@ -56,6 +56,7 @@
     let agentStopRequested = false;
     let agentApprovalResolver = null;
     let agentQuestionResolver = null;
+    let pendingAgentQuestion = null;
     let agentApprovalRow = null;
     let agentWorkspaceTrustResolver = null;
     let agentYoloResolver = null;
@@ -684,33 +685,21 @@
         return localStorage.getItem("agent_message_insertion") === "interrupt" ? "interrupt" : "queue";
     }
 
-    /**
-     * Compacts the Agent's history when the estimated context approaches the model's
-     * window, the way Claude Code does, instead of waiting for a fixed turn count.
-     * Agent internal loop calls are not counted as user turns, so the summary always
-     * lands on a completed task boundary.
-     */
-    async function compactAgentContextIfNeeded(chat) {
-        if (!chat?.agentEnabled) return false;
-        if (typeof estimateTotalTokens !== "function") return false;
-        if (typeof getContextWindowForModel !== "function") return false;
-        if (typeof performAutomaticCompaction !== "function") return false;
-        // A turn-count interval still wins when the user configured one explicitly.
-        if (typeof autoSummaryInterval !== "undefined" && autoSummaryInterval !== 0) return false;
-        const windowSize = getContextWindowForModel(chat.agentModel || getSelectedModelName());
-        if (!(windowSize > 0)) return false;
-        const threshold = typeof AGENT_COMPACTION_THRESHOLD === "number" ? AGENT_COMPACTION_THRESHOLD : 0.92;
-        const estimated = estimateTotalTokens();
-        if (!(estimated > 0) || estimated < windowSize * threshold) return false;
-        const percent = Math.round((estimated / windowSize) * 100);
-        appendLog("info", `Agent 上下文达到 ${percent}%（${estimated}/${windowSize}），开始自动压缩`);
-        showVoiceNotification(`上下文已用 ${percent}%，正在自动压缩以继续任务`, false, 0, true);
+    async function compactAgentContextIfNeeded(chat, model, messages, signal, latestExchangeStart) {
+        if (!window.estimateContextAccurately) return false;
+        const contextWindow = getContextInputLimit(model);
+        const tokenLimit = contextWindow * AGENT_COMPACTION_THRESHOLD;
         try {
-            await performAutomaticCompaction(chat);
-            if (typeof updateTokenEstimate === "function") updateTokenEstimate();
-            return true;
+            const { usedTokens } = await window.estimateContextAccurately(
+                buildContextRequestMessages(messages, model), { model, contextWindow, agent: true, officialCountThreshold: tokenLimit * 0.8 });
+            if (signal.aborted || usedTokens <= tokenLimit) return false;
+            const turns = getCompleteConversationTurns(chat);
+            let indexes = getSettledAgentSteps(chat, latestExchangeStart);
+            if (!indexes.length && !turns.length) indexes = getSettledAgentSteps(chat);
+            if (indexes.length) turns.push({ indexes });
+            return await compactConversationTurns(chat, turns, { includeSummaries: true, signal });
         } catch (error) {
-            appendLog("error", `Agent 阈值压缩失败：${error.message}`);
+            if (!signal.aborted) appendLog("warn", `Agent 上下文检查失败：${error.message}`);
             return false;
         }
     }
@@ -1138,7 +1127,7 @@
         const details = new Map();
         for (const block of wrapper.querySelectorAll(":scope > .agent-round-summary-wrapper")) {
             const expanded = block.querySelector(".agent-round-summary")?.classList.contains("expanded");
-            for (const message of block._agentRoundMessages) {
+            for (const message of block._agentRoundMessages || []) {
                 const key = activityKey(message);
                 if (key) groups.set(key, expanded);
             }
@@ -1224,7 +1213,10 @@
         const row = document.createElement("div");
         row.className = "chat-row agent-round-summary-wrapper";
         row._agentRoundMessages = options.messages || [];
-        row._agentLive = options.live === true;
+        const waitingQuestion = pendingAgentQuestion?.message;
+        const hasWaitingQuestion = waitingQuestion && row._agentRoundMessages.some(message => message.toolId === waitingQuestion.toolId);
+        row._agentLive = options.live === true || Boolean(hasWaitingQuestion);
+        if (hasWaitingQuestion) liveToolBlocks.set(waitingQuestion, row);
         row._agentView = options.view;
         row.innerHTML = `<button type="button" class="agent-round-summary" aria-expanded="false"><span class="agent-tool-summary-text" aria-live="polite"></span><span class="agent-diff-add"></span><span class="agent-diff-remove"></span><i class="agent-tool-toggle" data-lucide="chevron-right"></i></button><div class="agent-round-detail" inert><div class="agent-round-detail-inner"></div></div>`;
         const bar = row.querySelector(".agent-round-summary");
@@ -1411,7 +1403,7 @@
         const memoryEnabled = memoryAllowed && window.AIUIMemory?.isEnabled();
         const memoryTool = memoryEnabled && transport && window.AIUIMemory.getTool();
         const isClaude = AgentProtocol.isClaudeModel(model);
-        const messages = await buildAgentMessages(chat, { model, memoryAllowed, queuedCount: options.queuedCount });
+        const messages = options.messages.slice();
         if (memoryFollowup) messages.push({ role: "user",
             content: "The previous response contained a housekeeping tool call but no complete answer. Provide the actual final answer now, then finish the Agent task. Do not repeat the housekeeping call."
         });
@@ -1848,8 +1840,18 @@
         agentModelController = new AbortController();
         const { signal } = agentModelController;
         let retryRow;
-        let thinkingRow = appendAgentThinkingRow();
+        let thinkingRow;
         try {
+            if (typeof runPendingManualCompaction === "function") await runPendingManualCompaction(chat, signal);
+            if (signal.aborted) return null;
+            const buildMessages = () => buildAgentMessages(chat, { model, memoryAllowed: options.memoryAllowed, queuedCount: options.queuedCount });
+            let messages = await buildMessages();
+            for (let pass = 0; pass < 2 && !signal.aborted; pass += 1) {
+                if (!(await compactAgentContextIfNeeded(chat, model, messages, signal, options.latestExchangeStart))) break;
+                messages = await buildMessages();
+            }
+            if (signal.aborted) return null;
+            thinkingRow = appendAgentThinkingRow();
             for (let retries = 0; ; retries += 1) {
                 const attempt = new AbortController();
                 const attemptSignal = AbortSignal.any([signal, attempt.signal]);
@@ -1860,7 +1862,7 @@
                     if (waiting) idleTimer = setTimeout(() => attempt.abort(new Error("等待后端回复超时")), BACKEND_IDLE_TIMEOUT_MS);
                 };
                 try {
-                    const result = await requestAgentModel(chat, model, attemptSignal, { ...options, onBackendProgress,
+                    const result = await requestAgentModel(chat, model, attemptSignal, { ...options, messages, onBackendProgress,
                         onText: preview.update,
                         onToolStream: toolPreview.update,
                         onReasoning: text => {
@@ -2068,12 +2070,16 @@
     }
 
     async function resolveAgentToolResult(chat, call, message) {
-        activeToolMessages.add(message);
-        updateAgentToolMessageUI(message);
-        if (call.name === 'ask_user_question') {
-            const result = await requestAgentUserQuestion(call.arguments || {}, message);
+        if (call.name === "ask_user_question") {
+            const questions = getAgentQuestions(message.arguments);
+            if (!questions.length) return { success: false, error: "Each question must contain question text in the question field." };
+            activeToolMessages.add(message);
+            updateAgentToolMessageUI(message);
+            const result = await requestAgentUserQuestion(questions, message);
             return agentStopRequested ? STOP_SENTINEL : result;
         }
+        activeToolMessages.add(message);
+        updateAgentToolMessageUI(message);
         if (call.name === "update_plan") {
             return handleUpdatePlan(chat, call.arguments || {});
         }
@@ -2145,17 +2151,7 @@
     }
 
     function getAgentQuestions(args) {
-        const raw = Array.isArray(args.questions) ? args.questions : [{ question: args.question || args.prompt, options: args.options }];
-        return raw.slice(0, 6)
-            .filter(item => item && String(item.question || item.header || "").trim())
-            .map((item, index) => ({
-                id: String(item.id || index),
-                title: String(item.question || item.header).trim(),
-                options: (Array.isArray(item.options) ? item.options : []).slice(0, 12).map(option => ({
-                    label: typeof option === "string" ? option : String(option?.label || ""),
-                    description: typeof option?.description === "string" ? option.description : ""
-                })).filter(option => option.label.trim())
-            }));
+        return ToolCallNormalizer.normalizeUserQuestions(args);
     }
 
     function addAgentQuestionOption(field, name, { label, description }) {
@@ -2185,7 +2181,7 @@
         const heading = document.createElement("h4");
         heading.className = "agent-card-heading";
         heading.id = headingId;
-        heading.textContent = question.title;
+        heading.textContent = question.question;
         field.setAttribute("aria-labelledby", headingId);
         field.append(heading);
         form.append(field);
@@ -2226,7 +2222,7 @@
         for (const question of questions) {
             const entry = document.createElement("div");
             const heading = document.createElement("h4");
-            heading.textContent = question.title;
+            heading.textContent = question.question;
             const answer = document.createElement("p");
             answer.textContent = result.cancelled ? "已取消" : (result.answers[question.id] ?? "");
             entry.append(heading, answer);
@@ -2237,14 +2233,16 @@
     }
 
     function appendAgentQuestionAnswerToUI(message, wrapper) {
+        if (pendingAgentQuestion?.message.toolId === message.toolId) {
+            wrapper.append(pendingAgentQuestion.row);
+            return;
+        }
         const questions = getAgentQuestions(toolArguments(message));
         const row = questions.length ? createAgentQuestionAnswerRow(questions, message.result) : null;
         if (row) wrapper.append(row);
     }
 
-    function requestAgentUserQuestion(args, message) {
-        const questions = getAgentQuestions(args);
-        if (!questions.length) return Promise.resolve({ success: false, error: "questions must contain at least one question" });
+    function requestAgentUserQuestion(questions, message) {
         const form = document.createElement("form");
         form.className = "detail-surface agent-interaction-card agent-question";
         const controls = questions.map((question, index) => addAgentQuestionField(form, question, `agent-question-${message.toolId}-${index}`));
@@ -2263,12 +2261,12 @@
         const block = liveToolBlocks.get(message);
         if (block?.isConnected) block.after(questionRow);
         else document.getElementById("messages-wrapper").append(questionRow);
+        pendingAgentQuestion = { message, row: questionRow };
         placeAgentTaskFooter();
-        window.AIUIEnhancements?.notifyQuestion(questions[0].title);
-        revealAgentCard(form, form.querySelector("input:checked, input[type=text]:not([hidden])"));
         return new Promise(resolve => {
             agentQuestionResolver = result => {
                 agentQuestionResolver = null;
+                pendingAgentQuestion = null;
                 if (agentStopRequested) questionRow.remove();
                 else questionRow.replaceWith(createAgentQuestionAnswerRow(questions, result));
                 resolve(result);
@@ -2290,6 +2288,8 @@
                 }
                 agentQuestionResolver?.({ success: true, answers: Object.fromEntries(answers) });
             };
+            window.AIUIEnhancements?.notifyQuestion(questions[0].question);
+            revealAgentCard(form, form.querySelector("input:checked, input[type=text]:not([hidden])"));
         });
     }
 
@@ -2583,26 +2583,20 @@
             return message;
         };
         resetUserTurn();
-        let compactionCheckedAt = 0;
         let queuedCount = 0;
+        let latestExchangeStart;
         const claudeRoute = { nativeUnavailable: false };
         const preview = createAgentTextPreview(model);
         try {
             while (!agentStopRequested) {
                 preview.clear();
-                // Check the context budget once per user-visible turn boundary rather
-                // than on every internal loop iteration.
-                if (Date.now() - compactionCheckedAt > 3000) {
-                    compactionCheckedAt = Date.now();
-                    await compactAgentContextIfNeeded(chat);
-                    if (agentStopRequested) break;
-                }
                 const queued = consumeAgentMessages(chat);
                 if (queued.count) resetUserTurn(queued.gatewayInput);
                 queuedCount += queued.count;
-                const reply = await requestAgentModelWithRetry(chat, model, preview, { memoryAllowed, memoryFollowup, queuedCount, claudeRoute });
+                const reply = await requestAgentModelWithRetry(chat, model, preview, { memoryAllowed, memoryFollowup, queuedCount, claudeRoute, latestExchangeStart });
                 if (!reply || agentStopRequested) continue;
                 queuedCount = 0;
+                latestExchangeStart = chat.messages.length;
                 const { result, thinkingRow } = reply;
                 const parseOptions = {
                     enhanced: localStorage.getItem('developer_mode') === 'true' && localStorage.getItem('enhanced_tool_parser') === 'true'
@@ -2726,6 +2720,12 @@
             }
             if (agentTaskStartedAt) finishAgentTaskTimer(chat);
             if (agentStopRequested) consumeAgentMessages(chat);
+            if (typeof runPendingManualCompaction === "function") {
+                agentModelController = new AbortController();
+                if (agentStopRequested) agentModelController.abort();
+                await runPendingManualCompaction(chat, agentModelController.signal);
+                agentModelController = null;
+            }
             abortController = null;
             isGenerating = false;
             agentTaskChatId = null;

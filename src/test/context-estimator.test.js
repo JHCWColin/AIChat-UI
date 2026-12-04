@@ -38,7 +38,7 @@ test("separates Agent tool instructions, tool results, attachments and explicit 
     assert(result.categories.toolResults > 0);
     assert.equal(result.categories.images, 768);
     assert.equal(result.categories.reasoningItems, 2);
-    assert.equal(result.reserveTokens, 80);
+    assert.equal(result.reserveTokens, 100);
 });
 
 test("counts file labels in the attachment category and reserves compaction space only for Agent chats", async () => {

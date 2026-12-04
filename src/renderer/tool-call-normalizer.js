@@ -172,18 +172,26 @@
         let start = -1;
         let depth = 0;
         let inString = false;
+        let curlyString = false;
         let escaped = false;
         for (let index = 0; index < source.length; index += 1) {
             const char = source[index];
             if (inString) {
                 if (escaped) escaped = false;
                 else if (char === "\\") escaped = true;
-                else if (char === '"') inString = false;
+                else if ((char === '"' || char === '＂' || char === '“' || char === '”')
+                    && (curlyString || char === '"' || char === '＂')) {
+                    // A straight-opened string closes only on straight quotes, so curly
+                    // quotes inside legal JSON string values stay plain content; a
+                    // curly-opened string closes on any quote character.
+                    inString = false;
+                    curlyString = false;
+                }
                 continue;
             }
             // Quotes in surrounding prose are not JSON delimiters. Otherwise
             // a natural-language quote can hide every later tool object.
-            if (depth > 0 && (char === '"' || char === '＂' || char === '“' || char === '”')) { inString = true; continue; }
+            if (depth > 0 && (char === '"' || char === '＂' || char === '“' || char === '”')) { inString = true; curlyString = char === '“' || char === '”'; continue; }
             if (char === "{" || char === "[" || char === "｛" || char === "［") {
                 if (depth === 0) start = index;
                 depth += 1;
@@ -850,6 +858,31 @@
     }
 
     const FALLBACK_END_LINE = 1000000;
+    function normalizeUserQuestions(input) {
+        const args = parseArguments(input);
+        let questions = args.questions;
+        if (typeof questions === "string") {
+            try { questions = parseJsonValue(questions); } catch (_) { /* plain question */ }
+        }
+        const items = Array.isArray(questions) ? questions : [questions ?? args];
+        const firstText = (...values) => values.find(value => typeof value === "string" && value.trim())?.trim() || "";
+        const entries = [];
+        const ids = new Set();
+        for (const [index, item] of items.slice(0, 6).entries()) {
+            const question = firstText(item?.question, item?.title, item?.prompt, item?.text, item, item?.header);
+            if (!question) continue;
+            let id = String(item?.id ?? index);
+            while (ids.has(id)) id += `-${index}`;
+            ids.add(id);
+            const options = item?.options ?? item?.choices;
+            entries.push({ id, question, options: (Array.isArray(options) ? options : []).slice(0, 12)
+                .map(option => ({ label: firstText(option, option?.label, option?.title, option?.value),
+                    description: firstText(option?.description) }))
+                .filter(option => option.label) });
+        }
+        return entries;
+    }
+
     function translateToolName(value) {
         const original = String(value || "").trim();
         if (!original) return "";
@@ -888,14 +921,19 @@
             "search_web": "web_search", "google_search": "web_search", "bing_search": "web_search",
             "fetch_url": "browse_web", "fetch_web_page": "browse_web", "read_url": "browse_web"
         };
+        if (key === "ask_user_question" || key === "request_user_input_async") return "ask_user_question";
         if (aliases[key]) return aliases[key];
         const suffix = key.split(".").pop();
+        if (suffix === "ask_user_question" || suffix === "request_user_input_async") return "ask_user_question";
         return aliases[suffix] || original;
     }
     function canonicalizeToolCall(call) {
         if (!call || typeof call !== "object") return call;
         const originalName = String(call.name || "").trim();
         const name = translateToolName(originalName);
+        if (name === "ask_user_question") {
+            return { ...call, name, arguments: { questions: normalizeUserQuestions(call.arguments) } };
+        }
         const sourceArgs = call.arguments && typeof call.arguments === "object" && !Array.isArray(call.arguments) ? call.arguments : {};
         const args = { ...sourceArgs };
         if (name === "run_shell" || name === "start_process") {
@@ -1174,6 +1212,7 @@
         previewToolCalls,
         normalizeEnhancedFormat,
         parseArguments,
+        normalizeUserQuestions,
         canonicalizeDsmlMarkers,
         stripDsmlProtocol,
         stripReasoningSections,

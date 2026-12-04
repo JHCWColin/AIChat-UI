@@ -4,7 +4,9 @@
     const preferences = new URLSearchParams(location.search).has('preferences');
     if (preferences) document.body.classList.add('preferences-window');
     const capabilities = window.AIUIModelCapabilities;
-    let selectedCapability = capabilities.get($('model-select').value);
+    const modelCapability = model => capabilities.get(model, window.getBaseURL());
+    let selectedCapability = modelCapability($('model-select').value);
+    let selectedModel = $('model-select').value;
     let reasoningValue = selectedCapability.default;
     let settingsPending = false;
     let modelTrigger, modeTrigger, reasoningTrigger;
@@ -24,7 +26,7 @@
     const icon = name => `<i data-lucide="${name}"></i>`;
     function savedReasoning() { try { return JSON.parse(localStorage.getItem('model_reasoning_settings') || '{}'); } catch (_) { return {}; } }
     function chooseReasoning(value) {
-        reasoningValue = selectedCapability.values.includes(value) ? value : selectedCapability.default;
+        reasoningValue = capabilities.accepts(selectedCapability,value) ? value : selectedCapability.default;
         const saved = savedReasoning(); saved[$('model-select').value] = reasoningValue;
         localStorage.setItem('model_reasoning_settings', JSON.stringify(saved));
         updateReasoningLabel();
@@ -46,11 +48,13 @@
     function syncModel() {
         if (!modelTrigger) return;
         const model = $('model-select').value;
-        const next = capabilities.get(model);
-        if (next.model !== selectedCapability.model) {
-            reasoningValue = capabilities.compatible(selectedCapability,next,reasoningValue) ? reasoningValue : next.default;
-            selectedCapability = next;
+        const next = modelCapability(model);
+        if (model !== selectedModel || next.route !== selectedCapability.route) {
+            const saved = savedReasoning()[model];
+            reasoningValue = capabilities.accepts(next,saved) ? saved : next.default;
+            selectedModel = model;
         }
+        selectedCapability = next;
         modelTrigger.querySelector('span').textContent = model;
         modelTrigger.title = model ? `选择模型 · ${model}` : '选择模型';
         updateReasoningLabel();
@@ -136,10 +140,32 @@
         reasoningTrigger.onclick = event => {
             event.stopPropagation(); reasoningPopover.replaceChildren();
             const options = document.createElement('div'); options.className = 'choice-options'; options.setAttribute('role','listbox');
-            for (const value of selectedCapability.values.filter(value => value !== 'default')) options.append(option(value,reasoningLabel(value),
+            for (const value of selectedCapability.values) options.append(option(value,reasoningLabel(value),
                 selectedCapability.mechanism === 'adaptive-effort' ? 'Adaptive thinking · Effort' : '',
                 value === reasoningValue,chosen => { chooseReasoning(chosen); closeReasoningPopover(); }));
-            reasoningPopover.append(options); openChoice(reasoningPopover,reasoningTrigger,true);
+            reasoningPopover.append(options);
+            if (selectedCapability.maxBudget) {
+                const form = document.createElement('form');
+                form.className = 'reasoning-budget-form';
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.min = selectedCapability.minBudget;
+                input.max = selectedCapability.maxBudget;
+                input.required = true;
+                input.placeholder = `${input.min}–${input.max}`;
+                input.setAttribute('aria-label','自定义推理 Token 上限');
+                if (/^\d+$/.test(reasoningValue)) input.value = reasoningValue;
+                const button = document.createElement('button');
+                button.textContent = '应用';
+                form.onsubmit = event => {
+                    event.preventDefault();
+                    chooseReasoning(input.value);
+                    closeReasoningPopover();
+                };
+                form.append(input,button);
+                reasoningPopover.append(form);
+            }
+            openChoice(reasoningPopover,reasoningTrigger,true);
         };
         select.addEventListener('change',syncModel);
         new MutationObserver(syncModel).observe(select,{ childList:true,subtree:true });
@@ -168,7 +194,7 @@
         function syncMode() { syncCommandMode(); }
         new MutationObserver(syncMode).observe(mode,{ attributes:true,subtree:true,childList:true });
         mode.addEventListener('change',() => setTimeout(syncMode,0));
-        const saved = savedReasoning()[select.value]; if (selectedCapability.values.includes(saved)) reasoningValue = saved;
+        const saved = savedReasoning()[select.value]; if (capabilities.accepts(selectedCapability,saved)) reasoningValue = saved;
         syncModel(); syncMode();
     }
     function syncCommandMode() {
@@ -587,7 +613,11 @@
         updateRollingMetric,
         closeChoices, createPopover, openChoice,
         refreshAgentSidebar:() => { if (document.body.classList.contains('agent-info-open')) renderSidebar(); },
-        reasoningFor:model => { const cap = capabilities.get(model); return model === $('model-select').value ? reasoningValue : savedReasoning()[model] || cap.default; },
+        reasoningFor:model => {
+            const cap = modelCapability(model);
+            const value = model === selectedModel && cap.route === selectedCapability.route ? reasoningValue : savedReasoning()[model];
+            return capabilities.accepts(cap,value) ? value : cap.default;
+        },
         modelRequest:() => { const chat = currentChat(); if (!chat) return; chat.modelRequestSteps = (chat.modelRequestSteps || 0)+1; chat.lastRequestFailed = false; renderMetrics(); },
         beginRequestTask:() => { freezeRuntimeAPI(); syncAppStateToMain(); },
         endRequestTask:() => { runtimeApi = null; syncAppStateToMain(); },

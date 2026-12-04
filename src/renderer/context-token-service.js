@@ -82,7 +82,8 @@
         // no published compatible local vocabulary, so try their counting API.
         // Claude's published vocabulary is local and instant but Anthropic warns
         // that it is approximate for Claude 3+, so the exact API still refines it.
-        if ((breakdown.generic || breakdown.engine === 'builtin:anthropic') && getAPIKey()) {
+        if ((breakdown.generic || breakdown.engine === 'builtin:anthropic') &&
+            breakdown.usedTokens >= (options.officialCountThreshold || 0) && getAPIKey()) {
             const counted = await officialCount(messages, options.model);
             if (counted) {
                 const scale = breakdown.usedTokens > 0 ? counted.count / breakdown.usedTokens : 0;

@@ -1,122 +1,277 @@
 (function(root, factory) {
-    const api = factory();
-    if (typeof module === 'object' && module.exports) module.exports = api;
+    const commonJS = typeof module === 'object' && module.exports;
+    const api = factory(commonJS ? require('./model-catalog') : root.AIUIModelCatalog);
+    if (commonJS) module.exports = api;
     if (root) root.AIUIModelCapabilities = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function() {
-    const registry = Object.create(null);
-    function add(names, provider, mechanism, values, defaultValue, extra = {}) {
-        for (const name of names.split(' ')) registry[name] = Object.freeze({ model:name, provider, mechanism, values:values.split(' '), default:defaultValue, ...extra });
+})(typeof globalThis !== 'undefined' ? globalThis : this, function(catalog) {
+    const families = [
+        [/^(?:gpt-|o[134](?:$|[-_.:@+]))/, 'openai', ['openai']],
+        [/^claude-/, 'anthropic', ['anthropic', 'google-vertex']],
+        [/^grok-/, 'xai', ['xai']],
+        [/^deepseek-/, 'deepseek', ['deepseek']],
+        [/^glm-/, 'zhipu', ['zai', 'zhipuai']],
+        [/^(?:kimi-|moonshot-)/, 'moonshot', ['moonshotai', 'moonshotai-cn']],
+        [/^qwen[-\d]/, 'qwen', ['alibaba-cn', 'alibaba']],
+        [/^gemini-/, 'google', ['google', 'google-vertex']],
+        [/^(?:hy(?:\d|-)|hunyuan)/, 'tencent', ['tencent-tokenhub', 'tencent-token-plan', 'tencent-token-plan-intl']]
+    ];
+    const knownEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+    const fixed = { provider: 'unknown', mechanism: 'fixed', values: ['default'], default: 'default' };
+    const providers = Object.fromEntries(Object.entries(catalog || {}).map(([key, value]) => [key,
+        new Map(Object.entries(value.models).map(([id, record]) => [id.toLowerCase(), record]))
+    ]));
+    const family = name => families.find(([pattern]) => pattern.test(name));
+    const relayNames = new Map();
+    for (const [slug, record] of providers.openrouter) {
+        const name = slug.split('/').at(-1);
+        if (!name.includes(':')) relayNames.set(name, relayNames.has(name) ? null : record);
     }
-    add('gpt-6.2-astra','openai','effort','default low medium high xhigh max','default');
-    add('gpt-6.2-sol','openai','effort','low medium high xhigh max','medium');
-    add('gpt-6.1-sol','openai','effort','low medium high xhigh max','medium');
-    add('gpt-6.1-terra gpt-6-luna gpt-5.6 gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna','openai','effort','none low medium high xhigh max','medium');
-    add('gpt-6-astra','openai','effort','default low medium high xhigh max','default');
-    add('gpt-5.5','openai','effort','none low medium high xhigh','medium');
-    add('gpt-5.4 gpt-5.2','openai','effort','none low medium high xhigh','none');
-    add('gpt-5.1','openai','effort','none low medium high','none');
-    add('gpt-5','openai','effort','minimal low medium high','medium');
-    add('o1 o3 o3-mini o4-mini','openai','effort','low medium high','medium');
-    add('claude-opus-4-6 claude-sonnet-4-6 claude-mythos-preview','anthropic','adaptive-effort','low medium high max','high');
-    add('claude-opus-4-7 claude-opus-4-8 claude-opus-5 claude-sonnet-5 claude-sonnet-5-5 claude-fable-5 claude-fable-5-1 claude-fable-5-2 claude-mythos-5 claude-mythos-5-1 claude-mythos-5-2','anthropic','adaptive-effort','low medium high xhigh max','high');
-    add('claude-opus-5-5 claude-haiku-5-5','anthropic','adaptive-effort','low medium high xhigh max','medium');
-    add('claude-opus-4-5','anthropic','manual-effort','low medium high','high');
-    add('claude-sonnet-4-5 claude-haiku-4-5 claude-opus-4-1 claude-sonnet-4 claude-opus-4 claude-3-7-sonnet','anthropic','budget','off 1024 4096 8192 16384','off');
-    add('deepseek-flash deepseek-v4-pro deepseek-v4.1-flash','deepseek','thinking-effort','off low high max','high');
-    add('deepseek-chat','deepseek','thinking-toggle','off on','off');
-    add('deepseek-reasoner','deepseek','fixed','default','default');
-    add('glm-5.3','zhipu','thinking-toggle','on off','on');
-    add('grok-4.7 grok-4.6','xai','effort','low medium high xhigh','high');
-    add('grok-4.5','xai','effort','low medium high','high');
-    add('grok-3-mini grok-3-mini-fast','xai','effort','low high','low');
-    add('gemini-4-neon gemini-4-hydrogen gemini-4-argon gemini-3.8-flash gemini-3.7-flash','google','thinking-level','low medium high','medium');
-    add('gemini-3.6-flash','google','thinking-level','minimal low medium high','medium');
-    add('gemini-3.5-flash-lite','google','thinking-level','minimal low medium high','minimal');
-    add('gemini-3.1-pro-preview','google','thinking-level','low medium high','high');
-    add('gemini-3-flash-preview','google','thinking-level','minimal low medium high','high');
-    add('gemini-3-pro-preview','google','thinking-level','low high','high');
-    add('gemini-2.5-pro','google','thinking-budget','auto 128 1024 8192 16384 32768','auto');
-    add('gemini-2.5-flash','google','thinking-budget','auto off 512 1024 8192 24576','auto');
-    add('gemini-2.5-flash-lite','google','thinking-budget','off auto 512 1024 8192 24576','off');
-    const labels = { none:'none',off:'off',on:'on',auto:'auto',default:'Automatic',minimal:'minimal',low:'low',medium:'medium',high:'high',xhigh:'xhigh',max:'max' };
-    const registeredNames = Object.keys(registry).sort((a, b) => b.length - a.length);
+    const legacy = new Map();
+    function addLegacy(names, context, output, ...options) {
+        for (const name of names.split(' ')) legacy.set(name, [context, 0, output, ...options]);
+    }
+    // Models still used through compatible endpoints after leaving a primary catalog.
+    addLegacy('o1 o4-mini', 200000, 100000, ['effort','low','medium','high']);
+    addLegacy('o1-mini', 128000, 65536);
+    addLegacy('gpt-4.1-nano', 1047576, 32768);
+    addLegacy('claude-sonnet-4-5', 200000, 64000, ['toggle'], ['budget',1024,63999]);
+    addLegacy('claude-sonnet-4 claude-opus-4 claude-opus-4-1 claude-3-7-sonnet', 200000, 32000, ['toggle'], ['budget',1024,0]);
+    addLegacy('claude-mythos-preview', 1000000, 128000, ['effort','low','medium','high','max']);
+    addLegacy('grok-3-mini grok-3-mini-fast', 131072, 0, ['effort','low','high']);
+    addLegacy('grok-3 grok-4 grok-4-0709', 256000, 0);
+    addLegacy('grok-4-1-fast-reasoning grok-4-1-fast-non-reasoning grok-4.1-fast', 2000000, 0);
+    addLegacy('deepseek-chat', 1048576, 0, ['toggle']);
+    addLegacy('deepseek-reasoner', 1048576, 0);
+    addLegacy('deepseek-v4.1-flash', 1048576, 393216, ['toggle'], ['effort','low','high','max']);
+    addLegacy('kimi-k2.5', 262144, 0, ['toggle']);
+    addLegacy('kimi-k2-thinking kimi-k2-thinking-turbo kimi-k2-0905-preview', 262144, 0);
+    addLegacy('kimi-k2 kimi-k2-0711-preview', 131072, 0);
+    addLegacy('moonshot-v1-8k moonshot-v1-8k-vision-preview', 8192, 0);
+    addLegacy('moonshot-v1-32k moonshot-v1-32k-vision-preview', 32768, 0);
+    addLegacy('moonshot-v1-128k moonshot-v1-128k-vision-preview', 131072, 0);
+    addLegacy('qwen3-max qwen3-max-preview', 262144, 0);
+    addLegacy('gemini-3-pro-preview', 1048576, 65536, ['effort','low','high']);
+    addLegacy('hunyuan-t1 hunyuan-turbos-latest', 128000, 0);
+
+    const routePatterns = [
+        [/^openrouter\.ai\//, 'openrouter'],
+        [/^open\.bigmodel\.cn\//, 'zhipuai'],
+        [/^api\.z\.ai\//, 'zai'],
+        [/^api\.moonshot\.cn\//, 'moonshotai-cn'],
+        [/^api\.(?:moonshot\.ai|kimi\.ai)\//, 'moonshotai'],
+        [/^(?:dashscope|[\w.-]+\.maas)\.aliyuncs\.com\//, 'alibaba-cn'],
+        [/^dashscope-(?:intl|us)\.aliyuncs\.com\//, 'alibaba'],
+        [/^tokenhub\.tencentmaas\.com\//, 'tencent-tokenhub'],
+        [/^api\.(?:lkeap|hunyuan)\.cloud\.tencent\.com\//, 'tencent-tokenhub'],
+        [/^api\.deepseek\.com\//, 'deepseek'],
+        [/^[\w.-]*aiplatform\.googleapis\.com\//, 'google-vertex']
+    ];
+    function routeFor(baseURL) {
+        try {
+            const { hostname, pathname } = new URL(baseURL);
+            return routePatterns.find(([pattern]) => pattern.test(hostname + pathname))?.[1];
+        } catch (_) { return undefined; }
+    }
+
+    function modelParts(model) {
+        return String(model || '').toLowerCase().split('/').map(part => part.trim()).filter(Boolean);
+    }
+
     function primaryModelName(model) {
-        const parts = String(model || '').toLowerCase().split('/').map(part => part.trim()).filter(Boolean);
-        return parts.find(part => /^(?:gpt|claude|glm|deepseek|grok|gemini)[-_]|^o[134](?:$|[-_.:@+])/.test(part)) || parts.at(-1) || '';
+        const parts = modelParts(model);
+        return parts.find(family) || parts.at(-1) || '';
     }
-    function get(model) {
+
+    function candidates(name) {
+        const result = [name];
+        const snapshot = name.replace(/(?:[-@](?:20\d{6}|20\d\d-\d\d-\d\d)|@default)(?=$|[:+])/, '');
+        if (snapshot !== name) result.push(snapshot);
+        const variant = snapshot.replace(/[:+].*$/, '');
+        if (variant !== snapshot) result.push(variant);
+        // These stems are also used with profile-specific suffixes by compatible gateways.
+        const alias = /^(gpt-5\.6|claude-haiku-5-5|deepseek-v4\.1-flash)(?:-[^-]+)$/.exec(variant);
+        if (alias) result.push(alias[1]);
+        return result;
+    }
+
+    function defaultFor(name, provider, mechanism, values, route) {
+        const model = name.replace(/[-@]20\d\d(?:-?\d\d){2}$/, '').replace(/-\d{4}$/, '');
+        let value;
+        if (provider === 'zhipu') value = mechanism === 'thinking-toggle' ? 'on' : 'max';
+        if (provider === 'moonshot') value = /^kimi-k2\.[56]$/.test(model) ? (route?.startsWith('alibaba') ? 'off' : 'on') : 'max';
+        if (provider === 'deepseek') value = model === 'deepseek-chat' ? 'off' : 'high';
+        if (provider === 'qwen' && model === 'qwen4-max') value = 'high';
+        if (provider === 'qwen' && /^qwen3\.8-(?:max|flash|omni-flash)$/.test(model)) value = 'xhigh';
+        if (provider === 'qwen' && /^qwen3\.[567](?:-|$)/.test(model)) value = 'on';
+        if (provider === 'qwen' && /^qwen-(?:plus|flash)(?:-latest)?$/.test(model)) value = 'off';
+        if (provider === 'openai') {
+            if (/^gpt-5\.[124](?:$|-(?:mini|nano)$)/.test(model)) value = 'none';
+            else if (!/^gpt-6(?:\.2)?-astra/.test(model) && !model.endsWith('-pro')) value = 'medium';
+        }
+        if (provider === 'anthropic') {
+            if (/^claude-(?:opus|haiku)-5-5/.test(model)) value = 'medium';
+            else value = mechanism === 'budget' ? 'off' : 'high';
+        }
+        if (provider === 'xai') {
+            if (/^grok-3-mini/.test(model)) value = 'low';
+            if (/^grok-4\.[567]$/.test(model)) value = 'high';
+        }
+        if (provider === 'google') {
+            if (model === 'gemini-2.5-flash-lite') value = 'off';
+            else if (mechanism === 'thinking-budget') value = 'auto';
+            else if (model === 'gemini-3.5-flash-lite') value = 'minimal';
+            else if (/^gemini-3(?:\.1)?-(?:pro|flash)-preview/.test(model)) value = 'high';
+        }
+        return values.includes(value) ? value : 'default';
+    }
+
+    function reasoningControls(name, provider, record, route) {
+        const [, , outputLimit, ...options] = record;
+        let toggle = options.some(([type]) => type === 'toggle');
+        const efforts = options.find(([type]) => type === 'effort')?.slice(1).filter(value => knownEfforts.includes(value)) || [];
+        const budget = options.find(([type]) => type === 'budget');
+        const min = Math.max(1, budget?.[1] || 1);
+        const max = budget ? (budget[2] || (provider === 'anthropic' && outputLimit > min ? outputLimit - 1 : null)) : null;
+        let mechanism = 'fixed';
+        if (provider === 'deepseek' && efforts.length) mechanism = 'thinking-effort';
+        else if (provider === 'zhipu' && efforts.length) {
+            mechanism = 'thinking-effort';
+            toggle = /^glm-5\.2(?:$|-)/.test(name);
+        }
+        else if (provider === 'anthropic' && efforts.length) mechanism = /^claude-opus-4-5(?:$|-)/.test(name) ? 'manual-effort' : 'adaptive-effort';
+        else if (provider === 'google' && efforts.length) mechanism = 'thinking-level';
+        else if (provider === 'google' && budget) mechanism = 'thinking-budget';
+        else if (provider === 'qwen' && (efforts.length || budget)) mechanism = 'qwen-thinking';
+        else if (efforts.length) mechanism = 'effort';
+        else if (budget) mechanism = 'budget';
+        else if (toggle) mechanism = 'thinking-toggle';
+        const values = [];
+        if (toggle) {
+            values.push('off');
+            if (!efforts.length && mechanism !== 'thinking-budget' && provider !== 'anthropic') values.push('on');
+        }
+        values.push(...efforts);
+        if (mechanism === 'thinking-budget') values.push('auto');
+        if (max >= min) {
+            values.push(...[...new Set([min, 1024, 4096, 8192, 16384, max])]
+                .filter(value => value >= min && value <= max).sort((a, b) => a - b).map(String));
+        }
+        const defaultValue = route === 'openrouter' ? 'default' : defaultFor(name, provider, mechanism, values, route);
+        if (defaultValue === 'default') values.unshift('default');
+        return { mechanism, values, default: defaultValue, minBudget: max ? min : null, maxBudget: max, toggle };
+    }
+
+    function get(model, baseURL) {
+        const parts = modelParts(model);
         const name = primaryModelName(model);
-        if (registry[name]) return registry[name];
-        const parent = registeredNames.find(key => name.startsWith(key) &&
-            /^(?:[-_:@+]|[.](?!\d))/.test(name.slice(key.length)));
-        if (registry[parent]) return { ...registry[parent], model:name };
-        return { model:name, provider:'unknown', mechanism:'fixed', values:['default'], default:'default' };
+        const [, provider, native] = family(name) || [];
+        if (!provider) return { ...fixed, model: name };
+        const route = routeFor(baseURL);
+        const slug = parts.slice(0, parts.indexOf(name) + 1).join('/');
+        const names = candidates(name);
+        // Exact provider records win before resolving snapshots or legacy aliases.
+        let source = route;
+        let record = providers[route]?.get(slug) || providers[route]?.get(name);
+        if (!record && route === 'openrouter') record = providers[route]?.get(slug.replace(/:(?:free|nitro|extended)$/, ''));
+        for (const candidate of names) {
+            if (record) break;
+            source = native.find(key => providers[key]?.has(candidate));
+            record = providers[source]?.get(candidate) || legacy.get(candidate);
+        }
+        if (!record) {
+            source = 'openrouter';
+            record = providers[source].get(slug) || relayNames.get(name);
+        }
+        const routing = route === 'openrouter' ? route : source === 'openrouter' ? undefined : route;
+        if (!record) return { ...fixed, model: name };
+        return { model: name, provider, route: routing, contextWindow: record[0] || null, inputLimit: record[1] || null,
+            outputLimit: record[2] || null, ...reasoningControls(name, provider, record, routing) };
     }
+
+    function accepts(capability, value) {
+        const text = String(value);
+        return capability.values.includes(text) || (capability.maxBudget > 0 && /^\d+$/.test(text) &&
+            Number(text) >= capability.minBudget && Number(text) <= capability.maxBudget);
+    }
+
     function compatible(previous, next, value) {
-        return previous.provider === next.provider && previous.mechanism === next.mechanism && next.values.includes(value);
+        return previous.provider === next.provider && previous.mechanism === next.mechanism && accepts(next, value);
     }
-    function map(payload, model, endpoint, selected) {
-        const capability = get(model);
-        const value = capability.values.includes(String(selected)) ? String(selected) : capability.default;
-        // Never carry controls from a previous model/protocol into this request.
-        const { reasoning_effort, reasoning, thinking, output_config, thinking_budget, extra_body, ...clean } = payload;
-        const result = { ...clean };
+
+    function map(payload, model, endpoint, selected, baseURL) {
+        const cap = get(model, baseURL);
+        const value = accepts(cap, selected) ? String(selected) : cap.default;
+        const { reasoning_effort, reasoning, thinking, output_config, thinking_budget, enable_thinking, extra_body, ...result } = payload;
         const messages = endpoint === '/messages' || endpoint === '/v1/messages';
         const chat = endpoint === '/chat/completions';
         const responses = endpoint === '/responses';
-        if (capability.provider === 'openai' && capability.mechanism === 'effort') {
-            if (responses && value !== 'default') result.reasoning = { effort:value };
-            if (chat && value !== 'default') result.reasoning_effort = value;
-            if (value !== 'none') { delete result.temperature; delete result.top_p; delete result.top_logprobs; }
-        } else if (capability.provider === 'xai' && capability.mechanism === 'effort') {
-            if (chat) result.reasoning_effort = value;
-            if (responses) result.reasoning = { effort:value };
-        } else if (capability.provider === 'anthropic' && messages) {
-            if (capability.mechanism === 'adaptive-effort') {
-                result.thinking = { type:'adaptive' };
-                result.output_config = { effort:value };
-                delete result.temperature; delete result.top_p;
-            } else if (capability.mechanism === 'manual-effort') {
-                result.output_config = { effort:value }; // Effort is independent of manual thinking.
-            } else if (capability.mechanism === 'budget' && value !== 'off') {
-                const budget = Number(value);
-                result.thinking = { type:'enabled', budget_tokens:budget };
-                if (!result.max_tokens || result.max_tokens <= budget) result.max_tokens = budget + 4096;
-                delete result.temperature; delete result.top_p;
+        const budget = /^\d+$/.test(value) ? Number(value) : null;
+        const enabled = !['off', 'none'].includes(value);
+
+        if (cap.route === 'openrouter' && (chat || responses)) {
+            if (value === 'off' || value === 'on') result.reasoning = { enabled };
+            else if (budget !== null) result.reasoning = { max_tokens: budget };
+            else if (knownEfforts.includes(value)) result.reasoning = { effort: value };
+        } else if (cap.provider === 'anthropic' && messages) {
+            if (budget !== null) {
+                result.thinking = { type: 'enabled', budget_tokens: budget };
+                if (!result.max_tokens || result.max_tokens <= budget) result.max_tokens = Math.min(budget + 4096, cap.outputLimit || Infinity);
+                delete result.temperature;
+                delete result.top_p;
+            } else if (value === 'off' && cap.toggle && cap.mechanism !== 'budget') {
+                result.thinking = { type: 'disabled' };
+            } else if (cap.mechanism === 'adaptive-effort' || cap.mechanism === 'manual-effort') {
+                if (cap.mechanism === 'adaptive-effort') {
+                    result.thinking = { type: 'adaptive' };
+                    delete result.temperature;
+                    delete result.top_p;
+                }
+                if (knownEfforts.includes(value)) result.output_config = { effort: value };
             }
-        } else if (capability.provider === 'deepseek') {
-            if (capability.mechanism === 'thinking-effort') {
-                if (chat || messages) result.thinking = { type:value === 'off' ? 'disabled':'enabled' };
-                if (value !== 'off' && chat) result.reasoning_effort = value;
-                if (value !== 'off' && messages) result.output_config = { effort:value };
-                if (responses) result.reasoning = { effort:value === 'off' ? 'none':value };
-                if (value !== 'off') delete result.temperature;
-            } else if (capability.mechanism === 'thinking-toggle' && chat) result.thinking = { type:value === 'on' ? 'enabled':'disabled' };
-        } else if (capability.provider === 'zhipu' && chat) {
-            result.thinking = { type:value === 'on' ? 'enabled':'disabled' };
-        } else if (capability.provider === 'google' && (chat || endpoint === '/gemini')) {
-            // Google's OpenAI-compatible interface keeps native budget/level in
-            // extra_body.google; the native generateContent protocol uses
-            // generationConfig.thinkingConfig instead.
+        } else if (cap.provider === 'google' && (chat || endpoint === '/gemini')) {
             const native = endpoint === '/gemini';
-            if (capability.mechanism === 'thinking-level') {
-                const config = { thinking_level:value };
-                if (native) {
-                    result.generationConfig = { ...(result.generationConfig || {}), thinkingConfig:{ thinkingLevel:value } };
-                } else {
-                    result.extra_body = { google:{ thinking_config:config } };
-                }
+            if (cap.mechanism === 'thinking-level' && knownEfforts.includes(value)) {
+                if (native) result.generationConfig = { ...result.generationConfig, thinkingConfig: { thinkingLevel: value.toUpperCase() } };
+                else result.extra_body = { google: { thinking_config: { thinking_level: value } } };
+            } else if (cap.mechanism === 'thinking-budget' && value !== 'default') {
+                const limit = budget ?? (enabled ? -1 : 0);
+                if (native) result.generationConfig = { ...result.generationConfig, thinkingConfig: { thinkingBudget: limit } };
+                else result.extra_body = { google: { thinking_config: { thinking_budget: limit } } };
             }
-            if (capability.mechanism === 'thinking-budget') {
-                const budget = value === 'auto' ? -1 : value === 'off' ? 0 : Number(value);
-                if (native) {
-                    result.generationConfig = { ...(result.generationConfig || {}), thinkingConfig:{ thinkingBudget:budget } };
-                } else {
-                    result.extra_body = { google:{ thinking_config:{ thinking_budget:budget } } };
-                }
+        } else if (chat && cap.route?.startsWith('alibaba') && ['deepseek','zhipu','moonshot'].includes(cap.provider)) {
+            if (cap.toggle && value !== 'default') result.enable_thinking = enabled;
+            if (knownEfforts.includes(value)) result.reasoning_effort = value;
+        } else if (cap.provider === 'deepseek' || cap.provider === 'zhipu') {
+            if (['thinking-toggle', 'thinking-effort'].includes(cap.mechanism) && value !== 'default') {
+                if (chat || (messages && cap.provider === 'deepseek')) result.thinking = { type: enabled ? 'enabled' : 'disabled' };
+                if (enabled && chat && cap.mechanism === 'thinking-effort') result.reasoning_effort = value;
+                if (enabled && messages && cap.provider === 'deepseek' && cap.mechanism === 'thinking-effort') result.output_config = { effort: value };
+                if (responses && cap.provider === 'deepseek' && cap.mechanism === 'thinking-effort') result.reasoning = { effort: enabled ? value : 'none' };
+                if (enabled && cap.provider === 'deepseek') delete result.temperature;
             }
+        } else if (cap.provider === 'qwen' && chat) {
+            if (cap.toggle && value !== 'default') result.enable_thinking = enabled;
+            if (budget !== null) result.thinking_budget = budget;
+            else if (knownEfforts.includes(value)) result.reasoning_effort = value;
+        } else if (cap.provider === 'moonshot' && chat && cap.mechanism === 'thinking-toggle' && value !== 'default') {
+            result.thinking = { type: enabled ? 'enabled' : 'disabled' };
+        } else if (cap.mechanism === 'effort') {
+            if (chat && knownEfforts.includes(value)) result.reasoning_effort = value;
+            if (responses && ['openai', 'xai'].includes(cap.provider) && knownEfforts.includes(value)) result.reasoning = { effort: value };
+            if (cap.provider === 'openai' && enabled) {
+                delete result.temperature;
+                delete result.top_p;
+                delete result.top_logprobs;
+            }
+            if (cap.provider === 'moonshot') delete result.temperature;
         }
         return result;
     }
-    return { registry, get, primaryModelName, compatible, map, label:value => labels[value] || `${Number(value).toLocaleString()} tokens` };
+
+    const registry = Object.create(null);
+    for (const name of new Set([...legacy.keys(), ...families.flatMap(([, , keys]) => keys.flatMap(key => [...providers[key].keys()]))])) {
+        if (family(name)) registry[name] = get(name);
+    }
+    return { registry, get, primaryModelName, accepts, compatible, map,
+        label: value => value === 'default' ? 'Automatic' : /^\d+$/.test(value) ? `${Number(value).toLocaleString()} tokens` : value };
 });

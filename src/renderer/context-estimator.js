@@ -172,7 +172,7 @@
         }
 
         const usedTokens = Object.values(categories).reduce((sum, count) => sum + count, 0) + messageOverhead;
-        const reserveTokens = isAgent ? Math.round(contextWindow * 0.08) : 0;
+        const reserveTokens = isAgent ? Math.round(contextWindow * 0.10) : 0;
         const freeTokens = Math.max(0, contextWindow - usedTokens - reserveTokens);
         const categoryEntries = Object.entries(categories)
             .filter(([, tokens]) => tokens > 0)

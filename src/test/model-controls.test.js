@@ -46,11 +46,34 @@ test('reasoning aliases keep the most specific rule for the first model segment'
     assert.equal(capabilities.get('anthropic/claude-haiku-5-5-provider').default, 'medium');
     assert.equal(capabilities.get('vendor/gemini-2.5-flash-lite-20261201').default, 'off');
     assert.equal(capabilities.get('gpt-5.60').provider, 'unknown');
-    for (const name of ['glm-5.3', 'zai/glm-5.3-flash', 'vendor/glm-5.3-hudsbfiusrf']) {
+    for (const name of ['glm-5.3', 'zai/glm-5.3-flash', 'vendor/glm-5.3-20260814']) {
         assert.deepEqual(capabilities.map({ model: name }, name, '/chat/completions', 'off'), {
-            model: name, thinking: { type: 'disabled' }
+            model: name, thinking: { type: 'enabled' }, reasoning_effort: 'max'
         });
     }
+    assert.equal(capabilities.get('glm-5.3-hudsbfiusrf').provider, 'unknown');
+});
+
+test('catalog resolves model-specific context and reasoning by provider', () => {
+    const windows = {
+        'gpt-6.2-sol': 1050000, 'claude-haiku-4-5': 200000, 'grok-4.7': 500000,
+        'deepseek-v4-pro': 1048576, 'glm-5.3-flash': 1000000, 'kimi-k3.1-pro': 1048576,
+        'qwen/qwen4-max': 1000000, 'models/gemini-4-neon': 1048576, 'hy4': 1048576
+    };
+    for (const [model, context] of Object.entries(windows)) assert.equal(capabilities.get(model).contextWindow, context, model);
+    const relay = 'https://openrouter.ai/api/v1';
+    assert.equal(capabilities.get('z-ai/glm-5.4', relay).contextWindow, 1048576);
+    assert.equal(capabilities.get('z-ai/glm-5.4').contextWindow, 1000000);
+    assert.equal(capabilities.get('gpt-6.2-sol').inputLimit, 922000);
+    assert.deepEqual(capabilities.map({},'z-ai/glm-5.4','/chat/completions','max',relay), { reasoning: { effort: 'max' } });
+    assert.deepEqual(capabilities.map({},'glm-5.2','/chat/completions','off'), { thinking: { type: 'disabled' } });
+    assert.deepEqual(capabilities.map({},'kimi-k3.1-pro','/chat/completions'), { reasoning_effort: 'max' });
+    assert.deepEqual(capabilities.map({},'hy4','/chat/completions','none'), { reasoning_effort: 'none' });
+    assert.deepEqual(capabilities.map({},'qwen4-max','/chat/completions','60000'), { thinking_budget: 60000 });
+    assert.deepEqual(capabilities.map({},'qwen3.6-plus','/chat/completions','off'), { enable_thinking: false });
+    assert.deepEqual(capabilities.map({},'gemini-4-neon','/gemini','xhigh'), {
+        generationConfig: { thinkingConfig: { thinkingLevel: 'XHIGH' } }
+    });
 });
 
 test('metrics exclude hidden reasoning and request wait/tool duration, and merge terminal usage', () => {

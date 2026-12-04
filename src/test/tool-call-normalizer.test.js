@@ -413,3 +413,20 @@ test("ordinary prose punctuation does not conceal a fenced finish call", () => {
     assert.equal(parsed.hasMalformedToolCall, false);
     assert.equal(parsed.text, answer);
 });
+
+
+test("parses tool calls delimited by full-width quotes", () => {
+    const parsed = parseAgentResponse('｛“tool_call”：｛“name”：“web_search”，“arguments”：｛“query”：“x”｝｝｝');
+    assert.equal(parsed.calls.length, 1);
+    assert.equal(parsed.calls[0].name, "web_search");
+    assert.equal(parsed.calls[0].arguments.query, "x");
+    assert.equal(parsed.hasMalformedToolCall, false);
+});
+
+test("full-width quotes in an earlier object do not swallow a later tool call", () => {
+    const response = '{"query": “x”}\n{"tool_call":{"name":"web_search","arguments":{"query":"y"}}}';
+    const parsed = parseAgentResponse(response);
+    assert.equal(parsed.calls.length, 1);
+    assert.equal(parsed.calls[0].arguments.query, "y");
+    assert.equal(parsed.hasMalformedToolCall, false);
+});

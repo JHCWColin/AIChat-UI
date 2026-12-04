@@ -295,3 +295,26 @@ test("ordinary prose punctuation does not conceal a fenced finish call", () => {
     assert.deepEqual(parsed.calls.map(call => call.name), ["finish_task"]);
     assert.equal(parsed.text, answer);
 });
+
+
+test("parses tool calls delimited by full-width quotes", () => {
+    const parsed = parseSequentialToolCalls('｛“tool_call”：｛“name”：“web_search”，“arguments”：｛“query”：“x”｝｝｝');
+    assert.equal(parsed.calls.length, 1);
+    assert.equal(parsed.calls[0].name, "web_search");
+    assert.equal(parsed.calls[0].arguments.query, "x");
+});
+
+test("full-width quotes in an earlier object do not swallow a later tool call", () => {
+    const response = '{"query": “x”}\n{"tool_call":{"name":"web_search","arguments":{"query":"y"}}}';
+    const parsed = parseSequentialToolCalls(response);
+    assert.deepEqual(parsed.calls.map(call => call.name), ["web_search"]);
+    assert.equal(parsed.calls[0].arguments.query, "y");
+});
+
+test("curly quotes inside ASCII string values stay content and the call is stripped from display text", () => {
+    const response = '说明\n{"tool_call":{"name":"web_search","arguments":{"query":"查找“AIUI”相关"}}}';
+    const parsed = parseSequentialToolCalls(response);
+    assert.equal(parsed.calls.length, 1);
+    assert.equal(parsed.calls[0].arguments.query, "查找“AIUI”相关");
+    assert.equal(parsed.text, "说明");
+});
