@@ -80,6 +80,12 @@ const server = http.createServer(async (req, res) => {
         await secondRound.promise;
         output = reply(JSON.stringify({ tool_call: { name: 'update_plan',
             arguments: { plan: [{ step: '核对方案', status: 'completed' }] } } }));
+    } else if (agentRequests.length === 4) {
+        output = [{ type: 'function_call', call_id: 'command-1', name: 'run_shell',
+            arguments: JSON.stringify({ command: 'echo test-only', description: '测试命令确认面板' }) }];
+    } else if (agentRequests.length === 6) {
+        output = [{ type: 'function_call', call_id: 'question-2', name: 'ask_user_question',
+            arguments: JSON.stringify({ questions: [{ id: 'detail', question: '继续测试吗？' }] }) }];
     } else {
         output = reply('任务已继续并完成。');
     }
@@ -92,6 +98,9 @@ app.whenReady().then(async () => {
     const win = await until(() => BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('/index.html')), 'main window');
     const run = source => win.webContents.executeJavaScript(source);
     await until(() => run('Boolean(window.AIUIEnhancements && window.requestAgentLoop)'), 'renderer scripts');
+    const version = await run('electronAPI.getAppVersion()');
+    assert.match(version, /^V\d+\.\d+\.\d+/);
+    await until(() => run(`document.getElementById('app-version').textContent === ${JSON.stringify(version)}`), 'main window version');
     assert.equal(win.isVisible(), false);
     await run(`(async () => {
         localStorage.setItem('first_setup_guide_shown', 'true');
@@ -99,6 +108,14 @@ app.whenReady().then(async () => {
         localStorage.setItem('api_key', 'test-only');
         localStorage.setItem('request_endpoint', '/responses');
         localStorage.setItem('agent_native_notifications', 'false');
+        window.cardFades = [];
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function(frames, options) {
+            if (this.matches('.agent-question-row, .agent-command-approval-row')) {
+                window.cardFades.push({ type: this.className.split(' ').at(-1), to: frames.at(-1).opacity, inert: this.inert });
+            }
+            return animate.call(this, frames, options);
+        };
         document.body.inert = false;
         const model = 'gpt-6.1-sol';
         const chat = chats.find(item => item.id === activeChatId);
@@ -127,7 +144,9 @@ app.whenReady().then(async () => {
         renderMessages(chats.find(chat => chat.id === activeChatId).messages, true);
         document.querySelector('.agent-question input[value="方案 B"]').click();
         document.querySelector('.agent-question input[type="text"]:not([hidden])').value = '保留引号和备注';
-        document.querySelector('.agent-question').requestSubmit();
+        const form = document.querySelector('.agent-question');
+        form.requestSubmit();
+        if (!form.closest('.chat-row').inert) throw new Error('The submitted form is still interactive');
     })()`);
     const status = "Array.from(document.querySelectorAll('.context-compaction-status'), row => row.textContent)";
     await until(() => summaryRequests.length === 1, 'automatic compaction API request');
@@ -155,7 +174,43 @@ app.whenReady().then(async () => {
     assert.deepEqual(await run(status), ['Conversation Compacted','Conversation Compacted']);
     assert.match(JSON.stringify(agentRequests[2]), /当前任务要求.*用户已选择方案 B/);
     assert.equal(await run("document.getElementById('messages-wrapper').textContent.includes('任务已继续并完成。')"), true);
-    console.log('Headless question, 90% threshold, manual compaction and Agent continuation passed');
+    await run(`(async () => {
+        await onAgentCommandModeChange('ask');
+        const chat = chats.find(item => item.id === activeChatId);
+        chat.messages.push({ role: 'user', content: '测试命令确认面板' });
+        window.testAgent = requestAgentLoop(chat.agentModel, chat);
+    })()`);
+    await until(() => run("Boolean(document.querySelector('.agent-command-approval-row'))"), 'command confirmation');
+    assert.equal(await run(`(() => {
+        const row = document.querySelector('.agent-command-approval-row');
+        renderMessages(chats.find(chat => chat.id === activeChatId).messages, true);
+        row.querySelector('[data-decision=reject]').click();
+        return row.isConnected && row.inert;
+    })()`), true);
+    await run('window.testAgent.then(() => true)');
+    assert.match(JSON.stringify(agentRequests[4]), /被用户拒绝/);
+    assert.deepEqual((await run('window.cardFades')).filter(fade => fade.type === 'agent-command-approval-row').map(({ to, inert }) => [to, inert]),
+        [[1, false], [0, true]]);
+    assert.deepEqual((await run('window.cardFades')).filter(fade => fade.type === 'agent-question-row').map(({ to, inert }) => [to, inert]),
+        [[1, false], [0, true], [1, false]]);
+
+    await run(`(() => {
+        const matchMedia = window.matchMedia;
+        window.matchMedia = query => query === '(prefers-reduced-motion: reduce)' ? { matches: true } : matchMedia(query);
+        const chat = chats.find(item => item.id === activeChatId);
+        chat.messages.push({ role: 'user', content: '测试停止提问' });
+        window.testAgent = requestAgentLoop(chat.agentModel, chat);
+    })()`);
+    await until(() => run("Boolean(document.querySelector('.agent-question'))"), 'question with reduced motion');
+    assert.equal(await run("stopAgentTask(); !document.querySelector('.agent-question')"), true);
+    await run('window.testAgent.then(() => true)');
+    assert.equal(agentRequests.length, 6, 'stopping a question does not request another model turn');
+    assert.equal(await run('window.cardFades.length'), 5);
+
+    await run('electronAPI.openPreferences()');
+    const preferences = await until(() => BrowserWindow.getAllWindows().find(item => item.webContents.getURL().includes('?preferences=1')), 'preferences window');
+    await until(() => preferences.webContents.executeJavaScript(`document.getElementById('app-version')?.textContent === ${JSON.stringify(version)}`), 'About version');
+    console.log('Headless question and command fades, 90% compaction, Agent continuation and About version passed');
     app.exit(0);
 }).catch(error => {
     console.error(error);

@@ -325,6 +325,62 @@ test("Responses commentary with native memory continues until an actual answer",
     assert.equal(f.finalAnswers().length, 1);
 });
 
+test("GLM Responses progress without a phase stays open after a native memory call", async () => {
+    const progress = "主链路已经清楚。接下来验证依赖项是否齐全以及测试覆盖情况。";
+    const final = "上下文超过可用输入容量的 90% 时会自动压缩。";
+    const saved = "用户关注上下文压缩。";
+    const item = { ...outputMessage(progress), id: "progress", status: "completed" };
+    const memory = nativeCall("manage_memory", { action: "add", text: saved });
+    const f = fixture([
+        outputResponse("先检查入口。", [nativeCall("read_file_range", { path: "src/index.html" })]),
+        streamResponse([
+            event("response.output_item.done", { item, output_index: 1 }),
+            event("response.output_item.done", { item: memory, output_index: 2 }),
+            event("response.completed", { response: { status: "completed", output: [item, memory] } })
+        ]),
+        outputResponse("", [nativeCall("grep_files", { pattern: "compactAgentContextIfNeeded" })]),
+        outputResponse(final)
+    ], { memory: true, model: "glm-5.3" });
+
+    await f.run();
+    assert.deepEqual(f.executedTools.map(tool => tool.name), ["read_file_range", "grep_files"]);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
+    assert.ok(f.visible().some(message => message.content === progress && message.agentCommentary && !message.agentFinal));
+    assert.match(f.requests[2].messages.at(-1).content, /尚未提供实际答复|只输出了进度说明/);
+    assert.deepEqual(f.memoryAtRequest, [[], [], [], []]);
+    assert.deepEqual(f.memoryStore.list().map(record => record.text), [saved]);
+});
+
+test("explicit final text and optional next steps still complete the Agent turn", async () => {
+    const marked = { ...outputMessage("下一步验证依赖项。"), phase: "final_answer" };
+    const optional = "自动压缩已经触发。接下来可以查看压缩记录。";
+    const f = fixture([payloadResponse({ status: "completed", output: [marked] }), outputResponse(optional)]);
+    await f.run();
+    f.chat.messages.push({ role: "user", content: "压缩结果如何？" });
+    await f.run();
+    assert.equal(f.requests.length, 2);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), [marked.content[0].text, optional]);
+});
+
+test("GLM tool-result names and an unmarked switch of approach recover without echoing malformed names", async () => {
+    const invalidName = "Tool Result: read_file_range]</arg_value>";
+    const progress = "行号有偏移，改用带上下文的搜索直接获取 `estimateContextAccurately` 函数体。";
+    const final = "已核实自动压缩的 90% 阈值。";
+    const f = fixture([
+        outputResponse("", [nativeCall(invalidName)]),
+        outputResponse(progress),
+        outputResponse("", [nativeCall("grep_files", { pattern: "estimateContextAccurately" }), nativeCall(invalidName)]),
+        outputResponse(final)
+    ], { model: "glm-5.3" });
+
+    await f.run();
+    assert.deepEqual(f.executedTools.map(tool => tool.name), ["grep_files"]);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
+    assert.doesNotMatch(JSON.stringify(f.requests), /<\/arg_value>/);
+    assert.deepEqual(f.chat.messages.filter(message => message.toolName === "agent_protocol")
+        .map(message => message.result.diagnostics.issue), ["invalid_tool_name", "commentary_without_answer", "invalid_tool_name"]);
+});
+
 test("retired calls cannot promote commentary or create tool rows", async () => {
     const progress = { ...outputMessage("先检查项目。"), phase: "commentary" };
     const response = (...output) => payloadResponse({ status: "completed", output });

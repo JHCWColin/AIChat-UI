@@ -92,6 +92,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     getDesktopWorkSession: () => ipcRenderer.invoke("desktop-work:get-session"),
     captureDesktopScreenshot: () => ipcRenderer.invoke("desktop-work:capture-screenshot"),
     getUpdateLog: () => ipcRenderer.invoke("app:get-update-log"),
+    getAppVersion: () => ipcRenderer.invoke("app:get-version"),
     checkForUpdates: () => ipcRenderer.invoke("app:check-for-updates"),
     selectAgentWorkspace: (chatId) => ipcRenderer.invoke("agent:select-workspace", chatId),
     confirmAgentWorkspace: (chatId, workspacePath, selectionId) => ipcRenderer.invoke("agent:confirm-workspace", chatId, workspacePath, selectionId),

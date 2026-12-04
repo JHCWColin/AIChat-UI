@@ -714,12 +714,6 @@ body:is(.theme-dark,.theme-light) .agent-round-detail .agent-tool-summary {
 .agent-question-answer > div + div { margin-top:10px; }
 .agent-question-answer h4 { font-weight:600; }
 .agent-question-answer p { color:var(--conversation-muted); }
-.agent-command-approval-row { transition:opacity .16s ease, transform .16s ease; }
-.agent-command-approval-row.leaving {
-    opacity:0;
-    transform:translateY(-4px);
-    pointer-events:none;
-}
 .agent-command-approval-tool:focus { outline:none; }
 .agent-command-body { padding:10px var(--agent-card-padding) 8px; }
 .agent-command-description, .agent-command-reason {

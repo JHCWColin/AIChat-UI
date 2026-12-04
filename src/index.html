@@ -4361,7 +4361,7 @@
                         </p>
                         <p class="leading-relaxed">
                             <strong class="text-gray-300">版本</strong><br>
-                            <span id="app-version">V11.0.0-beta.5</span>
+                            <span id="app-version">—</span>
                             <span id="available-update-version" class="hidden ml-2 text-emerald-400"></span>
                             <button type="button" onclick="checkForUpdatesManually()"
                                 class="ml-2 px-2 py-1 rounded-lg border border-gray-700 text-[11px] hover:border-emerald-500 hover:text-emerald-400">检查更新</button>
@@ -10818,6 +10818,14 @@
             syncAppStateToMain();
             if (window.electronAPI?.signalRendererReady) window.electronAPI.signalRendererReady();
             loadUpdateLog();
+            if (window.electronAPI?.getAppVersion) {
+                try {
+                    const version = await window.electronAPI.getAppVersion();
+                    if (version) document.getElementById('app-version').textContent = version;
+                } catch (error) {
+                    appendLog('warn', `无法读取当前应用版本：${error.message}`);
+                }
+            }
             if (!preferencesPage) openFirstSetupGuide();
         };
 

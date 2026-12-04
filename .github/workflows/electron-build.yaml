@@ -123,6 +123,7 @@ jobs:
             --exclude='main' \
             --exclude='test' \
             src/ www/
+          sed -i "s/id=\"app-version\">—/id=\"app-version\">V${APP_VERSION}/" www/index.html
 
       - name: Initialize Capacitor project
         run: |
@@ -281,6 +282,7 @@ jobs:
             --exclude='main' \
             --exclude='test' \
             src/ www/
+          sed -i '' "s/id=\"app-version\">—/id=\"app-version\">V${APP_VERSION}/" www/index.html
 
       - name: Initialize Capacitor project (iOS)
         run: |

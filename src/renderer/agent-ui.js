@@ -397,16 +397,14 @@
     }
 
     function resolveAgentCommandApproval(decision) {
-        const row = agentApprovalRow;
-        agentApprovalRow = null;
-        if (row) {
-            row.inert = true;
-            row.classList.add("leaving");
-            setTimeout(() => row.remove(), 160);
-        }
         const resolver = agentApprovalResolver;
+        const row = agentApprovalRow;
+        if (!resolver) return;
         agentApprovalResolver = null;
-        if (resolver) resolver(decision);
+        void dismissAgentCard(row).then(() => {
+            agentApprovalRow = null;
+            resolver(decision);
+        });
     }
 
     function requestAgentCommandApproval(command, message, alwaysAsk) {
@@ -417,6 +415,7 @@
         if (!wrapper) return Promise.resolve("reject");
         const row = document.createElement("div");
         row.className = "chat-row agent-command-approval-row";
+        row.dataset.agentToolId = String(message.toolId);
         const allowAlways = alwaysAsk ? "" : '<button type="button" data-decision="always">始终允许</button>';
         row.innerHTML = `
             <section class="detail-surface agent-interaction-card agent-command-approval-tool" tabindex="-1">
@@ -458,6 +457,7 @@
         if (block?.isConnected) block.after(row);
         else wrapper.appendChild(row);
         placeAgentTaskFooter();
+        fadeInAgentCard(row);
         revealAgentCard(card, card);
         return new Promise(resolve => {
             agentApprovalResolver = resolve;
@@ -483,6 +483,27 @@
         focusTarget?.focus({ preventScroll: true });
         const wrapper = document.getElementById("messages-wrapper");
         card.scrollIntoView({ block: card.offsetHeight > wrapper.clientHeight ? "start" : "nearest", behavior: "instant" });
+    }
+
+    function agentCardMotionEnabled(row) {
+        return typeof row.animate === "function" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    }
+
+    function fadeInAgentCard(row) {
+        if (agentCardMotionEnabled(row)) row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+    }
+
+    async function dismissAgentCard(row, replacement) {
+        row.inert = true;
+        if (row.isConnected && agentCardMotionEnabled(row)) {
+            await row.animate([{ opacity: getComputedStyle(row).opacity }, { opacity: 0 }], {
+                duration: 160, easing: "ease-in", fill: "forwards"
+            }).finished.catch(() => {});
+        }
+        if (replacement && row.isConnected) {
+            row.replaceWith(replacement);
+            fadeInAgentCard(replacement);
+        } else row.remove();
     }
 
     function formatAgentWorkingTime(milliseconds) {
@@ -1215,13 +1236,16 @@
         row._agentRoundMessages = options.messages || [];
         const waitingQuestion = pendingAgentQuestion?.message;
         const hasWaitingQuestion = waitingQuestion && row._agentRoundMessages.some(message => message.toolId === waitingQuestion.toolId);
-        row._agentLive = options.live === true || Boolean(hasWaitingQuestion);
+        const waitingCommand = agentApprovalRow && row._agentRoundMessages.find(message => String(message.toolId) === agentApprovalRow.dataset.agentToolId);
+        row._agentLive = options.live === true || Boolean(hasWaitingQuestion || waitingCommand);
         if (hasWaitingQuestion) liveToolBlocks.set(waitingQuestion, row);
+        if (waitingCommand) liveToolBlocks.set(waitingCommand, row);
         row._agentView = options.view;
         row.innerHTML = `<button type="button" class="agent-round-summary" aria-expanded="false"><span class="agent-tool-summary-text" aria-live="polite"></span><span class="agent-diff-add"></span><span class="agent-diff-remove"></span><i class="agent-tool-toggle" data-lucide="chevron-right"></i></button><div class="agent-round-detail" inert><div class="agent-round-detail-inner"></div></div>`;
         const bar = row.querySelector(".agent-round-summary");
         bar.onclick = () => expandAgentRoundSummary(row);
         wrapper.append(row);
+        if (waitingCommand) wrapper.append(agentApprovalRow);
         if (!options.container) placeAgentTaskFooter();
         refreshAgentRoundSummary(row);
         const previous = row._agentRoundMessages.find(message => options.view?.groups.has(activityKey(message)));
@@ -1943,6 +1967,10 @@
         return /(?:^|\.)manage_memory$/i.test(String(call?.name || ""));
     }
 
+    function hasAgentToolName(call) {
+        return /^[\w-]+(?:\.[\w-]+)*$/.test(call?.name || "");
+    }
+
     function stripAgentMemoryProtocol(text, options) {
         if (!/\bmanage_memory\b/i.test(String(text || ""))) return text;
         const parsed = ToolCallNormalizer.parseAgentResponse(text, [], options);
@@ -1965,7 +1993,7 @@
     }
 
     function parseAgentModelReply(result, options) {
-        const nativeCalls = result.toolCalls.filter(call => !isAgentMemoryCall(call));
+        const nativeCalls = result.toolCalls.filter(call => !isAgentMemoryCall(call) && hasAgentToolName(call));
         if (!result.textParts?.length) {
             return ToolCallNormalizer.parseAgentResponse(result.text, nativeCalls, options);
         }
@@ -2006,6 +2034,15 @@
     function getAgentVisibleContent(text) {
         if (ToolCallNormalizer.hasMalformedToolCall?.(text)) return "";
         return AgentProtocol.stripToolCallsForDisplay(text).trim();
+    }
+
+    function endsWithAgentProgress(text) {
+        const sentences = text.split(/[。！？!?\n]+|\.\s+/).map(sentence => sentence.trim()).filter(Boolean);
+        const last = sentences.at(-1) || "";
+        const nextAction = /^(?:我(?:们)?(?:会|将|要|先|现在|接下来)|(?:接下来|下一步|现在)[，,]?\s*(?:我(?:们)?(?:会|将|要|先)?)?)\s*(?:再|先|继续)?\s*(?:检查|核对|确认|验证|查看|读取|检索|搜索|测试|运行|执行|分析|定位|排查|修复|修改|更新|实现|补充|整理|给出|输出|总结|完成)/;
+        return nextAction.test(last)
+            || (sentences.length === 1 && /(?:^|[，,])\s*(?:改用|改为|换用).{0,40}(?:搜索|检索|读取|查询|执行|运行).{0,40}(?:直接|重新)(?:获取|定位|检查|验证|读取|搜索)/.test(last))
+            || /^(?:next,?\s+)?I(?:['’]ll| will)\s+(?:(?:now|next|first|continue to)\s+)?(?:check|verify|inspect|read|look|search|test|run|review|investigate|fix|update|implement|summari[sz]e)\b/i.test(last);
     }
 
     function appendAgentVisibleText(chat, content, model, { final, commentary }) {
@@ -2263,13 +2300,15 @@
         else document.getElementById("messages-wrapper").append(questionRow);
         pendingAgentQuestion = { message, row: questionRow };
         placeAgentTaskFooter();
+        fadeInAgentCard(questionRow);
         return new Promise(resolve => {
             agentQuestionResolver = result => {
                 agentQuestionResolver = null;
-                pendingAgentQuestion = null;
-                if (agentStopRequested) questionRow.remove();
-                else questionRow.replaceWith(createAgentQuestionAnswerRow(questions, result));
-                resolve(result);
+                const answer = !agentStopRequested && createAgentQuestionAnswerRow(questions, result);
+                void dismissAgentCard(questionRow, answer).then(() => {
+                    pendingAgentQuestion = null;
+                    resolve(result);
+                });
             };
             cancel.onclick = () => agentQuestionResolver?.({ success: true, cancelled: true, answers: {} });
             form.oninput = () => { error.textContent = ""; };
@@ -2456,6 +2495,7 @@
             suggestion: {
                 commentary_without_answer: "上一轮只输出了进度说明。请继续执行需要的工具，或直接给出实际最终答复。",
                 incomplete_response: "接口返回的上一轮回复不完整。请重新发出完整的工具调用，或补全尚未输出的实际结果。",
+                invalid_tool_name: "工具名必须是工具定义中的标识符，例如 grep_files。请勿把工具结果复制到工具名。若已有足够信息，请直接输出最终答复。",
                 missing_tool_calls: "接口标记上一轮需要调用工具，但未收到可执行调用。请重新输出完整的工具调用。"
             }[recovery.completion]
         } : recovery.planOnly ? {
@@ -2605,12 +2645,15 @@
                 completeAgentThinking(chat, model, thinkingRow, result);
                 const nativeMemoryCalls = result.memoryCalls.filter(isAgentMemoryCall);
                 const rawParsed = parseAgentModelReply(result, parseOptions);
+                const badToolName = result.toolCalls.some(call => !hasAgentToolName(call))
+                    || rawParsed.calls.some(call => !hasAgentToolName(call));
+                const isExecutableCall = call => hasAgentToolName(call) && !AgentProtocol.isRetiredTool(call.name);
                 const parsed = {
                     ...rawParsed,
-                    calls: ToolCallNormalizer.canonicalizeToolCalls(rawParsed.calls).filter(call => !AgentProtocol.isRetiredTool(call.name)),
-                    segments: rawParsed.segments.filter(segment => !AgentProtocol.isRetiredTool(segment.call?.name)).map(segment =>
-                        segment.type === "tool_call" ? { ...segment, call: ToolCallNormalizer.canonicalizeToolCall(segment.call) } : segment
-                    )
+                    calls: ToolCallNormalizer.canonicalizeToolCalls(rawParsed.calls).filter(isExecutableCall),
+                    segments: rawParsed.segments.map(segment => segment.type === "tool_call"
+                        ? { ...segment, call: ToolCallNormalizer.canonicalizeToolCall(segment.call) } : segment)
+                        .filter(segment => segment.type !== "tool_call" || isExecutableCall(segment.call))
                 };
                 const commentarySegments = parsed.segments.filter(segment => segment.type === "text" && segment.commentary);
                 if (parsed.calls.length > MAX_TOOL_CALLS_PER_RESPONSE) {
@@ -2618,7 +2661,7 @@
                 }
                 if (nativeMemoryCalls.length && !parsed.hasMalformedToolCall && !result.completion.incomplete) {
                     pendingMemoryCalls.push(...nativeMemoryCalls.slice(0, MAX_TOOL_CALLS_PER_RESPONSE - pendingMemoryCalls.length));
-                    if (!parsed.text && !parsed.calls.length && !commentarySegments.length && !memoryFollowup) {
+                    if (!parsed.text && !parsed.calls.length && !badToolName && !commentarySegments.length && !memoryFollowup) {
                         memoryFollowup = true;
                         continue;
                     }
@@ -2630,9 +2673,12 @@
                         for (const segment of commentarySegments) appendSpokenAgentText(getAgentVisibleContent(segment.text), false, true);
                     }
                     const responseText = parsed.hasMalformedToolCall ? "" : getAgentVisibleContent(parsed.text);
-                    const canFinish = !result.completion.incomplete && !missingToolCalls && result.completion.endTurn !== false;
+                    const unmarkedProgress = result.completion.endTurn !== true
+                        && !result.textParts?.some(part => part.phase === "final_answer") && endsWithAgentProgress(responseText);
+                    const canFinish = !result.completion.incomplete && !missingToolCalls && !badToolName
+                        && result.completion.endTurn !== false && !unmarkedProgress;
                     if (responseText) {
-                        const answer = appendSpokenAgentText(responseText, canFinish);
+                        const answer = appendSpokenAgentText(responseText, canFinish, unmarkedProgress);
                         if (canFinish) {
                             finishAgentTaskTimer(chat, answer);
                             commitMemory(answer);
@@ -2640,13 +2686,17 @@
                             return;
                         }
                     }
+                    if (badToolName && !result.completion.incomplete) {
+                        if (!(await recoverPrematureResponse("invalid_tool_name", "模型反复返回无效的工具名"))) break;
+                        continue;
+                    }
                     if (missingToolCalls || (result.completion.incomplete && !result.completion.tokenLimited)) {
                         if (!(await recoverPrematureResponse(missingToolCalls ? "missing_tool_calls" : "incomplete_response",
                             missingToolCalls ? "模型未返回可执行的工具调用" : "模型回复不完整"))) break;
                         continue;
                     }
                     if (!parsed.hasMalformedToolCall && !result.completion.incomplete
-                        && (result.completion.endTurn === false || commentarySegments.length)) {
+                        && (result.completion.endTurn === false || commentarySegments.length || unmarkedProgress)) {
                         emptyResponses = 0;
                         invalidResponses = 0;
                         const turnStillOpen = result.completion.endTurn === false;
@@ -2692,6 +2742,7 @@
                 }
                 if (!(await executeAgentToolBatch(chat, pendingToolItems)) || agentStopRequested) return;
                 prematureResponses = 0;
+                if (badToolName) await requestAgentProtocolCorrection(chat, "", { completion: "invalid_tool_name" });
                 if (planOnly) {
                     planOnlyResponses += 1;
                     if (planOnlyResponses >= MAX_CONSECUTIVE_INVALID_RESPONSES) {

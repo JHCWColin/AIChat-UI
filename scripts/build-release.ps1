@@ -14,27 +14,6 @@ function Write-Utf8NoBom {
     [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
 }
 
-function Normalize-Version {
-    param(
-        [Parameter(Mandatory = $true)][string]$VersionText
-    )
-
-    $parts = @($VersionText.Split('.') | Where-Object { $_ -ne '' })
-    if ($parts.Count -eq 0) {
-        throw "Failed to parse version: $VersionText"
-    }
-
-    while ($parts.Count -lt 3) {
-        $parts += '0'
-    }
-
-    if ($parts.Count -gt 3) {
-        $parts = $parts[0..2]
-    }
-
-    return ($parts -join '.')
-}
-
 function Prompt-ForValue {
     param(
         [Parameter(Mandatory = $true)][string]$Label,
@@ -51,40 +30,16 @@ function Prompt-ForValue {
 }
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
-$indexPath = Join-Path $repoRoot 'src/index.html'
 $packagePath = Join-Path $repoRoot 'package.json'
 $packageLockPath = Join-Path $repoRoot 'package-lock.json'
-
-if (-not (Test-Path $indexPath)) {
-    throw "index.html not found: $indexPath"
-}
 
 if (-not (Test-Path $packagePath)) {
     throw "package.json not found: $packagePath"
 }
 
-$indexHtml = Get-Content -Path $indexPath -Raw -Encoding UTF8
-$versionNodeMatch = [regex]::Match(
-    $indexHtml,
-    '<[^>]*id=["'']app-version["''][^>]*>(?<text>[^<]+)<',
-    [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
-)
-
-if (-not $versionNodeMatch.Success) {
-    throw 'Could not find the app-version node in index.html.'
-}
-
-$displayVersionText = $versionNodeMatch.Groups['text'].Value.Trim()
-$versionMatch = [regex]::Match($displayVersionText, '(?<version>\d+(?:\.\d+){0,2})(?<prerelease>-(?:beta|alpha|rc|canary)(?:\.[0-9A-Za-z-]+)*)?')
-if (-not $versionMatch.Success) {
-    throw "Could not parse a semantic version from: $displayVersionText"
-}
-
-$normalizedVersion = (Normalize-Version $versionMatch.Groups['version'].Value) + $versionMatch.Groups['prerelease'].Value
 $package = Get-Content -Path $packagePath -Raw -Encoding UTF8 | ConvertFrom-Json
 
-Write-Host "About page version: $displayVersionText" -ForegroundColor Green
-Write-Host "Normalized package version: $normalizedVersion" -ForegroundColor Green
+Write-Host "Package version: $($package.version)" -ForegroundColor Green
 
 if ($PreviewOnly) {
     Write-Host ''
@@ -102,7 +57,6 @@ if ($PreviewOnly) {
 Write-Host ''
 Write-Host 'You can update base package fields now. Press Enter to keep the current value.' -ForegroundColor Yellow
 
-$package.version = $normalizedVersion
 $package.description = Prompt-ForValue -Label 'description' -CurrentValue ([string]$package.description)
 $package.author = Prompt-ForValue -Label 'author' -CurrentValue ([string]$package.author)
 $package.name = Prompt-ForValue -Label 'name' -CurrentValue ([string]$package.name)
@@ -134,12 +88,12 @@ Write-Utf8NoBom -Path $packagePath -Content $packageJson
 
 if (Test-Path $packageLockPath) {
     $packageLock = Get-Content -Path $packageLockPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $packageLock.version = $normalizedVersion
+    $packageLock.version = $package.version
     if ($package.PSObject.Properties.Name -contains 'name') {
         $packageLock.name = $package.name
     }
     if ($null -ne $packageLock.packages -and $null -ne $packageLock.packages.'') {
-        $packageLock.packages.''.version = $normalizedVersion
+        $packageLock.packages.''.version = $package.version
         if ($package.PSObject.Properties.Name -contains 'name') {
             $packageLock.packages.''.name = $package.name
         }

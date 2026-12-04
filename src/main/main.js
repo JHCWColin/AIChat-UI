@@ -1061,6 +1061,13 @@ ipcMain.handle("app:get-update-log", async (event) => {
     return fs.readFile(path.join(__dirname, "..", "..", "UPDATE.md"), "utf8");
 });
 
+ipcMain.handle("app:get-version", (event) => {
+    if (event.senderFrame !== event.sender.mainFrame || (!isMainSender(event) && !desktopEnhancements.isPreferences(event))) {
+        throw new Error("非法的版本读取请求");
+    }
+    return formatDisplayVersion(app.getVersion());
+});
+
 ipcMain.handle("agent:select-workspace", async (event, chatId) => {
     if (!isMainSender(event)) throw new Error("非法的 Agent 工作区请求");
     const store = getAgentWorkspaceStore();
