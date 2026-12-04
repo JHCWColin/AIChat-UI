@@ -3,16 +3,16 @@ Your Next Gen Vibe Codijg Toolkit
 
 一个可连接自选模型服务的 AI 聊天与编程工作台，支持多模型对话、本地 Agent、Canvas 代码编辑和语音协作。
 
-[![Version](https://img.shields.io/badge/version-V11.0.0-blue)](https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.0.0)
+[![Version](https://img.shields.io/badge/version-V11.0.1-blue)](https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.0.1)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[下载安装](https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.0.0) · [快速开始](#快速开始) · [完整更新日志](UPDATE.md)
+[下载安装](https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.0.1) · [快速开始](#快速开始) · [完整更新日志](UPDATE.md)
 
 ![Agent Loop 修复示例项目的倒计时，等待确认测试命令，右侧展开统计和任务计划](docs/screenshots/agent-loop-preview.png)
 
 ## 快速开始
 
-1. 从 [V11.0.0 Release](https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.0.0) 下载对应平台的包。Windows 提供 Setup 安装版和 Portable 便携版，macOS 提供 Apple Silicon DMG，Linux 提供 AppImage，Android 提供 APK。iOS ZIP 供模拟器使用。
+1. 从 [V11.0.1 Release](https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.0.1) 下载对应平台的包。Windows 提供 Setup 安装版和 Portable 便携版，macOS 提供 Apple Silicon DMG，Linux 提供 AppImage，Android 提供 APK。iOS ZIP 供模拟器使用。
 2. 打开「设置 → API 配置」，按服务商要求填写 Base URL 和 API Key，选择请求端点，填写或获取模型列表。
 3. 返回聊天窗口，在输入栏下方选择模型并发送消息。通过输入框旁的「+」打开 Agent、语音或附件功能，输入 `/canvas` 打开代码画布。
 
@@ -61,7 +61,7 @@ API 配置档案可保存并切换 Base URL、API Key、请求端点、模型列
 
 ## 本版更新
 
-**V11.0.0 · 2026-12-04** Agent 收到无工具调用、无非最终标记的纯文本回复后立即结束任务。正式版同时带来溶液云、用量统计和 Agent 提问。详见 [完整更新日志](UPDATE.md)。
+**V11.0.1 · 2026-12-04** 更新 Agent 核心规则，要求进度说明随有效工具调用发送，并明确工具调用的 JSON 格式和参数类型。详见 [完整更新日志](UPDATE.md)。
 
 ## 从源码运行
 

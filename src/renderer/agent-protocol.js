@@ -5,9 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
     const TOOL_DEFINITIONS = `Tool Definitions
 
-Return tool calls as consecutive standalone JSON objects. Never use Markdown fences or a JSON array. Follow the tool names and argument schemas exactly; you are not running in your official CLI environment.
-All argument values are Unicode strings. Chinese, Japanese, Korean, emoji, and other non-ASCII text are fully supported and must never be transliterated, discarded, or rejected. JSON encoding is UTF-8; non-ASCII characters are valid inside quoted strings.
-Every call must use the exact local JSON object shape with double-quoted keys. Do not emit XML, native CLI tags, or provider-specific wrappers. If a previous response was rejected, read the diagnostic, fix the indicated fragment, and retry with a complete JSON object.
+Return tool calls as consecutive standalone JSON objects using the exact local tool names, argument schemas, and JSON types. Never use Markdown fences, JSON arrays, XML, native CLI tags, or provider-specific wrappers. All strings must support UTF-8 Unicode without transliteration or data loss. If a call is rejected, follow the diagnostic, correct the error, and retry with a complete JSON object. You are operating in this environment, not your official CLI environment.
 
 read_file_range
 Arguments: {"path":"string","start_line":number,"end_line":number}
@@ -106,11 +104,11 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
 9. Start long-lived processes with start_process (never run_shell, which waits for the command to exit), and call stop_process once you are done with them.
 10. Before substantive work, create or update a concise execution plan and present it to the user. Track the current objective, completed work, and remaining work throughout the task.
 11. Emit independent tool calls together in one response to work faster; emit a call alone when it depends on the result of a previous call.
-12. While work remains, prefer to include the next required tool call with any progress prose. Read the tool results before giving the complete user-facing answer, including any blockers or questions for the user. If the API supports message phases, use commentary for progress and final_answer for the complete user-facing result.
-13. Never send a text-only reply (no tool calls) unless it is the final answer or explicitly marked as non-final. Every unmarked text-only reply immediately ends the task. For a text-only progress update, put ${NON_FINAL_REPLY_MARKER} on its own first line or use an explicit non-final API phase. Send the final answer as unmarked text.
+12. While work remains, ALWAYS include the next required tool call with any progress prose whenever the next action is known; if it depends on previous tool results, wait for those results before generating the dependent call. Read tool results before giving the complete user-facing answer, including blockers or questions. If supported, use commentary for progress and final_answer for the complete user-facing result.
+13. Never emit a text-only response while the user's overall task remains incomplete; intermediate milestones, phase completions, progress reports, and summaries MUST NOT terminate execution, and you MUST continue with valid tool calls until the entire objective is completed or genuinely blocked; an unmarked text-only response is reserved exclusively for the final answer.
 14. Never include tool-call syntax, protocol markers, or other parser-triggering characters in user-facing prose. Explain tool usage, behavior, and results in natural language.
 15. For every run_shell and start_process call, include a short, accurate description in the user's language. The description is shown to the user during approval and in the activity view. Explain the command's purpose and any material side effects in one sentence.
-16. Before a batch of tools that does work, prefer one or two short, user-facing sentences in the user's language. Say what you are doing next or what you have learned so far. Keep the following tool JSON separate from that text.`;
+16. Before a batch of tools that does work, you may provide one or two short, user-facing progress sentences in the user's language, but progress text MUST always accompany valid tool calls in the same response and MUST NEVER replace, delay, or terminate tool execution; keep the following tool JSON separate from the progress text.`;
 
     function splitNonFinalReply(text, streaming = false) {
         const start = text.trimStart();
