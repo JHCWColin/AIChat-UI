@@ -325,11 +325,11 @@ test("Responses commentary with native memory continues until an actual answer",
     assert.equal(f.finalAnswers().length, 1);
 });
 
-test("GLM Responses progress without a phase stays open after a native memory call", async () => {
+test("an explicit text marker keeps GLM Responses open after a native memory call", async () => {
     const progress = "主链路已经清楚。接下来验证依赖项是否齐全以及测试覆盖情况。";
     const final = "上下文超过可用输入容量的 90% 时会自动压缩。";
     const saved = "用户关注上下文压缩。";
-    const item = { ...outputMessage(progress), id: "progress", status: "completed" };
+    const item = { ...outputMessage(`[NON_FINAL]\n${progress}`), id: "progress", status: "completed" };
     const memory = nativeCall("manage_memory", { action: "add", text: saved });
     const f = fixture([
         outputResponse("先检查入口。", [nativeCall("read_file_range", { path: "src/index.html" })]),
@@ -346,6 +346,7 @@ test("GLM Responses progress without a phase stays open after a native memory ca
     assert.deepEqual(f.executedTools.map(tool => tool.name), ["read_file_range", "grep_files"]);
     assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
     assert.ok(f.visible().some(message => message.content === progress && message.agentCommentary && !message.agentFinal));
+    assert.doesNotMatch(f.visible().map(message => message.content).join("\n"), /\[NON_FINAL\]/);
     assert.match(f.requests[2].messages.at(-1).content, /尚未提供实际答复|只输出了进度说明/);
     assert.deepEqual(f.memoryAtRequest, [[], [], [], []]);
     assert.deepEqual(f.memoryStore.list().map(record => record.text), [saved]);
@@ -362,13 +363,13 @@ test("explicit final text and optional next steps still complete the Agent turn"
     assert.deepEqual(f.finalAnswers().map(message => message.content), [marked.content[0].text, optional]);
 });
 
-test("GLM tool-result names and an unmarked switch of approach recover without echoing malformed names", async () => {
+test("GLM tool-result names and explicitly marked progress recover without echoing malformed names", async () => {
     const invalidName = "Tool Result: read_file_range]</arg_value>";
     const progress = "行号有偏移，改用带上下文的搜索直接获取 `estimateContextAccurately` 函数体。";
     const final = "已核实自动压缩的 90% 阈值。";
     const f = fixture([
         outputResponse("", [nativeCall(invalidName)]),
-        outputResponse(progress),
+        outputResponse(`[NON_FINAL]\n${progress}`),
         outputResponse("", [nativeCall("grep_files", { pattern: "estimateContextAccurately" }), nativeCall(invalidName)]),
         outputResponse(final)
     ], { model: "glm-5.3" });
@@ -510,8 +511,8 @@ test("a marked final answer closes after real work even if the plan is stale", a
     assert.ok(!f.chat.messages.some(message => message.toolName === "agent_protocol"));
 });
 
-test("unmarked gateway text after tools and an open plan ends in the same response", async () => {
-    const final = "要继续处理报告，你希望采用哪个日期范围？";
+test("unmarked gateway text that sounds like progress ends with an open plan", async () => {
+    const final = "当前缺少报告日期。接下来验证日期范围。";
     const plan = [{ step: "写入报告", status: "pending" }];
     const f = fixture([
         outputResponse("", [nativeCall("update_plan", { plan }), nativeCall("list_dir", { path: "." })]),
@@ -649,26 +650,28 @@ test("malformed DSML cannot complete even alongside a valid native finish", asyn
     assert.doesNotMatch(f.visible().map(message => message.content).join("\n"), /DSML|dsml_|\{broken\}/);
 });
 
-test("repeated plan-only output produces a visible unfinished error instead of an unbounded loop", async () => {
-    const f = fixture([outputResponse("", [nativeCall("update_plan", { plan: [{ step: "准备回答", status: "in_progress" }] })])]);
+test("consecutive plan-only replies continue until an unmarked text answer", async () => {
+    const plan = outputResponse("", [nativeCall("update_plan", { plan: [{ step: "准备回答", status: "in_progress" }] })]);
+    const final = "这是实际答复。";
+    const f = fixture([plan, plan, plan, outputResponse(final)]);
     await f.run();
-    assert.equal(f.requests.length, 3);
-    assert.equal(f.finalAnswers().length, 0);
-    assert.ok(f.visible().some(message => message.failed && /反复更新计划/.test(message.content)));
-    const reminders = f.chat.messages.filter(message => message.toolName === "agent_protocol");
-    assert.equal(reminders.length, 1);
-    assert.equal(reminders[0].result.diagnostics.issue, "repeated_plan_without_progress");
-    assert.doesNotMatch(reminders[0].content, /malformed|JSON syntax|本次错误的工具调用/);
+    assert.equal(f.requests.length, 4);
+    assert.equal(f.chat.messages.filter(message => message.toolName === "update_plan").length, 3);
+    assert.ok(!f.chat.messages.some(message => message.toolName === "agent_protocol"));
+    assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
 });
 
-test("repeated plan calls with commentary still require an actual final result", async () => {
-    const f = fixture([outputResponse("我将先更新计划，然后回答。", [nativeCall("update_plan", {
+test("unmarked progress accompanying plan calls remains non-final until the tool-free reply", async () => {
+    const progress = "我将先更新计划，然后回答。";
+    const plan = outputResponse(progress, [nativeCall("update_plan", {
         plan: [{ step: "准备回答", status: "in_progress" }]
-    })])]);
+    })]);
+    const f = fixture([plan, plan, plan, outputResponse(progress)]);
     await f.run();
-    assert.equal(f.requests.length, 3);
-    assert.equal(f.finalAnswers().length, 0);
-    assert.ok(f.visible().some(message => message.failed && /反复更新计划/.test(message.content)));
+    assert.equal(f.requests.length, 4);
+    assert.deepEqual(f.visible().map(message => [message.content, message.agentFinal]), [
+        [progress, false], [progress, false], [progress, false], [progress, true]
+    ]);
 });
 
 test("complete output_item.done envelope alone produces the actual answer", async () => {
@@ -709,7 +712,7 @@ test("a newly consumed queued user turn receives a fresh reasoning-only retry bu
     assert.ok(f.visible().at(-1).failed);
 });
 
-test("new queued user tasks reset the plan-only counter", async () => {
+test("a queued user task is processed amid consecutive plan updates", async () => {
     const plan = outputResponse("", [nativeCall("update_plan", { plan: [{ step: "输出新任务总结", status: "in_progress" }] })]);
     const f = fixture([plan, plan, plan, outputResponse("新任务的实际总结。")]);
     const send = f.context.fetchEndpointWithFallback;
@@ -720,6 +723,7 @@ test("new queued user tasks reset the plan-only counter", async () => {
     };
     await f.run();
     assert.equal(f.requests.length, 4);
+    assert.equal(f.requests[2].messages.at(-1).content, "另一项任务");
     assert.equal(f.finalAnswers().length, 1);
     assert.ok(!f.visible().some(message => message.failed));
 });

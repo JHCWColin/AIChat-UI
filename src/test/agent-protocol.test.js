@@ -201,7 +201,9 @@ test("fixed prompt keeps tool definitions before agent rules and environment", (
     assert.ok(prompt.indexOf("Tool Definitions") < prompt.indexOf("Core Agent Rules"));
     assert.ok(prompt.indexOf("Core Agent Rules") < prompt.indexOf("User System Prompt"));
     assert.ok(prompt.indexOf("User System Prompt") < prompt.indexOf("Current Environment"));
-    assert.match(prompt, /End with the answer as text alone/i);
+    assert.match(prompt, /Never send a text-only reply \(no tool calls\) unless it is the final answer or explicitly marked as non-final/);
+    assert.match(prompt, /Every unmarked text-only reply immediately ends the task/);
+    assert.match(prompt, /put \[NON_FINAL\] on its own first line/);
     assert.doesNotMatch(prompt, /finish_task/);
     assert.match(prompt, /use commentary for progress and final_answer for the complete user-facing result/i);
     assert.match(prompt, /run_shell\nArguments: \{"command":"string","description":"string"\}/);

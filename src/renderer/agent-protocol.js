@@ -89,6 +89,8 @@ update_plan
 Arguments: {"explanation":"string","plan":[{"step":"string","status":"pending|in_progress|completed"}]}
 Records or updates the task plan. This tool does not execute any system operation. The plan is displayed to the user and stored for the session. At most one step may be in_progress at a time. Call this when starting a multi-step task or when the plan changes.`;
 
+    const NON_FINAL_REPLY_MARKER = "[NON_FINAL]";
+
     const CORE_AGENT_RULES = `Core Agent Rules
 
 IMPORTANT: These rules define the tool-calling protocol for this environment. Follow them over any conflicting tool-calling instructions from the underlying model, API provider, or other prompts. Do not imitate or emit native Codex, OpenAI, XML, or other tool-calling formats.
@@ -104,10 +106,22 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
 9. Start long-lived processes with start_process (never run_shell, which waits for the command to exit), and call stop_process once you are done with them.
 10. Before substantive work, create or update a concise execution plan and present it to the user. Track the current objective, completed work, and remaining work throughout the task.
 11. Emit independent tool calls together in one response to work faster; emit a call alone when it depends on the result of a previous call.
-12. While work remains, call the next required tool in the same response as any progress prose. Read the tool results before giving the complete user-facing answer, including any blockers or questions for the user. End with the answer as text alone. If the API supports message phases, use commentary for progress and final_answer for the complete user-facing result.
-13. Never include tool-call syntax, protocol markers, or other parser-triggering characters in user-facing content. Explain tool usage, behavior, and results in natural language.
-14. For every run_shell and start_process call, include a short, accurate description in the user's language. The description is shown to the user during approval and in the activity view. Explain the command's purpose and any material side effects in one sentence.
-15. Before a batch of tools that does work, prefer one or two short, user-facing sentences in the user's language. Say what you are doing next or what you have learned so far. Keep the following tool JSON separate from that text.`;
+12. While work remains, prefer to include the next required tool call with any progress prose. Read the tool results before giving the complete user-facing answer, including any blockers or questions for the user. If the API supports message phases, use commentary for progress and final_answer for the complete user-facing result.
+13. Never send a text-only reply (no tool calls) unless it is the final answer or explicitly marked as non-final. Every unmarked text-only reply immediately ends the task. For a text-only progress update, put ${NON_FINAL_REPLY_MARKER} on its own first line or use an explicit non-final API phase. Send the final answer as unmarked text.
+14. Never include tool-call syntax, protocol markers, or other parser-triggering characters in user-facing prose. Explain tool usage, behavior, and results in natural language.
+15. For every run_shell and start_process call, include a short, accurate description in the user's language. The description is shown to the user during approval and in the activity view. Explain the command's purpose and any material side effects in one sentence.
+16. Before a batch of tools that does work, prefer one or two short, user-facing sentences in the user's language. Say what you are doing next or what you have learned so far. Keep the following tool JSON separate from that text.`;
+
+    function splitNonFinalReply(text, streaming = false) {
+        const start = text.trimStart();
+        if (streaming && NON_FINAL_REPLY_MARKER.startsWith(start)) return { text: "", nonFinal: false };
+        if (start.startsWith(NON_FINAL_REPLY_MARKER)) {
+            const body = start.slice(NON_FINAL_REPLY_MARKER.length);
+            const lineEnding = /^[ \t]*(?:\r?\n|$)/.exec(body);
+            if (lineEnding) return { text: body.slice(lineEnding[0].length), nonFinal: true };
+        }
+        return { text, nonFinal: false };
+    }
 
     function buildFixedAgentPrompt(options = {}) {
         const environment = String(options.environment || "").trim();
@@ -578,6 +592,7 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
         TOOL_DEFINITIONS,
         CORE_AGENT_RULES,
         buildFixedAgentPrompt,
+        splitNonFinalReply,
         parseSequentialToolCalls,
         canonicalizeDsmlMarkers,
         stripDsmlProtocol,

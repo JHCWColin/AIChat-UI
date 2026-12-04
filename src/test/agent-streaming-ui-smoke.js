@@ -300,21 +300,30 @@ app.whenReady().then(async () => {
         const review = await request(10);
         const openPlan = tool("update_plan", { plan: [{ step: "核对截止日期", status: "in_progress" }] });
         finish(review, [message(openPlan)]);
-        const unmarked = await request(11);
+        const marked = await request(11);
+        const progress = "正在核对截止日期。";
+        delta(marked, "[NON_");
+        await sleep(100);
+        assert.equal(await streamText(main), "");
+        delta(marked, `FINAL]\n${progress}`);
+        await until(async () => await streamText(main) === progress, "explicit progress marker stays out of the streaming preview");
+        finish(marked, [message(`[NON_FINAL]\n${progress}`)]);
+        const unmarked = await request(12);
+        assert.equal(await evaluate(main, "[...document.querySelectorAll('.agent-segment-row .ai-content-area')].at(-1)?.textContent.trim()"), progress);
         const clarification = "你希望采用哪个日期范围？";
         finish(unmarked, [message(clarification)]);
         assert.doesNotMatch(await evaluate(main, "document.getElementById('messages-wrapper').textContent"), /正在请求继续|任务计划仍有未完成步骤|模型尚未确认任务完成/);
         await until(() => evaluate(main, `!isGenerating &&
             [...document.querySelectorAll('.agent-final-row .ai-content-area')].at(-1)?.textContent.trim() === ${JSON.stringify(clarification)}`),
             "pure-text answer in the final row");
-        assert.equal(requestLog.length, 11);
+        assert.equal(requestLog.length, 12);
         assert.equal(await evaluate(main, "chats.find(c => c.id === activeChatId).agentCompletedRounds"), completedRounds + 1);
         assert.equal(await evaluate(main, `[...document.querySelectorAll('.ai-content-area')].filter(area =>
             area.textContent.trim() === ${JSON.stringify(clarification)}).length`), 1);
 
         await evaluate(main, "createNewChat(); AIUIMemory.setEnabled(true)");
         await send(main, "请帮我记住我喜欢四格缩进。");
-        const ordinary = await request(12);
+        const ordinary = await request(13);
         assert.match(ordinary.body.instructions, /explicit consent for that specific change/);
         assert.match(ordinary.body.instructions, /several meaningful sentences/);
         finish(ordinary, [message("我会保留你偏好四格缩进这条设置。下次提供代码示例时，我会按这个格式排版。遇到已有代码风格的项目时，我也会参考项目内的约定。")],
