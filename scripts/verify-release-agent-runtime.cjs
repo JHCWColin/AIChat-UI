@@ -86,7 +86,7 @@ async function waitFor(label, check, timeoutMs = 40000) {
 
 function isolatedEnvironment(scratch) {
     const omitted = new Set([
-        "PATH", "AIUI_PYTHON", "AIUI_FFMPEG", "AIUI_FFPROBE", "ELECTRON_RUN_AS_NODE",
+        "PATH", "AIUI_PYTHON", "AIUI_FFMPEG", "AIUI_FFPROBE", "AIUI_AGENT_RUNTIME_PATH", "ELECTRON_RUN_AS_NODE",
         "PYTHONHOME", "PYTHONPATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH"
     ]);
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !omitted.has(key.toUpperCase())));

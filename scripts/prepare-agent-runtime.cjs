@@ -14,6 +14,8 @@ const output = path.join(runtimeRoot, "win32-x64");
 const cache = path.join(runtimeRoot, "cache");
 const requirements = path.join(__dirname, "agent-runtime-requirements-win32-x64.txt");
 const notices = path.join(__dirname, "agent-runtime-notices.txt");
+// Git for Windows can put GNU tar first on PATH; it treats drive letters as remote hosts.
+const windowsTar = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
 const python = {
     name: "python-3.13.17-embed-amd64.zip",
     url: "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
@@ -94,7 +96,7 @@ async function installWheels(destination) {
 
 async function installPython(destination) {
     await fs.mkdir(destination);
-    await run("tar.exe", ["-xf", await acquire(python), "-C", destination]);
+    await run(windowsTar, ["-xf", await acquire(python), "-C", destination]);
     const names = await fs.readdir(destination);
     const pathFile = names.find(name => /^python\d+\._pth$/.test(name));
     if (!pathFile) throw new Error("Embedded Python _pth file is missing.");
@@ -111,7 +113,7 @@ async function installFfmpeg(destination) {
     const [binary, buildSource, upstreamSource] = await Promise.all([
         acquire(ffmpeg), acquire(ffmpegBuild), acquire(ffmpegSource)
     ]);
-    await run("tar.exe", ["-xf", binary, "-C", destination, "--strip-components", "1"]);
+    await run(windowsTar, ["-xf", binary, "-C", destination, "--strip-components", "1"]);
     await fs.rm(path.join(destination, "bin", "ffplay.exe"), { force: true });
     const sources = path.join(destination, "source");
     await fs.mkdir(sources);
