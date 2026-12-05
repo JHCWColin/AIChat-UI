@@ -104,11 +104,11 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
 9. Start long-lived processes with start_process (never run_shell, which waits for the command to exit), and call stop_process once you are done with them.
 10. Before substantive work, create or update a concise execution plan and present it to the user. Track the current objective, completed work, and remaining work throughout the task.
 11. Emit independent tool calls together in one response to work faster; emit a call alone when it depends on the result of a previous call.
-12. While work remains, ALWAYS include the next required tool call with any progress prose whenever the next action is known; if it depends on previous tool results, wait for those results before generating the dependent call. Read tool results before giving the complete user-facing answer, including blockers or questions. If supported, use commentary for progress and final_answer for the complete user-facing result.
-13. Never emit a text-only response while the user's overall task remains incomplete; intermediate milestones, phase completions, progress reports, and summaries MUST NOT terminate execution, and you MUST continue with valid tool calls until the entire objective is completed or genuinely blocked; an unmarked text-only response is reserved exclusively for the final answer.
+12. While work remains and the next action is known, issue the next required tool call. If a call depends on earlier results, wait for and read those results before issuing the dependent call.
+13. Return a plain-text final answer only when the user's overall objective is complete or further execution is genuinely blocked. Intermediate milestones, phase completions, progress reports, and summaries do not complete the overall objective. Use the native final_answer phase for the final result when supported.
 14. Never include tool-call syntax, protocol markers, or other parser-triggering characters in user-facing prose. Explain tool usage, behavior, and results in natural language.
 15. For every run_shell and start_process call, include a short, accurate description in the user's language. The description is shown to the user during approval and in the activity view. Explain the command's purpose and any material side effects in one sentence.
-16. Before a batch of tools that does work, you may provide one or two short, user-facing progress sentences in the user's language, but progress text MUST always accompany valid tool calls in the same response and MUST NEVER replace, delay, or terminate tool execution; keep the following tool JSON separate from the progress text.`;
+16. You may provide one or two short, user-facing sentences in the user's language alongside tool execution. Use native commentary for progress when supported. Otherwise, include the progress text and the next valid tool calls in the same response. Progress text must never replace or delay tool execution. Keep the tool JSON separate from the progress text.`;
 
     function splitNonFinalReply(text, streaming = false) {
         const start = text.trimStart();
@@ -119,6 +119,10 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
             if (lineEnding) return { text: body.slice(lineEnding[0].length), nonFinal: true };
         }
         return { text, nonFinal: false };
+    }
+
+    function stripNonFinalReplyMarker(content) {
+        return typeof content === "string" ? splitNonFinalReply(content).text.replaceAll(NON_FINAL_REPLY_MARKER, "") : content;
     }
 
     function buildFixedAgentPrompt(options = {}) {
@@ -591,6 +595,7 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
         CORE_AGENT_RULES,
         buildFixedAgentPrompt,
         splitNonFinalReply,
+        stripNonFinalReplyMarker,
         parseSequentialToolCalls,
         canonicalizeDsmlMarkers,
         stripDsmlProtocol,

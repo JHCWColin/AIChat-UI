@@ -1,6 +1,6 @@
 {
   "name": "aiui",
-  "version": "11.0.1",
+  "version": "11.0.2",
   "description": "AIUI Desktop Application",
   "author": "JHCWColin",
   "main": "src/main/main.js",

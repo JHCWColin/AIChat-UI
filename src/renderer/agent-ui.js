@@ -2,9 +2,11 @@
     const MAX_TOOL_CALLS_PER_RESPONSE = 30;
     const MAX_CONSECUTIVE_EMPTY_RESPONSES = 3;
     const MAX_CONSECUTIVE_INVALID_RESPONSES = 3;
+    const MAX_PLAN_RECOVERY_ATTEMPTS = 2;
     const MAX_BACKEND_RETRIES = 6;
     const BACKEND_RETRY_DELAY_MS = 5000;
     const BACKEND_IDLE_TIMEOUT_MS = 120000;
+    const AGENT_EXECUTION_REQUIREMENT = "CRITICAL EXECUTION REQUIREMENT: Before responding, verify whether the user's overall objective has been completed. If any required work remains, DO NOT return a plain-text final response. Continue execution by issuing the next valid tool call(s). Intermediate progress, completed subtasks, and phase summaries are NOT completion of the overall objective. Only return a plain-text final response when the entire objective is completed or further execution is genuinely blocked.";
     const DEFAULT_AGENT_SHELL_TIMEOUT_SECONDS = 120;
     const SHELL_OUTPUT_PAGE_SIZE = 8192;
     const SHELL_OUTPUT_TOOLS = new Set(["run_shell", "start_process", "read_process_output", "stop_process"]);
@@ -1403,7 +1405,8 @@
             } else if (message?.role === "user" || message?.role === "assistant" || message?.role === "system") {
                 const built = await buildSingleApiMessage(message, chat, message === latestUser);
                 if (message.role === "assistant") {
-                    built.content = stripRetiredToolCalls(AgentProtocol.stripAssistantReasoningContent(built.content));
+                    const content = AgentProtocol.stripAssistantReasoningContent(built.content);
+                    built.content = AgentProtocol.stripNonFinalReplyMarker(stripRetiredToolCalls(content));
                     if (/deepseek/i.test(chat.agentModel || '') && message.reasoning) built.reasoning_content = message.reasoning;
                     if (message.responsesReasoning) built.__aiuiResponsesReasoning = message.responsesReasoning;
                 }
@@ -1417,20 +1420,22 @@
             const planIndex = isClaude ? afterLastPlan : result.length - (options.queuedCount || 0);
             if (planContext) result.splice(planIndex, 0, { role: "user", content: planContext });
         }
+        // Keep request-only instructions after the conversation's reusable prefix.
+        result.push({ role: "user", content: [
+            options.memoryFollowup ? "The previous response contained a housekeeping tool call but no complete answer. Provide the actual final answer now, then finish the Agent task. Do not repeat the housekeeping call." : "",
+            options.planFollowup ? "Review the unfinished steps in the current task plan against the tool results. If work remains, issue the next required tool call. If the work is already verified, reconcile the plan with those results before giving the final answer. If execution is blocked, state what prevents you from continuing and what is needed." : "",
+            AGENT_EXECUTION_REQUIREMENT
+        ].filter(Boolean).join("\n\n") });
         return result;
     }
 
     async function requestAgentModel(chat, model, signal, options) {
         const requestMetrics = window.AIUIRequestMetrics?.create();
-        const { memoryAllowed, memoryFollowup, onText, onReasoning, onBackendProgress, onToolStream, claudeRoute } = options;
+        const { memoryAllowed, onText, onReasoning, onBackendProgress, onToolStream, claudeRoute } = options;
         const transport = window.AIUIMemoryTransport;
         const memoryEnabled = memoryAllowed && window.AIUIMemory?.isEnabled();
         const memoryTool = memoryEnabled && transport && window.AIUIMemory.getTool();
         const isClaude = AgentProtocol.isClaudeModel(model);
-        const messages = options.messages.slice();
-        if (memoryFollowup) messages.push({ role: "user",
-            content: "The previous response contained a housekeeping tool call but no complete answer. Provide the actual final answer now, then finish the Agent task. Do not repeat the housekeeping call."
-        });
         const promptCacheKey = typeof getPromptCacheKeyForChat === "function"
             ? getPromptCacheKeyForChat(chat)
             : String(localStorage.getItem("prompt_cache_key") || "").trim();
@@ -1438,9 +1443,10 @@
         const basePayload = {
             model,
             temperature: currentTemp,
-            messages,
+            messages: options.messages,
             stream: true,
             __aiuiStructuredResponsesInput: true,
+            __aiuiAgentPromptSuffix: true,
             ...(maxTokensLimit > 0 ? { max_tokens: maxTokensLimit } : {}),
             ...(promptCacheKey ? { prompt_cache_key: promptCacheKey } : {}),
             ...(cacheControl ? { cache_control: cacheControl } : {})
@@ -1706,7 +1712,7 @@
         });
     }
 
-    function createAgentTextPreview(model) {
+    function createAgentTextPreview(model, retainedPlanProgress) {
         let row;
         let frame;
         let pending = "";
@@ -1718,7 +1724,10 @@
                 frame = requestAnimationFrame(() => {
                     frame = undefined;
                     const { text } = AgentProtocol.splitNonFinalReply(ToolCallNormalizer.stripReasoningSections(pending), true);
-                    const prose = ToolCallNormalizer.getAgentStreamingText(text);
+                    const candidate = ToolCallNormalizer.getAgentStreamingText(text);
+                    const trimmed = candidate.trim();
+                    const repeated = [...retainedPlanProgress.keys()].some(progress => progress.startsWith(trimmed));
+                    const prose = repeated ? "" : candidate;
                     if (prose === displayed) return;
                     displayed = prose;
                     if (!prose) { row?.remove(); row = null; return; }
@@ -1869,7 +1878,7 @@
         try {
             if (typeof runPendingManualCompaction === "function") await runPendingManualCompaction(chat, signal);
             if (signal.aborted) return null;
-            const buildMessages = () => buildAgentMessages(chat, { model, memoryAllowed: options.memoryAllowed, queuedCount: options.queuedCount });
+            const buildMessages = () => buildAgentMessages(chat, { ...options, model });
             let messages = await buildMessages();
             for (let pass = 0; pass < 2 && !signal.aborted; pass += 1) {
                 if (!(await compactAgentContextIfNeeded(chat, model, messages, signal, options.latestExchangeStart))) break;
@@ -2024,7 +2033,7 @@
         if (reasoning && reasoning !== row.reasoningText) row.updateReasoning(reasoning);
         const durationMs = Math.max(0, Date.now() - Number(row.thinkingStartedAt || Date.now()));
         const agentThinking = row.finishThinking(durationMs);
-        return appendAgentHiddenAssistant(chat, result.text || "", model, reasoning, {
+        return appendAgentHiddenAssistant(chat, AgentProtocol.stripNonFinalReplyMarker(result.text || ""), model, reasoning, {
             responsesReasoning: result.responsesReasoning,
             agentThinking,
             gatewayThinkingId: row.gatewayThinkingId,
@@ -2037,7 +2046,7 @@
         return AgentProtocol.stripToolCallsForDisplay(text).trim();
     }
 
-    function appendAgentVisibleText(chat, content, model, { final, commentary }) {
+    function appendAgentVisibleText(chat, content, model, { final, commentary, replaces }) {
         if (!content) return null;
         const message = {
             role: "assistant",
@@ -2051,14 +2060,19 @@
             ...(commentary ? { agentCommentary: true } : {})
         };
         chat.messages.push(message);
-        appendMessageToUI("assistant", content, model, final, message.reasoning, [], [], "", {
-            completedAt: message.completedAt,
-            agentFinal: final,
-            agentSegment: !final,
-            agentMessage: true,
-            voiceMessage: message,
-            voiceMessageKey: window.getTextVoiceMessageKey?.(chat.id, chat.messages.length - 1)
-        });
+        if (replaces) {
+            // The final render moves the visible copy after any intervening tools.
+            replaces.hidden = true;
+        } else {
+            appendMessageToUI("assistant", content, model, final, message.reasoning, [], [], "", {
+                completedAt: message.completedAt,
+                agentFinal: final,
+                agentSegment: !final,
+                agentMessage: true,
+                voiceMessage: message,
+                voiceMessageKey: window.getTextVoiceMessageKey?.(chat.id, chat.messages.length - 1)
+            });
+        }
         chat.updatedAt = Date.now();
         persistAgentChats();
         return message;
@@ -2453,6 +2467,28 @@
         return null;
     }
 
+    function hasUnfinishedAgentPlan(messages) {
+        // A saved plan can outlive its task. Only trust a successful plan update in this turn.
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+            const message = messages[index];
+            if ((message?.role === "user" && !message.hidden) || message?.agentFinal) break;
+            if (message?.role !== "tool" || (message.toolName || message.name) !== "update_plan") continue;
+            const result = message.result || readAgentPlanResult(message.content);
+            if (result?.success === true && Array.isArray(result.plan)) {
+                return result.plan.some(step => step?.status === "pending" || step?.status === "in_progress");
+            }
+        }
+        return false;
+    }
+
+    function reportsAgentBlocker(text) {
+        return text.split(/[。！？!?\n，,]+|\.\s+/).some(sentence => {
+            const statement = sentence.trim().replace(/^(?:[-*]\s+)?(?:\*\*)?/, "");
+            return /^(?:(?:我(?:们)?\s*)?(?:(?:目前|暂时|现在)\s*)?(?:无法|不能|没法)\s*(?:继续|完成(?:该|这项|此)?任务)|(?:任务|执行)(?:已|目前)?(?:受阻|被阻塞))/.test(statement)
+                || /^(?:(?:I|we)\s+(?:(?:cannot|can['’]t|(?:am|are) unable to)\s+(?:continue|proceed|complete (?:this|the) task)|(?:am|are) blocked)|(?:I['’]m|we['’]re) (?:blocked|unable to (?:continue|proceed))|(?:the task|execution) is blocked)\b/i.test(statement);
+        });
+    }
+
     function agentPlanMatchesResult(plan, result) {
         return result && Array.isArray(plan?.steps) && (plan.explanation || "") === (result.explanation || "")
             && plan.steps.length === result.plan.length
@@ -2479,6 +2515,7 @@
     }
 
     async function requestAgentProtocolCorrection(chat, rawText, recovery = {}) {
+        rawText = AgentProtocol.stripNonFinalReplyMarker(rawText);
         const evidence = recovery.malformedProtocol && typeof ToolCallNormalizer.extractToolCallEvidence === "function"
             ? ToolCallNormalizer.extractToolCallEvidence(rawText)
             : "";
@@ -2575,6 +2612,9 @@
         let memoryAllowed = !chat.messages.findLast(message => message?.role === "user")?.agentGatewaySource;
         let pendingMemoryCalls = [];
         let memoryFollowup = false;
+        let planFollowup = false;
+        let planRecoveryAttempts = 0;
+        const retainedPlanProgress = new Map();
         let autoRead;
         const resetUserTurn = gatewayInput => {
             if (gatewayInput) memoryAllowed = false;
@@ -2582,6 +2622,9 @@
             autoRead = window.beginAutoReadTurn?.(chat);
             pendingMemoryCalls = [];
             memoryFollowup = false;
+            planFollowup = false;
+            planRecoveryAttempts = 0;
+            retainedPlanProgress.clear();
             invalidResponses = 0;
             emptyResponses = 0;
             prematureResponses = 0;
@@ -2601,9 +2644,9 @@
                 if (activity) answer.memoryActivity = activity;
             } catch (_) { appendLog("warn", "无法保存本轮 Agent 记忆"); }
         };
-        const appendSpokenAgentText = (content, final, commentary = false) => {
-            const message = appendAgentVisibleText(chat, content, model, { final, commentary });
-            if (message && autoRead) {
+        const appendSpokenAgentText = (content, final, commentary = false, replaces = null) => {
+            const message = appendAgentVisibleText(chat, content, model, { final, commentary, replaces });
+            if (message && autoRead && !replaces) {
                 autoRead.update(message, window.getTextVoiceMessageKey(chat.id, chat.messages.length - 1));
             }
             return message;
@@ -2612,15 +2655,16 @@
         let queuedCount = 0;
         let latestExchangeStart;
         const claudeRoute = { nativeUnavailable: false };
-        const preview = createAgentTextPreview(model);
+        const preview = createAgentTextPreview(model, retainedPlanProgress);
         try {
             while (!agentStopRequested) {
                 preview.clear();
                 const queued = consumeAgentMessages(chat);
                 if (queued.count) resetUserTurn(queued.gatewayInput);
                 queuedCount += queued.count;
-                const reply = await requestAgentModelWithRetry(chat, model, preview, { memoryAllowed, memoryFollowup, queuedCount, claudeRoute, latestExchangeStart });
+                const reply = await requestAgentModelWithRetry(chat, model, preview, { memoryAllowed, memoryFollowup, planFollowup, queuedCount, claudeRoute, latestExchangeStart });
                 if (!reply || agentStopRequested) continue;
+                planFollowup = false;
                 queuedCount = 0;
                 latestExchangeStart = chat.messages.length;
                 const { result, thinkingRow } = reply;
@@ -2661,8 +2705,23 @@
                     const responseText = parsed.hasMalformedToolCall ? "" : getAgentVisibleContent(parsed.text);
                     const canFinish = !result.completion.incomplete && !missingToolCalls && !badToolName
                         && result.completion.endTurn !== false;
+                    const previousProgress = retainedPlanProgress.get(responseText);
+                    if (responseText && canFinish && !result.textParts?.some(part => part.phase === "final_answer")
+                        && hasUnfinishedAgentPlan(chat.messages) && !reportsAgentBlocker(responseText)) {
+                        if (!previousProgress) retainedPlanProgress.set(responseText, appendSpokenAgentText(responseText, false, true));
+                        emptyResponses = 0;
+                        invalidResponses = 0;
+                        if (planRecoveryAttempts >= MAX_PLAN_RECOVERY_ATTEMPTS) {
+                            appendAgentFailure(chat, "模型多次只返回阶段性答复，本轮任务未完成。请重试。", model);
+                            break;
+                        }
+                        planRecoveryAttempts += 1;
+                        planFollowup = true;
+                        continue;
+                    }
                     if (responseText) {
-                        const answer = appendSpokenAgentText(responseText, canFinish, result.completion.endTurn === false);
+                        const answer = appendSpokenAgentText(responseText, canFinish, result.completion.endTurn === false,
+                            canFinish ? previousProgress : null);
                         if (canFinish) {
                             finishAgentTaskTimer(chat, answer);
                             commitMemory(answer);

@@ -105,6 +105,7 @@ app.whenReady().then(async () => {
         await send(main, "请先查看项目结构，告诉我从哪里开始阅读。");
         const initial = await request(1);
         assert.match(initial.body.instructions, /one or two short, user-facing sentences/);
+        assert.match(inputText(initial).at(-1), /^CRITICAL EXECUTION REQUIREMENT:/);
         event(initial, { type: "response.reasoning_summary_text.delta", delta: "先阅读项目说明，再根据结果回答。" });
         delta(initial, "我先看一下");
         await until(async () => await streamText(main) === "我先看一下", "first text delta before response completes");
@@ -156,8 +157,9 @@ app.whenReady().then(async () => {
         finish(retry);
 
         const final = await request(4);
-        assert.equal(inputText(final).at(-1), queued);
-        assert.match(inputText(final).at(-2), /Tool Result: read_file_range/);
+        assert.equal(inputText(final).at(-2), queued);
+        assert.match(inputText(final).at(-3), /Tool Result: read_file_range/);
+        assert.match(inputText(final).at(-1), /^CRITICAL EXECUTION REQUIREMENT:/);
         const paragraphs = Array.from({ length: 24 }, (_, index) => `### ${index + 1}. 检查结果\n\n已核对项目路径，测试确认入口能正常加载。`);
         const prose = ["建议从 `src/index.js` 读起。", ...paragraphs].join("\n\n");
         const openFence = "\n\n```text\n  entry point";
@@ -262,7 +264,7 @@ app.whenReady().then(async () => {
         await send(main, "改成两句话，先给我入口文件和验证方法。");
         const replacement = await request(7);
         await until(() => interrupted.cancelled, "backend stream cancelled by inserted user message");
-        assert.equal(inputText(replacement).at(-1), "改成两句话，先给我入口文件和验证方法。");
+        assert.equal(inputText(replacement).at(-2), "改成两句话，先给我入口文件和验证方法。");
         assert.ok(!inputText(replacement).some(text => text.includes("正在整理详细计划")));
         assert.equal(await evaluate(main, "document.querySelector('.agent-streaming-tools')"), null);
         finish(replacement, [message("入口是 src/index.js。运行项目自带的测试即可验证加载。")]);
@@ -310,20 +312,30 @@ app.whenReady().then(async () => {
         finish(marked, [message(`[NON_FINAL]\n${progress}`)]);
         const unmarked = await request(12);
         assert.equal(await evaluate(main, "[...document.querySelectorAll('.agent-segment-row .ai-content-area')].at(-1)?.textContent.trim()"), progress);
-        const clarification = "你希望采用哪个日期范围？";
-        finish(unmarked, [message(clarification)]);
+        assert.doesNotMatch(JSON.stringify(unmarked.body), /\[NON_FINAL\]/);
+        const stageSummary = "已找到报告，下一步核对日期范围。";
+        delta(unmarked, stageSummary);
+        await until(async () => await streamText(main) === stageSummary, "unmarked streaming progress");
+        finish(unmarked, [message(stageSummary)]);
+        const recovery = await request(13);
+        assert.match(inputText(recovery).at(-1), /Review the unfinished steps/);
+        assert.ok(inputText(recovery).some(text => text.includes("[>] 1. 核对截止日期")));
+        assert.equal(await evaluate(main, `[...document.querySelectorAll('.agent-segment-row .ai-content-area')].filter(area =>
+            area.textContent.trim() === ${JSON.stringify(stageSummary)}).length`), 1);
+        const clarification = "缺少日期范围，我无法继续核对。你希望采用哪个日期范围？";
+        finish(recovery, [message(clarification)]);
         assert.doesNotMatch(await evaluate(main, "document.getElementById('messages-wrapper').textContent"), /正在请求继续|任务计划仍有未完成步骤|模型尚未确认任务完成/);
         await until(() => evaluate(main, `!isGenerating &&
             [...document.querySelectorAll('.agent-final-row .ai-content-area')].at(-1)?.textContent.trim() === ${JSON.stringify(clarification)}`),
             "pure-text answer in the final row");
-        assert.equal(requestLog.length, 12);
+        assert.equal(requestLog.length, 13);
         assert.equal(await evaluate(main, "chats.find(c => c.id === activeChatId).agentCompletedRounds"), completedRounds + 1);
         assert.equal(await evaluate(main, `[...document.querySelectorAll('.ai-content-area')].filter(area =>
             area.textContent.trim() === ${JSON.stringify(clarification)}).length`), 1);
 
         await evaluate(main, "createNewChat(); AIUIMemory.setEnabled(true)");
         await send(main, "请帮我记住我喜欢四格缩进。");
-        const ordinary = await request(13);
+        const ordinary = await request(14);
         assert.match(ordinary.body.instructions, /explicit consent for that specific change/);
         assert.match(ordinary.body.instructions, /several meaningful sentences/);
         finish(ordinary, [message("我会保留你偏好四格缩进这条设置。下次提供代码示例时，我会按这个格式排版。遇到已有代码风格的项目时，我也会参考项目内的约定。")],
@@ -335,6 +347,22 @@ app.whenReady().then(async () => {
         assert.equal(usage.chat.cacheRead, 100);
         await evaluate(main, "(async () => { const original = window.confirm; window.confirm = () => true; try { await deleteChat(activeChatId); } finally { window.confirm = original; } })()");
         assert.deepEqual(await evaluate(main, "electronAPI.getUsageStatistics(0)"), usage);
+        const historyScroll = await evaluate(main, `(async () => {
+            const list = document.getElementById('chat-history');
+            const entries = Array.from({ length: 70 }, (_, index) => ({ id: 'scroll-test-' + index,
+                title: '历史对话 ' + index, messages: [], updatedAt: Date.now() }));
+            chats.push(...entries);
+            renderChatHistory();
+            const title = list.querySelector('[data-chat-id=scroll-test-35] .history-title');
+            list.scrollTop = title.getBoundingClientRect().top - list.getBoundingClientRect().top - 20;
+            const before = list.scrollTop;
+            title.click();
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            return { before, after: list.scrollTop, selected: list.querySelector('.history-entry.current')?.dataset.chatId };
+        })()`);
+        assert.ok(historyScroll.before > 0, JSON.stringify(historyScroll));
+        assert.equal(historyScroll.selected, 'scroll-test-35');
+        assert.equal(historyScroll.after, historyScroll.before);
         console.log(`Agent streaming UI smoke test passed. Screenshots: ${screenshots}`);
     } catch (error) {
         exitCode = 1;

@@ -5301,6 +5301,7 @@
                 const message = chat.messages[index];
                 if (!message || (message.agentDisplayOnly && !message.agentFinal)) continue;
                 let content = message.content || (message.contentRef && await window.getAgentStoredResult?.(message.contentRef)) || '';
+                if (chat.agentEnabled && message.role === 'assistant') content = AgentProtocol.stripNonFinalReplyMarker(content);
                 if (message.role === 'user' && message.attachments?.length) {
                     const apiMessage = await buildSingleApiMessage(message, chat);
                     content = Array.isArray(apiMessage.content) ? apiMessage.content.map(part => part.text || '').join('\n') : apiMessage.content;
@@ -6121,6 +6122,7 @@
         function buildRequestPayloadForEndpoint(basePayload, endpoint) {
             const {
                 __aiuiStructuredResponsesInput,
+                __aiuiAgentPromptSuffix,
                 ...publicBasePayload
             } = basePayload || {};
             const reasoningOptions = { endpoint, model: publicBasePayload.model,
@@ -6138,7 +6140,11 @@
             if (isGeminiEndpoint(endpoint)) return buildGeminiPayloadFromBase({ ...publicBasePayload, messages: cleanMessages });
             if (isOllamaEndpoint(endpoint)) return buildOllamaPayloadFromBase({ ...publicBasePayload, messages: cleanMessages });
             if (endpoint === '/v1/messages' || endpoint === '/messages') {
-                return buildMessagesPayloadFromBase({ ...publicBasePayload, messages: cleanMessages });
+                const payload = buildMessagesPayloadFromBase({ ...publicBasePayload, messages: cleanMessages });
+                // Automatic caching can include the transient warning. Cache the history boundary as well.
+                const lastHistoryBlock = __aiuiAgentPromptSuffix && payload.messages.at(-2)?.content.at(-1);
+                if (lastHistoryBlock && payload.cache_control) lastHistoryBlock.cache_control = payload.cache_control;
+                return payload;
             }
             if (endpoint !== '/responses') return { ...publicBasePayload, messages: cleanMessages };
             const messages = Array.isArray(publicBasePayload?.messages) ? publicBasePayload.messages : [];
@@ -9866,7 +9872,8 @@
 
         function renderFilteredHistory() {
             const container = document.getElementById('chat-history');
-            container.replaceChildren();
+            const scrollTop = container.scrollTop;
+            const entries = document.createDocumentFragment();
             for (const chat of filteredChats) {
                 const active = activeChatId === chat.id;
                 const entry = document.createElement('div');
@@ -9890,9 +9897,11 @@
                 entry.append(select, remove);
                 const cloud = window.AIUICloudSync?.cloudButton(chat);
                 if (cloud) entry.append(cloud);
-                container.append(entry);
+                entries.append(entry);
             }
+            container.replaceChildren(entries);
             lucide.createIcons();
+            container.scrollTop = scrollTop;
         }
         async function deleteChat(chatId) {
             if (typeof isAgentTaskRunning === 'function' && isAgentTaskRunning(chatId)) {

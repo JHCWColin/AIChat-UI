@@ -67,6 +67,7 @@ function gatewayResponse(deltas, reasoningTokens = 0, beforeRead) {
 
 const textCall = (name, args = {}) => JSON.stringify({ tool_call: { name, arguments: args } });
 const claudeModel = "claude-haiku-5-5";
+const executionRequirement = "CRITICAL EXECUTION REQUIREMENT: Before responding, verify whether the user's overall objective has been completed. If any required work remains, DO NOT return a plain-text final response. Continue execution by issuing the next valid tool call(s). Intermediate progress, completed subtasks, and phase summaries are NOT completion of the overall objective. Only return a plain-text final response when the entire objective is completed or further execution is genuinely blocked.";
 
 function fixture(responses, { memory = false, endpoint = "/responses", insertion, model = "model", fetch } = {}) {
     const nodes = new Map();
@@ -222,7 +223,7 @@ test("interrupt sends new messages immediately and discards the aborted model tu
         return interrupted;
     };
     await f.run();
-    assert.deepEqual(f.requests[1].messages.slice(-2), [
+    assert.deepEqual(f.requests[1].messages.slice(-3, -1), [
         { role: "user", content: "改用简短的方案" }, { role: "user", content: "并给出验证步骤" }
     ]);
     assert.equal(f.retryNotices.length, 0);
@@ -347,7 +348,8 @@ test("an explicit text marker keeps GLM Responses open after a native memory cal
     assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
     assert.ok(f.visible().some(message => message.content === progress && message.agentCommentary && !message.agentFinal));
     assert.doesNotMatch(f.visible().map(message => message.content).join("\n"), /\[NON_FINAL\]/);
-    assert.match(f.requests[2].messages.at(-1).content, /尚未提供实际答复|只输出了进度说明/);
+    assert.match(f.requests[2].messages.at(-2).content, /尚未提供实际答复|只输出了进度说明/);
+    assert.doesNotMatch(JSON.stringify(f.requests), /\[NON_FINAL\]/);
     assert.deepEqual(f.memoryAtRequest, [[], [], [], []]);
     assert.deepEqual(f.memoryStore.list().map(record => record.text), [saved]);
 });
@@ -511,18 +513,74 @@ test("a marked final answer closes after real work even if the plan is stale", a
     assert.ok(!f.chat.messages.some(message => message.toolName === "agent_protocol"));
 });
 
-test("unmarked gateway text that sounds like progress ends with an open plan", async () => {
-    const final = "当前缺少报告日期。接下来验证日期范围。";
-    const plan = [{ step: "写入报告", status: "pending" }];
+test("Chat Completions stop and DONE recover privately after progress with an unfinished plan", async () => {
+    const progress = "当前缺少报告日期。接下来验证日期范围。";
+    const final = "已核实报告日期范围。";
+    const plan = [{ step: "核对报告日期", status: "pending" }];
+    const reply = (...text) => payloadResponse({ choices: [{ message: { content: text.join("\n") }, finish_reason: "stop" }] });
+    const responses = [
+        reply(textCall("update_plan", { plan }), textCall("list_dir", { path: "." })),
+        streamResponse([
+            event("message", { choices: [{ delta: { content: progress }, finish_reason: null }] }),
+            event("message", { choices: [{ delta: {}, finish_reason: "stop" }] }),
+            "data: [DONE]\n\n"
+        ]),
+        reply(textCall("read_file_range", { path: "report.txt" }),
+            textCall("update_plan", { plan: [{ ...plan[0], status: "completed" }] })),
+        reply(final)
+    ];
+    const f = fixture([], { endpoint: "/chat/completions", fetch: () => responses.shift() });
+    await f.run();
+    assert.equal(f.requests.length, 4);
+    assert.deepEqual(f.executedTools.map(tool => tool.name), ["list_dir", "read_file_range"]);
+    assert.ok(f.requests[2].messages.some(message => message.content.includes("[ ] 1. 核对报告日期")));
+    assert.equal(f.requests[2].messages.filter(message => message.content === progress).length, 1);
+    assert.match(f.requests[2].messages.at(-1).content, /Review the unfinished steps/);
+    assert.equal(f.requests[3].messages.at(-1).content, executionRequirement);
+    for (const request of f.requests) {
+        assert.ok(request.messages.at(-1).content.endsWith(executionRequirement));
+        assert.equal(JSON.stringify(request).split(executionRequirement).length, 2);
+    }
+    assert.ok(!f.chat.messages.some(message => message.toolName === "agent_protocol"));
+    assert.doesNotMatch(f.context.localStorage.getItem("ai_chats"), /CRITICAL EXECUTION REQUIREMENT|Review the unfinished steps/);
+    assert.deepEqual(f.visible().map(message => [message.content, message.agentFinal]), [[progress, false], [final, true]]);
+});
+
+test("a successful plan from an earlier user turn does not block a new answer", async () => {
+    const steps = [{ step: "上一轮的未完成步骤", status: "in_progress" }];
+    const f = fixture([outputResponse("这是新问题的答复。")]);
+    f.chat.agentPlan = { steps };
+    f.chat.messages.unshift({ role: "user", content: "之前的问题" },
+        { role: "tool", toolName: "update_plan", result: { success: true, plan: steps } });
+    await f.run();
+    assert.equal(f.requests.length, 1);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), ["这是新问题的答复。"]);
+});
+
+test("an explicit text blocker allows the agent to finish with an open plan", async () => {
+    const plan = [{ step: "读取报告", status: "in_progress" }];
+    const blocker = "工作区拒绝访问，我无法继续读取报告。请授权后再试。";
     const f = fixture([
-        outputResponse("", [nativeCall("update_plan", { plan }), nativeCall("list_dir", { path: "." })]),
-        gatewayResponse([final])
+        outputResponse("", [nativeCall("update_plan", { plan }), nativeCall("read_file_range", { path: "report.txt" })]),
+        outputResponse(blocker)
     ]);
+    f.context.electronAPI.executeAgentTool = async () => ({ success: false, error: "Permission denied" });
     await f.run();
     assert.equal(f.requests.length, 2);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), [blocker]);
+});
+
+test("repeated progress hits a per-turn recovery limit even with intervening plan calls", async () => {
+    const progress = "我已经核对了第一部分。";
+    const plan = outputResponse("", [nativeCall("update_plan", { plan: [{ step: "核对剩余内容", status: "in_progress" }] })]);
+    const text = outputResponse(progress);
+    const f = fixture([plan, text, plan, text, plan, text]);
+    await f.run();
+    assert.equal(f.requests.length, 6);
+    assert.equal(f.requests.filter(request => request.messages.at(-1).content.includes("Review the unfinished steps")).length, 2);
+    assert.deepEqual(f.visible().filter(message => message.agentSegment).map(message => message.content), [progress]);
+    assert.ok(f.visible().at(-1).failed);
     assert.ok(!f.chat.messages.some(message => message.toolName === "agent_protocol"));
-    assert.ok(!f.chat.messages.some(message => message.toolName === "finish_task"));
-    assert.deepEqual(f.visible().map(message => [message.content, message.agentFinal]), [[final, true]]);
 });
 
 test("a retired native call is ignored while other calls still execute", async () => {
@@ -549,7 +607,7 @@ test("explicit end_turn false and partial answers keep the turn running until a 
     ]);
     await f.run();
     assert.equal(f.requests.length, 4);
-    assert.equal(f.requests[1].messages.at(-1).content, "还在核对。");
+    assert.equal(f.requests[1].messages.at(-2).content, "还在核对。");
     assert.ok(f.requests[3].messages.some(message => /Tool Result: list_dir/.test(message.content)));
     assert.ok(f.visible().some(message => message.agentSegment && message.content === partial.content[0].text));
     assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
@@ -651,9 +709,9 @@ test("malformed DSML cannot complete even alongside a valid native finish", asyn
 });
 
 test("consecutive plan-only replies continue until an unmarked text answer", async () => {
-    const plan = outputResponse("", [nativeCall("update_plan", { plan: [{ step: "准备回答", status: "in_progress" }] })]);
+    const plan = status => outputResponse("", [nativeCall("update_plan", { plan: [{ step: "准备回答", status }] })]);
     const final = "这是实际答复。";
-    const f = fixture([plan, plan, plan, outputResponse(final)]);
+    const f = fixture([plan("in_progress"), plan("in_progress"), plan("completed"), outputResponse(final)]);
     await f.run();
     assert.equal(f.requests.length, 4);
     assert.equal(f.chat.messages.filter(message => message.toolName === "update_plan").length, 3);
@@ -661,16 +719,16 @@ test("consecutive plan-only replies continue until an unmarked text answer", asy
     assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
 });
 
-test("unmarked progress accompanying plan calls remains non-final until the tool-free reply", async () => {
-    const progress = "我将先更新计划，然后回答。";
-    const plan = outputResponse(progress, [nativeCall("update_plan", {
-        plan: [{ step: "准备回答", status: "in_progress" }]
-    })]);
-    const f = fixture([plan, plan, plan, outputResponse(progress)]);
+test("an answer repeated after reconciliation of a stale current plan is displayed once", async () => {
+    const plan = (text, status) => outputResponse(text, [nativeCall("update_plan", { plan: [{ step: "准备回答", status }] })]);
+    const progress = "我将先核对数据。";
+    const final = "数据核对完成，两个结果一致。";
+    const f = fixture([plan(progress, "in_progress"), outputResponse(final), plan("", "completed"), outputResponse(final)]);
     await f.run();
     assert.equal(f.requests.length, 4);
+    assert.match(f.requests[2].messages.at(-1).content, /work is already verified, reconcile the plan/);
     assert.deepEqual(f.visible().map(message => [message.content, message.agentFinal]), [
-        [progress, false], [progress, false], [progress, false], [progress, true]
+        [progress, false], [final, true]
     ]);
 });
 
@@ -712,9 +770,9 @@ test("a newly consumed queued user turn receives a fresh reasoning-only retry bu
     assert.ok(f.visible().at(-1).failed);
 });
 
-test("a queued user task is processed amid consecutive plan updates", async () => {
+test("a new queued user task can finish without an update to the earlier task's plan", async () => {
     const plan = outputResponse("", [nativeCall("update_plan", { plan: [{ step: "输出新任务总结", status: "in_progress" }] })]);
-    const f = fixture([plan, plan, plan, outputResponse("新任务的实际总结。")]);
+    const f = fixture([plan, plan, outputResponse("新任务的实际总结。")]);
     const send = f.context.fetchEndpointWithFallback;
     f.context.fetchEndpointWithFallback = async body => {
         const response = await send(body);
@@ -722,8 +780,8 @@ test("a queued user task is processed amid consecutive plan updates", async () =
         return response;
     };
     await f.run();
-    assert.equal(f.requests.length, 4);
-    assert.equal(f.requests[2].messages.at(-1).content, "另一项任务");
+    assert.equal(f.requests.length, 3);
+    assert.equal(f.requests[2].messages.at(-2).content, "另一项任务");
     assert.equal(f.finalAnswers().length, 1);
     assert.ok(!f.visible().some(message => message.failed));
 });
@@ -782,8 +840,10 @@ test("Agent history keeps user/tool chronology and the existing Responses input 
     const first = f.context.buildRequestPayloadForEndpoint(f.requests[0], "/responses");
     const second = f.context.buildRequestPayloadForEndpoint(f.requests[1], "/responses");
     assert.equal(second.instructions, first.instructions);
-    assert.equal(JSON.stringify(second.input.slice(0, first.input.length)), JSON.stringify(first.input));
-    assert.deepEqual(Array.from(second.input, message => message.role), ["user", "assistant", "user"]);
+    assert.deepEqual(second.input.slice(0, first.input.length - 1), first.input.slice(0, -1));
+    assert.deepEqual(Array.from(second.input, message => message.role), ["user", "assistant", "user", "user"]);
+    assert.equal(first.input.at(-1).content[0].text, executionRequirement);
+    assert.equal(second.input.at(-1).content[0].text, executionRequirement);
     assert.equal(second.input[0].content[0].text, "简单总结未来");
     assert.equal(second.input[1].content[0].text, toolText);
     assert.match(second.input[2].content[0].text, /^\[Tool Result: read_file_range\]/);
@@ -812,8 +872,9 @@ test("Claude relay retains unmarked narration and appends plan updates without c
     const [first, second, third] = f.requests.map(body => f.context.buildRequestPayloadForEndpoint(body, "/responses"));
     assert.equal(second.input[1].content[0].text, firstReply.join(""));
     assert.match(second.input[2].content[0].text, /^\[Tool Result: update_plan\]/);
-    assert.deepEqual(third.input.slice(0, second.input.length), second.input);
-    assert.deepEqual(second.input.slice(0, first.input.length), first.input);
+    assert.deepEqual(third.input.slice(0, second.input.length - 1), second.input.slice(0, -1));
+    assert.deepEqual(second.input.slice(0, first.input.length - 1), first.input.slice(0, -1));
+    assert.equal(third.input.at(-1).content[0].text, executionRequirement);
     assert.equal(third.instructions, first.instructions);
 });
 
@@ -885,7 +946,11 @@ test("Claude with a Responses profile prefers native Messages and reuses its cac
     assert.deepEqual(first.system.at(-1).cache_control, { type: "ephemeral" });
     assert.deepEqual(second.cache_control, first.cache_control);
     assert.deepEqual(second.system, first.system);
-    assert.deepEqual(second.messages.slice(0, first.messages.length), first.messages);
+    assert.equal(first.messages.at(-1).content[0].text, executionRequirement);
+    assert.equal(second.messages.at(-1).content[0].text, executionRequirement);
+    assert.deepEqual(first.messages.at(-2).content[0].cache_control, first.cache_control);
+    assert.deepEqual(second.messages.at(-2).content.at(-1).cache_control, first.cache_control);
+    assert.equal(second.messages[0].content[0].text, first.messages[0].content[0].text);
     assert.doesNotMatch(JSON.stringify(second), /私有思考|opaque-test-signature/);
 });
 

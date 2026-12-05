@@ -201,11 +201,12 @@ test("fixed prompt keeps tool definitions before agent rules and environment", (
     assert.ok(prompt.indexOf("Tool Definitions") < prompt.indexOf("Core Agent Rules"));
     assert.ok(prompt.indexOf("Core Agent Rules") < prompt.indexOf("User System Prompt"));
     assert.ok(prompt.indexOf("User System Prompt") < prompt.indexOf("Current Environment"));
-    assert.match(prompt, /ALWAYS include the next required tool call with any progress prose/);
-    assert.match(prompt, /Never emit a text-only response while the user's overall task remains incomplete/);
-    assert.match(prompt, /an unmarked text-only response is reserved exclusively for the final answer/);
-    assert.doesNotMatch(prompt, /finish_task/);
-    assert.match(prompt, /use commentary for progress and final_answer for the complete user-facing result/i);
+    assert.match(prompt, /issue the next required tool call.*wait for and read those results/);
+    assert.match(prompt, /Return a plain-text final answer only when the user's overall objective is complete or further execution is genuinely blocked/);
+    assert.match(prompt, /Intermediate milestones, phase completions, progress reports, and summaries do not complete the overall objective/);
+    assert.match(prompt, /Use the native final_answer phase for the final result when supported/);
+    assert.match(prompt, /Use native commentary for progress when supported.*Progress text must never replace or delay tool execution/);
+    assert.doesNotMatch(prompt, /finish_task|\[NON_FINAL\]|CRITICAL EXECUTION REQUIREMENT/);
     assert.match(prompt, /run_shell\nArguments: \{"command":"string","description":"string"\}/);
     assert.match(prompt, /start_process\nArguments: \{"command":"string","process_id":"string","description":"string"\}/);
     assert.match(prompt, /For every run_shell and start_process call, include a short, accurate description/);
