@@ -8,7 +8,7 @@
     const TOOL_ACTIVITY = Object.freeze({
         read_file_range: "读取文件", write_file: "写入文件", edit_file: "编辑文件",
         multi_edit_file: "编辑文件", run_shell: "运行指令", start_process: "启动进程",
-        read_process_output: "检查进程", stop_process: "停止进程", list_processes: "检查进程",
+        read_process_output: "检查进程", stop_process: "停止进程", list_processes: "检查进程", wait: "等待",
         list_dir: "查看目录", glob_files: "查找文件", grep_files: "搜索文件",
         delete_path: "删除文件", move_path: "移动文件", copy_path: "复制文件",
         view_image: "查看图片", update_plan: "更新任务计划", web_search: "搜索网页",

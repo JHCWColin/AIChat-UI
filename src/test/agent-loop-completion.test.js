@@ -70,6 +70,38 @@ const textCall = (name, args = {}) => JSON.stringify({ tool_call: { name, argume
 const claudeModel = "claude-haiku-5-5";
 const executionRequirement = `CRITICAL EXECUTION REQUIREMENT: ${AgentProtocol.TASK_COMPLETION_RULE}`;
 
+test("wait pauses the tool batch until its timer fires and can be stopped", async () => {
+    const waitingCall = textCall("wait", { seconds: 1.5 });
+    const readCall = textCall("read_process_output", { process_id: "worker" });
+    for (const stop of [false, true]) {
+        const f = fixture([outputResponse(`${waitingCall}\n${readCall}`), outputResponse("完成")]);
+        const originalSetTimeout = f.context.setTimeout;
+        let releaseWait;
+        const timerStarted = new Promise(resolve => { releaseWait = resolve; });
+        let timerCancelled = false;
+        f.context.setTimeout = (callback, delay) => {
+            if (delay !== 1500) return originalSetTimeout(callback, delay);
+            releaseWait(callback);
+            return "wait-timer";
+        };
+        f.context.clearTimeout = timer => {
+            if (timer === "wait-timer") timerCancelled = true;
+            else clearImmediate(timer);
+        };
+        const running = f.run();
+        const finishWaiting = await timerStarted;
+        assert.equal(f.requests.length, 1);
+        assert.equal(f.executedTools.length, 0);
+        if (stop) f.context.stopAgentTask();
+        else finishWaiting();
+        await running;
+        assert.equal(timerCancelled, stop);
+        assert.equal(f.requests.length, stop ? 1 : 2);
+        assert.deepEqual(f.executedTools.map(tool => tool.name), stop ? [] : ["read_process_output"]);
+        if (!stop) assert.equal(f.chat.messages.find(message => message.toolName === "wait").result.seconds, 1.5);
+    }
+});
+
 function fixture(responses, { memory = false, endpoint = "/responses", insertion, model = "model", fetch } = {}) {
     const nodes = new Map();
     const values = new Map();

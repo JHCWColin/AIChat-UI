@@ -33,6 +33,7 @@
         multi_edit_file: "file-pen-line",
         run_shell: "terminal",
         start_process: "play",
+        wait: "timer",
         read_process_output: "activity",
         stop_process: "square",
         list_processes: "list",
@@ -74,14 +75,15 @@
     let agentLiveThinkingRow = null;
     let agentThinkingSequence = 0;
     let agentStopRequested = false;
+    let cancelAgentWait = null;
     let agentApprovalResolver = null;
     let agentQuestionResolver = null;
     let pendingAgentQuestion = null;
     let agentApprovalRow = null;
     let agentWorkspaceTrustResolver = null;
     let agentYoloResolver = null;
-    let agentCommandMode = "safe";
-    let agentCommandModeChatId = null;
+    const savedAgentCommandMode = localStorage.getItem("agent_command_mode");
+    let agentCommandMode = ["safe", "ask", "yolo"].includes(savedAgentCommandMode) ? savedAgentCommandMode : "safe";
     let agentToolSequence = 0;
     let agentShellProgressUnsubscribe = null;
     let agentTaskStartedAt = 0;
@@ -243,9 +245,6 @@
 
     function updateAgentUIForChat(chat) {
         setActiveChatTitle(chat);
-        const modeChatId = chat?.agentEnabled ? chat.id : null;
-        if (modeChatId !== agentCommandModeChatId || agentCommandMode === "yolo") agentCommandMode = "safe";
-        agentCommandModeChatId = modeChatId;
         const modeBar = document.getElementById("agent-command-mode-bar");
         const modeSelect = document.getElementById("agent-command-mode-select");
         if (modeSelect) modeSelect.value = agentCommandMode;
@@ -405,6 +404,7 @@
         } else {
             agentCommandMode = value === "ask" ? "ask" : "safe";
         }
+        localStorage.setItem("agent_command_mode", agentCommandMode);
         if (select) select.value = agentCommandMode;
         window.AIUIEnhancements?.changed();
     }
@@ -1072,6 +1072,7 @@
             case "web_search": return ["Searching the web", "Searched the web", args.query];
             case "browse_web": return ["Browsing page", "Opened", result.url || args.url];
             case "read_process_output": return ["Reading process output", "Read process output", args.process_id];
+            case "wait": return ["Waiting", "Waited", typeof args.seconds === "number" ? `${args.seconds}s` : ""];
             case "stop_process": return ["Stopping process", "Stopped process", args.process_id];
             case "list_processes": return ["Listing processes", "Listed processes"];
             case "update_plan": return ["Updating plan", "Updated plan", args.plan?.find?.(item => item?.status === "in_progress")?.step];
@@ -2207,6 +2208,23 @@
         if (call.name === "update_plan") {
             return handleUpdatePlan(chat, call.arguments || {});
         }
+        if (call.name === "wait") {
+            const seconds = call.arguments?.seconds;
+            if (!Number.isFinite(seconds) || seconds < 1 || seconds > 30) {
+                return { success: false, error: "seconds must be a number from 1 to 30." };
+            }
+            try {
+                return await new Promise(resolve => {
+                    const timer = setTimeout(() => resolve({ success: true, seconds }), seconds * 1000);
+                    cancelAgentWait = () => {
+                        clearTimeout(timer);
+                        resolve(STOP_SENTINEL);
+                    };
+                });
+            } finally {
+                cancelAgentWait = null;
+            }
+        }
         if (call.name === "run_shell" || call.name === 'start_process') {
             const command = String(call.arguments?.command || "");
             if (!command.trim()) return { success: false, error: "command is required" };
@@ -2943,6 +2961,7 @@
 
     function stopAgentTask() {
         agentStopRequested = true;
+        cancelAgentWait?.();
         agentQuestionResolver?.({ success:true,cancelled:true,answers:{} });
         if (Array.isArray(window.queuedAgentMessages)) {
             let cancelled = 0;

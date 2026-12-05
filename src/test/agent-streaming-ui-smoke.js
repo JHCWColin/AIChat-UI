@@ -101,10 +101,14 @@ app.whenReady().then(async () => {
         })()`);
         await until(() => evaluate(main, "document.getElementById('agent-workspace-trust-modal').classList.contains('visible')"), "workspace binding");
         await evaluate(main, "resolveAgentWorkspaceTrust(true); window.smokeEnterAgent");
+        await evaluate(main, "window.smokeCommandMode = onAgentCommandModeChange('yolo'); true");
+        await until(() => evaluate(main, "document.getElementById('agent-yolo-warning-modal').classList.contains('visible')"), "YOLO confirmation");
+        await evaluate(main, "resolveAgentYoloWarning(true); window.smokeCommandMode");
         await evaluate(main, "hideVoiceNotification()");
         await send(main, "请先查看项目结构，告诉我从哪里开始阅读。");
         const initial = await request(1);
         assert.match(initial.body.instructions, /one or two short, user-facing sentences/);
+        assert.match(initial.body.instructions, /You live inside AIUI\..*JHCWColin/);
         assert.match(inputText(initial).at(-1), /^CRITICAL EXECUTION REQUIREMENT:/);
         event(initial, { type: "response.reasoning_summary_text.delta", delta: "先阅读项目说明，再根据结果回答。" });
         delta(initial, "我先看一下");
@@ -268,6 +272,7 @@ app.whenReady().then(async () => {
 
         await send(main, "先列出一份完整的阅读计划。");
         const interrupted = await request(6);
+        assert.equal(await evaluate(main, "document.querySelectorAll('.agent-continue-btn').length"), 0);
         delta(interrupted, "正在整理详细计划。\n");
         const writeCall = { type: "function_call", id: "write-item", call_id: "write-call", name: "write_file" };
         event(interrupted, { type: "response.output_item.added", item: writeCall });
@@ -291,6 +296,8 @@ app.whenReady().then(async () => {
         assert.equal(await evaluate(main, "document.querySelector('.agent-streaming-tools')"), null);
         finish(replacement, [message("入口是 src/index.js。运行项目自带的测试即可验证加载。")]);
         await until(() => evaluate(main, "!isGenerating && document.querySelectorAll('.agent-final-row').length === 2"), "interrupted task resumed");
+        await until(() => evaluate(main, "document.querySelectorAll('.agent-continue-btn').length === 1 && Boolean([...document.querySelectorAll('.agent-final-row')].at(-1).querySelector('.agent-continue-btn'))"), "only the latest final reply has the follow-up action");
+        assert.equal(await evaluate(main, "document.getElementById('agent-command-mode-select').value"), "yolo");
 
         await send(main, "请给出详细的验证报告并更新计划。");
         const report = await request(8);

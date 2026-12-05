@@ -7806,6 +7806,8 @@
             }
 
             let activity = [];
+            const lastConversationMessage = messages.findLast(message => message && !message.hidden &&
+                (message.role === 'user' || message.role === 'assistant'));
             const legacyDurations = AgentProtocol.getLegacyTaskDurations(messages);
             function flushActivity() {
                 if (!activity.length) return;
@@ -7838,6 +7840,7 @@
                         voiceMessage: msg,
                         voiceMessageKey: getTextVoiceMessageKey(activeChatId, index),
                         agentFinal: isFinal,
+                        agentCanContinue: isFinal && msg === lastConversationMessage,
                         agentSegment: msg.agentSegment === true,
                         agentMessage: msg.role === 'assistant',
                         completedAt: msg.completedAt,
@@ -7980,7 +7983,7 @@
                 } else {
                     addTextVoiceButton(footer, voiceMessage, voiceMessageKey);
                 }
-                if (messageOptions.agentMessage && messageOptions.agentFinal && displayContent) {
+                if (messageOptions.agentCanContinue && displayContent) {
                     const continueButton = document.createElement('button');
                     continueButton.type = 'button';
                     continueButton.className = 'message-icon-btn agent-continue-btn';
@@ -8004,6 +8007,7 @@
             }
             row.appendChild(contentCol);
             if (messageOptions.agentMessage) window.appendResponseDuration?.(row, messageOptions.taskDurationMs);
+            if (!messageOptions.container) wrapper.querySelector('.agent-continue-btn')?.remove();
             wrapper.appendChild(row);
             if (userMessageText) updateUserMessageToggle(userMessageText);
             lucide.createIcons();

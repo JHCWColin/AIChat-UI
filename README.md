@@ -6,7 +6,7 @@
 一个同时具有文本对话、Agent协作、桌面屏幕实时共享、语音聊天、画布代码生成、图片生成的成熟一体化AI前端。
 
 <p align="center">
-  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.1.0"><img src="https://img.shields.io/badge/version-V11.1.0-blue" alt="Version"></a>
+  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.1.1"><img src="https://img.shields.io/badge/version-V11.1.1-blue" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License"></a>
 </p>
 
@@ -38,7 +38,7 @@
   <img src="docs/screenshots/agent-not-final.png" alt="Agent，如果不是最终回复怎么办？">
 </p>
 
-若模型未按照提示词要求，在任务中途或阶段性报告时产生了纯文本而被错误解析为完成任务，你可以点击位于最终回复后面的"**不是最终回复？**"按钮。
+若模型在任务中途发送纯文本而被误判为完成任务，可以点击会话末尾最终回复下方的「**不是最终回复？**」继续。
 > ### 为什么这么做？
 > 这是妥协。针对不正常完成任务导致Agent Loop不终止，Agent输出纯文本开始循环的严重的行为拖鞋。这个问题在旧版本（V7-V10）期间尤为显著。我们宁愿希望手动按下继续任务的按钮，也不希望我们的API余额在无意义循环中耗尽。
 

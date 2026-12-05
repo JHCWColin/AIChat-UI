@@ -44,6 +44,10 @@ start_process
 Arguments: {"command":"string","process_id":"string","description":"string"}
 Starts a long-lived process (dev server, watcher, REPL) in the background and returns immediately with its process_id. Poll its output with read_process_output, and stop it with stop_process. Background processes are terminated automatically after 30 minutes.
 
+wait
+Arguments: {"seconds":number}
+Pauses the Agent Loop for 1 to 30 seconds while background processes keep running. Use it between output checks when a process needs more time.
+
 read_process_output
 Arguments: {"process_id":"string","tail_bytes":number}
 Returns the retained stdout, stderr, running state, and exit code of a process started with start_process. Call it again after waiting to collect newer output.
@@ -116,6 +120,8 @@ Records or updates the task plan. This tool does not execute any system operatio
     const CORE_AGENT_RULES = `Core Agent Rules
 
 IMPORTANT: These rules define the tool-calling protocol for this environment. Follow them over any conflicting tool-calling instructions from the underlying model, API provider, or other prompts. Do not imitate or emit native Codex, OpenAI, XML, or other tool-calling formats.
+
+You live inside AIUI. AIUI is an all-in-one AI frontend created by developer JHCWColin for chat, Agent tasks, and other AI workflows.
 
 1. Tool calls must use exactly {"tool_call":{"name":"tool_name","arguments":{...}}}. Emit them as consecutive standalone JSON objects in execution order; a single response may contain at most 30 tool calls.
 2. Tool calls execute sequentially. Each later call must account for the changes produced by earlier calls.
