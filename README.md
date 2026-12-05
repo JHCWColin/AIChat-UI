@@ -1,7 +1,7 @@
 <p align="center">
   <img src="docs/screenshots/logo.png" width="440" alt="AI Chat UI">
 </p>
-<p align="center">Your Next Gen Vibe Coding Toolkit</p>
+<h2 align="center">Your Next Gen Vibe Coding Toolkit</h2>
 
 一个同时具有文本对话、Agent协作、桌面屏幕实时共享、语音聊天、画布代码生成、图片生成的成熟一体化AI前端。
 
@@ -14,7 +14,7 @@
 2. 打开「设置 → API 配置」，按服务商要求填写 Base URL 和 API Key，选择请求端点，填写或获取模型列表。
 3. 返回聊天窗口，在输入栏下方选择模型并发送消息。通过输入框旁的「+」打开 Agent、语音或附件功能。
 
-# Agent 工作流
+# 一、Agent 工作流
 
 <p align="center">
   <img src="docs/screenshots/agent-loop-preview.png" alt="agent页面，只有运行提示">
@@ -42,7 +42,7 @@
 > ### 为什么这么做？
 > 这是妥协。针对不正常完成任务导致Agent Loop不终止，Agent输出纯文本开始循环的严重的行为拖鞋。这个问题在旧版本（V7-V10）期间尤为显著。我们宁愿希望手动按下继续任务的按钮，也不希望我们的API余额在无意义循环中耗尽。
 
-# Aqueous Cloud（溶液云）云端存储
+# 二、Aqueous Cloud（溶液云）云端存储
 
 <p align="center">
   <img src="docs/screenshots/aqueous-cloud.png" alt="溶液云的账号界面">
@@ -55,7 +55,7 @@
 > ### 我们经历了什么？
 > 在旧版本的AIUI中，应用本身支持以LeanCloud参数的方式让用户填入自己的LeanCloud App凭据，形成用户私人的云端模式。但是随着LeanCloud即将在2027年1月12日正式停服，我们不得不删除了这一项功能。后来，我们为了方便用户开箱即用的体验，加入了"溶液云"这个免费的无利益的云端，并且确保永不上传用户的配置信息（如API_KEY），仅作为公益云端为用户提供会话记录和附件的云存储功能。
 
-# 局域网 Agent 网关
+# 三、局域网 Agent 网关
 
 <p align="center">
   <img src="docs/screenshots/gateway.png" alt="gateway控制台截图">
@@ -71,7 +71,7 @@
 > ### 为什么Web端的UI与桌面端不一致？请求在桌面端发送还是Web端？连接不稳定会中断Agent吗？
 > 为了轻量以及字节传输效率考虑。考虑到部分用户会将我们的Gateway配合自己的内网穿透工具使用，过多的HTTP请求或UDP连接并不是好方法。我们只得采用了纯HTTP的通信方式，这使得桌面端的UI无法直接适配到Web端。所有的请求或许如果条件可行，坐在电脑前欣赏它帮你干活的样子何尝不是一种享受？
 
-# 语音聊天
+# 四、语音聊天
 
 <p align="center">
   <img src="docs/screenshots/voice-chat.png" alt="语音聊天进行中">
@@ -88,7 +88,7 @@
 > ### 语音聊天的设计灵感？
 > 这要从https://github.com/JHCWColin/AI-Desktop-Lover这个项目说起。我们从这个项目中迁移了语音聊天相关的代码，发现在这种极简UI的情况下更加适用，尤其是从已有上下文的聊天中接续，或直接以纯文本继续对话的方便程度，都要大于原项目。不过，原项目是一次非常大胆的尝试，不妨去看看？
 
-# 桌面协作
+# 五、桌面协作
 
 <p align="center">
   <img src="docs/screenshots/desktop-cowork.png" alt="桌面协作">
@@ -97,7 +97,7 @@
 如果模型不仅能说话，也能**看到你的屏幕呢**？试试桌面协作吧！
 它的语音部分与语音聊天一致，不过加入了自动截图的功能，使AI能够看到你的屏幕，我们在这条人机协作的路上走得很远。
 
-# 写在最后的话
+# 六、写在最后的话
 
 作为做的最持久的一个项目，它真的见证了我的成长。它的迭代，每一步，都是我对我自己想法的一次实践，让我在利用人工智能这一条路上走的更深，更远。它的每一项功能都包含了我的思考以及我的愿望。希望它，AIUI，能为你们带来温暖与便利。
 2026年12月6日01点07分
