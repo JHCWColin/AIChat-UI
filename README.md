@@ -3,7 +3,7 @@
 </p>
 <h2 align="center">Your Next Gen Vibe Coding Toolkit</h2>
 
-一个同时具有文本对话、Agent协作、桌面屏幕实时共享、语音聊天、画布代码生成、图片生成的成熟一体化AI前端。
+本地Agent，给你开箱即用的体验。内置Python,FFmpeg,Office套件以及数十个Skill可供调用。一个一体化的全能AI桌面客户端，在日常对话、语音聊天、共享屏幕、Agent工作流中帮到你的每一步。
 
 <p align="center">
   <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.1.1"><img src="https://img.shields.io/badge/version-V11.1.1-blue" alt="Version"></a>
@@ -87,7 +87,7 @@
 
 在结束了语音聊天之后，前端会将这次会话保存到此次会话中，你也可以从已有上下文的会话中开启语音。两者可以**无缝切换**。
 > ### 语音聊天的设计灵感？
-> 这要从https://github.com/JHCWColin/AI-Desktop-Lover这个项目说起。我们从这个项目中迁移了语音聊天相关的代码，发现在这种极简UI的情况下更加适用，尤其是从已有上下文的聊天中接续，或直接以纯文本继续对话的方便程度，都要大于原项目。不过，原项目是一次非常大胆的尝试，不妨去看看？
+> 这要从```https://github.com/JHCWColin/AI-Desktop-Lover```这个项目说起。我们从这个项目中迁移了语音聊天相关的代码，发现在这种极简UI的情况下更加适用，尤其是从已有上下文的聊天中接续，或直接以纯文本继续对话的方便程度，都要大于原项目。不过，原项目是一次非常大胆的尝试，不妨去看看？
 
 # 五、桌面协作
 
@@ -102,4 +102,5 @@
 
 作为做的最持久的一个项目，它真的见证了我的成长。它的迭代，每一步，都是我对我自己想法的一次实践，让我在利用人工智能这一条路上走的更深，更远。它的每一项功能都包含了我的思考以及我的愿望。希望它，AIUI，能为你们带来温暖与便利。  
 2026年12月6日01点07分  
-开发者:JHCWColin  <jhcwcolin@gmail.com>
+开发者:JHCWColin  
+<jhcwcolin@gmail.com>
