@@ -115,7 +115,8 @@ jobs:
           project="$PWD"
           cd "$(mktemp -d)"
           "$appimage" --appimage-extract > /dev/null
-          xvfb-run -a node "$project/scripts/verify-release-agent-runtime.cjs" "$PWD/squashfs-root/AppRun" "$PWD/squashfs-root/resources"
+          APPDIR="$PWD/squashfs-root" APPIMAGE="$appimage" OWD="$project" \
+            xvfb-run -a node "$project/scripts/verify-release-agent-runtime.cjs" "$PWD/squashfs-root/AppRun" "$PWD/squashfs-root/resources"
 
       - name: Verify Agent runtime in macOS DMG and ZIP
         if: runner.os == 'macOS'
