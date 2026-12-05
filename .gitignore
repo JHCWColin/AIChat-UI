@@ -24,6 +24,8 @@ Thumbs.db
 # Local task notes
 /任务.txt
 
+/.agent-runtime/
+
 # WorkBuddy agent working notes (not shipped)
 .workbuddy/
 .workbuddy-ai/

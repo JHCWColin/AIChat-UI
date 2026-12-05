@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { utilityProcess } = require("electron");
+const { buildAgentShellEnvironment } = require("./agent-runtime");
 
 class AgentShellClient {
     constructor() {
@@ -12,7 +13,8 @@ class AgentShellClient {
     getProcess() {
         if (this.process) return this.process;
         const child = utilityProcess.fork(path.join(__dirname, "agent-shell-process.js"), [], {
-            serviceName: "Agent Shell"
+            serviceName: "Agent Shell",
+            env: buildAgentShellEnvironment()
         });
         this.process = child;
         child.on("message", ({ id, progress, result, error }) => {

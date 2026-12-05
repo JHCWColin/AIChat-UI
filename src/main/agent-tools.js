@@ -3,6 +3,7 @@ const path = require("path");
 const os = require("os");
 const { spawn } = require("child_process");
 const { StringDecoder } = require("string_decoder");
+const { agentPosixShellArgs, describeAgentRuntime } = require("./agent-runtime");
 
 const DEFAULT_SHELL_TIMEOUT_MS = 120000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
@@ -832,7 +833,7 @@ class AgentShellRunner {
         const windowsCommand = `$agentUtf8 = New-Object System.Text.UTF8Encoding $false; [Console]::InputEncoding = $agentUtf8; [Console]::OutputEncoding = $agentUtf8; $OutputEncoding = $agentUtf8; ${command}\nif (-not $?) { if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; exit 1 }`;
         const shellArgs = process.platform === "win32"
             ? ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", windowsCommand]
-            : ["-lc", command];
+            : agentPosixShellArgs(command);
 
         return new Promise((resolve, reject) => {
             const child = spawn(shellCommand, shellArgs, {
@@ -929,7 +930,7 @@ class AgentBackgroundShellManager {
                 ]
             };
         }
-        return { executable: process.env.SHELL || "/bin/sh", args: ["-lc", command] };
+        return { executable: process.env.SHELL || "/bin/sh", args: agentPosixShellArgs(command) };
     }
 
     start(options = {}) {
@@ -1280,8 +1281,9 @@ function getEnvironmentDescription(workspacePath) {
         `OS: ${platformNames[process.platform] || process.platform} ${os.release()}`,
         `Shell: ${process.platform === "win32" ? "PowerShell" : (process.env.SHELL || "/bin/sh")}`,
         `Workspace: ${workspacePath}`,
-        `Node: ${process.version}`
-    ].join("\n");
+        `Node: ${process.version}`,
+        describeAgentRuntime()
+    ].filter(Boolean).join("\n");
 }
 
 async function scanWorkspaceTextFiles(workspacePath) {

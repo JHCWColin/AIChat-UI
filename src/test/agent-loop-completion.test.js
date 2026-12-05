@@ -8,6 +8,7 @@ const AgentActivity = require("../renderer/agent-activity");
 const ToolCallNormalizer = require("../renderer/tool-call-normalizer");
 const AIUIMemoryTransport = require("../renderer/memory-transport");
 const { createStore } = require("../renderer/user-memory");
+const { loadAgentSkill } = require("../main/agent-skills");
 
 const projectRoot = path.resolve(__dirname, "..");
 const agentSource = fs.readFileSync(path.join(projectRoot, "renderer", "agent-ui.js"), "utf8");
@@ -67,7 +68,7 @@ function gatewayResponse(deltas, reasoningTokens = 0, beforeRead) {
 
 const textCall = (name, args = {}) => JSON.stringify({ tool_call: { name, arguments: args } });
 const claudeModel = "claude-haiku-5-5";
-const executionRequirement = "CRITICAL EXECUTION REQUIREMENT: Before responding, verify whether the user's overall objective has been completed. If any required work remains, DO NOT return a plain-text final response. Continue execution by issuing the next valid tool call(s). Intermediate progress, completed subtasks, and phase summaries are NOT completion of the overall objective. Only return a plain-text final response when the entire objective is completed or further execution is genuinely blocked.";
+const executionRequirement = `CRITICAL EXECUTION REQUIREMENT: ${AgentProtocol.TASK_COMPLETION_RULE}`;
 
 function fixture(responses, { memory = false, endpoint = "/responses", insertion, model = "model", fetch } = {}) {
     const nodes = new Map();
@@ -89,7 +90,8 @@ function fixture(responses, { memory = false, endpoint = "/responses", insertion
             retryNotices.push(context.agentReconnectNotice);
             return setImmediate(callback);
         },
-        requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate, renderAssistantMarkdown: String,
+        requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate,
+        renderStreamingAssistantMarkdown: (container, text) => { container.innerHTML = text; },
         document: { body: element(), createElement: element, querySelector: () => null,
             getElementById(id) { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); } },
         localStorage: storage, largeChatHistory: null, chats: [chat], activeChatId: chat.id,
@@ -112,7 +114,10 @@ function fixture(responses, { memory = false, endpoint = "/responses", insertion
                 requestDecorated: Boolean(options.decorateRequest) };
         },
         electronAPI: { getAgentWorkspace: async () => ({ exists: true }),
-            executeAgentTool: async request => { executedTools.push(request); return { success: true }; } }
+            executeAgentTool: async request => {
+                executedTools.push(request);
+                return request.name === "load_skill" ? loadAgentSkill(request.arguments.name) : { success: true };
+            } }
     };
     context.window = context;
     vm.createContext(context);
@@ -141,6 +146,25 @@ function fixture(responses, { memory = false, endpoint = "/responses", insertion
         finalAnswers: () => chat.messages.filter(message => !message.hidden && message.agentFinal && !message.failed) };
 }
 
+test("Agent sends a bundled skill body after load_skill and summarizes the load in later turns", async () => {
+    const { content } = await loadAgentSkill("animated-video");
+    const f = fixture([
+        outputResponse("", [nativeCall("load_skill", { name: "animated-video" })]),
+        outputResponse("动画设计完成。"),
+        outputResponse("这是下一项任务的答复。")
+    ]);
+    await f.run();
+    const requestText = request => request.messages.map(message => message.content).join("\n");
+    assert.ok(requestText(f.requests[0]).includes("- animated-video:"));
+    assert.ok(!requestText(f.requests[0]).includes(content));
+    assert.ok(requestText(f.requests[1]).includes(`[Tool Result: load_skill]\nSkill: animated-video\n\n${content}`));
+    assert.equal(f.executedTools.length, 1);
+    f.chat.messages.push({ role: "user", content: "开始下一项任务。" });
+    await f.run();
+    assert.ok(!requestText(f.requests[2]).includes(content));
+    assert.ok(requestText(f.requests[2]).includes("Previously loaded."));
+});
+
 test("all backend HTTP failures retry six times and report each status in the transcript", async () => {
     const statuses = [400, 404, 401, 403, 429, 500];
     const f = fixture([...statuses.map(status => ({ ok: false, status })), outputResponse("后端恢复后的完整答复。")]);
@@ -152,16 +176,34 @@ test("all backend HTTP failures retry six times and report each status in the tr
     assert.equal(f.visible().at(-1).content, "后端恢复后的完整答复。");
 });
 
-test("empty and incomplete backend replies exhaust the same retry budget without running a partial tool", async () => {
+test("interrupted streams retry independently of completed empty replies", async () => {
     const partial = streamResponse([event("response.output_text.delta", { delta: '{"tool_call":{"name":"list_dir","arguments":{"path":"."}}}' })]);
     const f = fixture([partial, payloadResponse({ status: "completed", output: [] })]);
     await f.run();
-    assert.equal(f.requests.length, 7);
-    assert.equal(f.retryNotices.length, 6);
+    assert.equal(f.requests.length, 4);
+    assert.equal(f.retryNotices.length, 1);
     assert.match(f.retryNotices[0], /回复流提前中断/);
-    assert.match(f.retryNotices.at(-1), /后端返回空响应/);
     assert.equal(f.executedTools.length, 0);
-    assert.match(f.visible().at(-1).content, /已重试 6 次/);
+    assert.match(f.visible().at(-1).content, /未提供可显示的正文或可执行工具.*已尝试修复 2 次/);
+});
+
+test("network retries do not consume the six HTTP retries", async () => {
+    const f = fixture([{ ok: false, status: 503 }]);
+    const send = f.context.fetchEndpointWithFallback;
+    let dropped = false;
+    f.context.fetchEndpointWithFallback = (...args) => {
+        if (f.requests.length === 3 && !dropped) {
+            dropped = true;
+            throw new TypeError("Failed to fetch");
+        }
+        return send(...args);
+    };
+    await f.run();
+    assert.equal(f.requests.length, 7);
+    assert.equal(f.retryNotices.length, 7);
+    assert.match(f.retryNotices[3], /网络连接失败或中断 正在重试 （1\/6）/);
+    assert.match(f.retryNotices[4], /HTTP 503 .*正在重试 （4\/6）/);
+    assert.match(f.visible().at(-1).content, /HTTP 503.*已重试 6 次/);
 });
 
 test("backend stream errors and invalid payloads recover without saving the failed attempt", async () => {
@@ -233,9 +275,10 @@ test("interrupt sends new messages immediately and discards the aborted model tu
 test("private native Agent memory keeps the final answer and the cached conversation prefix", async () => {
     const saved = "用户偏好四格缩进。";
     const f = fixture([outputResponse(`已了解你的代码风格。`, [nativeCall("manage_memory", { action: "add", text: saved })]),
+        outputResponse("已了解你的代码风格。"),
         outputResponse("这是一条后续回复。")], { memory: true });
     await f.run();
-    assert.equal(f.requests.length, 1);
+    assert.equal(f.requests.length, 2);
     assert.equal(f.requests[0].tools[0].name, "manage_memory");
     assert.equal(f.finalAnswers().length, 1);
     assert.equal(f.visible().at(-1).content, "已了解你的代码风格。");
@@ -248,7 +291,7 @@ test("private native Agent memory keeps the final answer and the cached conversa
 
     f.chat.messages.push({ role: "user", content: "继续之前的回复。" });
     await f.run();
-    assert.equal(f.requests[1].messages[0].content, f.requests[0].messages[0].content);
+    assert.equal(f.requests[2].messages[0].content, f.requests[0].messages[0].content);
     assert.match(f.memoryStore.getContext({ id: "another-chat" }), /四格缩进/);
 });
 
@@ -258,10 +301,54 @@ test("an Agent memory-only response waits privately for a visible answer", async
         outputResponse("会采用简短标题。")], { memory: true });
     await f.run();
     assert.deepEqual(f.memoryAtRequest, [[], []]);
-    assert.match(f.requests[1].messages.at(-1).content, /no complete answer/);
+    assert.match(f.requests[1].messages.at(-1).content, /Continue the current task using the next required workspace tool calls/);
     assert.deepEqual(f.visible().map(message => message.content), ["会采用简短标题。"]);
     assert.deepEqual(f.visible().at(-1).memoryActivity, { created: 1 });
     assert.deepEqual(f.memoryStore.list().map(record => record.text), [saved]);
+});
+
+test("unmarked DeepSeek progress with memory continues into workspace tools", async () => {
+    const progress = "我先在项目里定位所有与 Supabase 相关的代码。";
+    const final = "已经检查 Supabase 的上传代码。";
+    const saved = "用户关注 Supabase 上传范围。";
+    const item = { ...outputMessage(progress), id: "progress" };
+    const memory = nativeCall("manage_memory", { action: "add", text: saved });
+    const duplicate = { ...memory, id: "duplicate", call_id: "duplicate-call" };
+    const f = fixture([
+        streamResponse([
+            event("response.output_text.delta", { item_id: item.id, delta: progress, output_index: 0 }),
+            event("response.output_item.done", { item, output_index: 0 }),
+            event("response.output_item.done", { item: memory, output_index: 1 }),
+            event("response.output_item.done", { item: duplicate, output_index: 2 }),
+            event("response.completed", { response: { status: "completed", output: [memory, duplicate] } })
+        ]),
+        outputResponse("", [nativeCall("grep_files", { pattern: "supabase" })]),
+        outputResponse(final)
+    ], { memory: true, model: "deepseek-v4.1-flash-1017" });
+
+    await f.run();
+    assert.equal(f.requests.length, 3);
+    assert.deepEqual(f.executedTools.map(tool => tool.name), ["grep_files"]);
+    assert.ok(f.visible().some(message => message.content === progress && message.agentSegment && !message.agentFinal));
+    assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
+    assert.deepEqual(f.memoryAtRequest, [[], [], []]);
+    assert.deepEqual(f.finalAnswers()[0].memoryActivity, { created: 1 });
+});
+
+test("repeated memory-only replies can continue into tools and a final answer", async () => {
+    const call = nativeCall("manage_memory", { action: "add", text: "用户偏好短标题。" });
+    const f = fixture([
+        ...Array.from({ length: 5 }, () => outputResponse("", [call])),
+        outputResponse("", [nativeCall("grep_files", { pattern: "supabase" })]),
+        outputResponse("检查完成。")
+    ], { memory: true });
+
+    await f.run();
+    assert.equal(f.requests.length, 7);
+    assert.deepEqual(f.executedTools.map(tool => tool.name), ["grep_files"]);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), ["检查完成。"]);
+    assert.deepEqual(f.finalAnswers()[0].memoryActivity, { created: 1 });
+    assert.ok(!f.chat.messages.some(message => message.failed || message.toolName === "agent_protocol"));
 });
 
 test("remote Agent input receives a normal response without desktop memories or tool arguments", async () => {
@@ -321,7 +408,7 @@ test("Responses commentary with native memory continues until an actual answer",
     assert.deepEqual(f.memoryAtRequest, [[], []]);
     assert.deepEqual(f.memoryStore.list().map(record => record.text), [saved]);
     assert.ok(f.visible().some(message => message.content === progress && message.agentSegment && !message.agentFinal));
-    assert.equal(f.chat.messages.find(message => message.toolName === "agent_protocol").result.diagnostics.issue, "commentary_without_answer");
+    assert.match(f.requests[1].messages.at(-1).content, /The memory call was received/);
     assert.deepEqual(f.visible().filter(message => message.agentFinal).map(message => message.content), [final]);
     assert.equal(f.finalAnswers().length, 1);
 });
@@ -348,7 +435,7 @@ test("an explicit text marker keeps GLM Responses open after a native memory cal
     assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
     assert.ok(f.visible().some(message => message.content === progress && message.agentCommentary && !message.agentFinal));
     assert.doesNotMatch(f.visible().map(message => message.content).join("\n"), /\[NON_FINAL\]/);
-    assert.match(f.requests[2].messages.at(-2).content, /尚未提供实际答复|只输出了进度说明/);
+    assert.match(f.requests[2].messages.at(-1).content, /The memory call was received/);
     assert.doesNotMatch(JSON.stringify(f.requests), /\[NON_FINAL\]/);
     assert.deepEqual(f.memoryAtRequest, [[], [], [], []]);
     assert.deepEqual(f.memoryStore.list().map(record => record.text), [saved]);
@@ -381,7 +468,7 @@ test("GLM tool-result names and explicitly marked progress recover without echoi
     assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
     assert.doesNotMatch(JSON.stringify(f.requests), /<\/arg_value>/);
     assert.deepEqual(f.chat.messages.filter(message => message.toolName === "agent_protocol")
-        .map(message => message.result.diagnostics.issue), ["invalid_tool_name", "commentary_without_answer", "invalid_tool_name"]);
+        .map(message => message.result.diagnostics.issue), ["invalid_tool_name", "invalid_tool_name"]);
 });
 
 test("retired calls cannot promote commentary or create tool rows", async () => {
@@ -403,21 +490,20 @@ test("retired calls cannot promote commentary or create tool rows", async () => 
     assert.equal(f.finalAnswers().length, 1);
 });
 
-test("commentary-only Responses streams with an empty result snapshot stop after bounded recovery", async () => {
+test("commentary-only Responses streams with an empty result snapshot can continue", async () => {
     const progress = "我会继续检查。";
     const response = () => streamResponse([
         event("response.output_text.delta", { item_id: "progress", output_index: 0, delta: progress }),
         event("response.output_item.done", { output_index: 0, item: { ...outputMessage(progress), id: "progress", phase: "commentary" } }),
         event("response.completed", { response: { status: "completed", output: [] } })
     ]);
-    const f = fixture([response(), response(), response()]);
+    const f = fixture([...Array.from({ length: 5 }, response), outputResponse("检查完成。")]);
 
     await f.run();
-    assert.equal(f.requests.length, 3);
-    assert.equal(f.finalAnswers().length, 0);
-    assert.equal(f.visible().filter(message => message.content === progress && message.agentSegment).length, 3);
-    assert.match(f.visible().at(-1).content, /本轮任务未完成/);
-    assert.ok(f.visible().at(-1).failed);
+    assert.equal(f.requests.length, 6);
+    assert.equal(f.visible().filter(message => message.content === progress && message.agentSegment).length, 5);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), ["检查完成。"]);
+    assert.ok(!f.chat.messages.some(message => message.failed || message.toolName === "agent_protocol"));
 });
 
 test("an identical Responses replay is ignored without dropping distinct output deltas", async () => {
@@ -454,6 +540,44 @@ test("consecutive identical reasoning deltas with a reused SSE id retain the com
     const thought = f.chat.messages.find(message => message.hidden && message.role === "assistant" && message.reasoning);
     assert.equal(thought.reasoning, "认真考虑。认真考虑。");
     assert.ok(f.visible().some(message => message.content === "这是实际回答。"));
+});
+
+test("DeepSeek Chat Completions keeps prompt documentation separate from tool calls at EOF", async () => {
+    const fence = String.fromCharCode(96).repeat(3);
+    const prose = "以下是 Agent 的提示词原文和译文。";
+    const template = '{"tool_call":{"name":"tool_name","arguments":{...}}}';
+    const example = textCall("list_dir", { path: "." });
+    const documentation = [fence + "text", "Tools use this syntax:", template, example, fence].join("\n");
+    const inlineTick = String.fromCharCode(96);
+    const note = "记忆工具名是 " + inlineTick + "manage_memory" + inlineTick + "。";
+    const answer = [prose, documentation, note].join("\n\n");
+    const output = streamResponse([
+        event("message", { choices: [{ delta: { reasoning_content: "先准备提示词说明。" } }] }),
+        ...[prose, "\n\n" + documentation, "\n\n" + note].map(content =>
+            event("message", { choices: [{ delta: { content } }] })),
+        event("message", { choices: [{ delta: {}, finish_reason: "stop" }] }),
+        "data: [DONE]\n\n"
+    ]);
+    const f = fixture([output], { endpoint: "/chat/completions", model: "deepseek-flash", memory: true });
+    await f.run();
+    assert.equal(f.requests.length, 1);
+    assert.deepEqual(f.executedTools, []);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), [answer]);
+    assert.ok(f.chat.messages.some(message => message.hidden && message.reasoning === "先准备提示词说明。"));
+    assert.ok(!f.chat.messages.some(message => message.toolName === "agent_protocol"));
+});
+
+test("malformed tool JSON remains private while separate prose is kept as progress", async () => {
+    const prose = "已找到任务所需的文件，接下来检查验证结果。";
+    const badCall = '{"tool_call":{"name":"list_dir","arguments":{"path":"."}}';
+    const answer = "验证已经完成。";
+    const f = fixture([outputResponse(prose + "\n\n" + badCall), outputResponse(answer)]);
+    await f.run();
+    assert.equal(f.requests.length, 2);
+    assert.deepEqual(f.executedTools, []);
+    assert.ok(f.visible().some(message => message.content === prose && !message.agentFinal));
+    assert.ok(!f.visible().some(message => message.content.includes("tool_call")));
+    assert.deepEqual(f.finalAnswers().map(message => message.content), [answer]);
 });
 
 test("reasoning-only completed envelopes retry finitely, never execute intentions and report unfinished", async () => {
@@ -538,6 +662,8 @@ test("Chat Completions stop and DONE recover privately after progress with an un
     assert.match(f.requests[2].messages.at(-1).content, /Review the unfinished steps/);
     assert.equal(f.requests[3].messages.at(-1).content, executionRequirement);
     for (const request of f.requests) {
+        assert.equal(request.messages[0].role, "system");
+        assert.ok(request.messages[0].content.includes(AgentProtocol.TASK_COMPLETION_RULE));
         assert.ok(request.messages.at(-1).content.endsWith(executionRequirement));
         assert.equal(JSON.stringify(request).split(executionRequirement).length, 2);
     }
@@ -570,17 +696,18 @@ test("an explicit text blocker allows the agent to finish with an open plan", as
     assert.deepEqual(f.finalAnswers().map(message => message.content), [blocker]);
 });
 
-test("repeated progress hits a per-turn recovery limit even with intervening plan calls", async () => {
+test("repeated progress with an unfinished plan can continue into a final answer", async () => {
     const progress = "我已经核对了第一部分。";
     const plan = outputResponse("", [nativeCall("update_plan", { plan: [{ step: "核对剩余内容", status: "in_progress" }] })]);
     const text = outputResponse(progress);
-    const f = fixture([plan, text, plan, text, plan, text]);
+    const final = { ...outputMessage("剩余内容也已核对。"), phase: "final_answer" };
+    const f = fixture([plan, text, plan, text, plan, text, payloadResponse({ status: "completed", output: [final] })]);
     await f.run();
-    assert.equal(f.requests.length, 6);
-    assert.equal(f.requests.filter(request => request.messages.at(-1).content.includes("Review the unfinished steps")).length, 2);
+    assert.equal(f.requests.length, 7);
+    assert.equal(f.requests.filter(request => request.messages.at(-1).content.includes("Review the unfinished steps")).length, 3);
     assert.deepEqual(f.visible().filter(message => message.agentSegment).map(message => message.content), [progress]);
-    assert.ok(f.visible().at(-1).failed);
-    assert.ok(!f.chat.messages.some(message => message.toolName === "agent_protocol"));
+    assert.deepEqual(f.finalAnswers().map(message => message.content), [final.content[0].text]);
+    assert.ok(!f.chat.messages.some(message => message.failed || message.toolName === "agent_protocol"));
 });
 
 test("a retired native call is ignored while other calls still execute", async () => {
@@ -613,14 +740,14 @@ test("explicit end_turn false and partial answers keep the turn running until a 
     assert.deepEqual(f.finalAnswers().map(message => message.content), [final]);
 });
 
-test("repeated explicit continuation stops with a visible failure after the retry budget", async () => {
-    const reply = payloadResponse({ status: "completed", end_turn: false, output: [outputMessage("继续检查。")] });
-    const f = fixture([reply]);
+test("repeated explicit continuation and partial answers leave the task open", async () => {
+    const open = payloadResponse({ status: "completed", end_turn: false, output: [] });
+    const partial = payloadResponse({ status: "completed", output: [{ ...outputMessage("继续检查。"), phase: "partial_answer" }] });
+    const f = fixture([open, partial, open, partial, open, partial, open, outputResponse("实际结果。")]);
     await f.run();
-    assert.equal(f.requests.length, 3);
-    assert.equal(f.finalAnswers().length, 0);
-    assert.match(f.visible().at(-1).content, /模型没有结束当前轮次/);
-    assert.ok(!f.chat.messages.some(message => message.toolName === "agent_protocol"));
+    assert.equal(f.requests.length, 8);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), ["实际结果。"]);
+    assert.ok(!f.chat.messages.some(message => message.failed || message.toolName === "agent_protocol"));
 });
 
 test("saved completion calls and results are omitted from model context", async () => {
@@ -652,6 +779,32 @@ test("incomplete Responses and missing Chat Completions calls cannot promote pro
     await chat.run();
     assert.equal(chat.requests.length, 2);
     assert.equal(chat.finalAnswers().length, 1);
+});
+
+test("mixed output problems use independent repair budgets", async () => {
+    const invalid = () => outputResponse("", [nativeCall("Invalid Tool Name")]);
+    const missing = () => payloadResponse({ choices: [{ message: { content: "" }, finish_reason: "tool_calls" }] });
+    const incomplete = () => payloadResponse({ status: "incomplete", incomplete_details: { reason: "content_filter" } });
+    const f = fixture([invalid(), missing(), incomplete(), invalid(), missing(), incomplete(), outputResponse("已恢复。")]);
+    await f.run();
+    assert.equal(f.requests.length, 7);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), ["已恢复。"]);
+    assert.deepEqual(f.chat.messages.filter(message => message.toolName === "agent_protocol").map(message => message.result.diagnostics.issue),
+        ["invalid_tool_name", "missing_tool_calls", "incomplete_response", "invalid_tool_name", "missing_tool_calls", "incomplete_response"]);
+});
+
+test("the per-response tool ceiling includes memory and prevents any execution", async () => {
+    const calls = Array.from({ length: 30 }, (_, index) => ({
+        ...nativeCall("list_dir", { path: `dir${index}` }), id: `list-${index}`, call_id: `list-call-${index}`
+    }));
+    const memory = nativeCall("manage_memory", { action: "add", text: "用户偏好短标题。" });
+    const f = fixture([outputResponse("", [...calls, memory])], { memory: true });
+    await f.run();
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.executedTools.length, 0);
+    assert.deepEqual(f.memoryStore.list(), []);
+    assert.ok(f.visible().at(-1).failed);
+    assert.match(f.visible().at(-1).content, /31 个工具调用，超过 30 个上限/);
 });
 
 const dsmlPlanSample = [

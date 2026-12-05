@@ -1,5 +1,12 @@
 # AIUI 更新日志
 
+## V11.1.0 Release · 2026-12-05
+
+- Agent 模式新增 31 个英文 Skill。工具提示只列出名称和简短说明，Agent 调用 `load_skill` 后读取对应正文。
+- 设计类 Skill 涵盖前端界面、视觉稿与海报、设计系统、品牌与主题、印刷排版、演示文稿、网页原型及动画。独立网页可用原生 HTML、CSS 和 JavaScript。
+- Windows x64、macOS arm64（macOS 13 或更新版本）和 Linux x64 桌面发行包内置 Python、Office 和 PDF 处理库、FFmpeg 与 ffprobe。Agent 的前台和后台 Shell 可直接调用，支持文档、演示文稿、表格、PDF、GIF 和视频工作流。Office 原版式渲染和 Excel 公式重算使用本机 Office 或兼容工具。Android 和 iOS 模拟器继续提供移动包。
+- Agent 可以按页提取工作区 PDF 的文字层，并在工具活动中定位生成的文件。新增独立的动画设计指南，涵盖场景、时间轴、转场与预览。
+
 ## V11.0.2 Release · 2026-12-05
 
 - 修复 Agent 在当前任务计划仍有待办时把阶段性纯文本误当最终答复的问题。Agent 保留阶段内容，在后台参考计划和工具结果续跑，遇到明确阻塞时可以结束。

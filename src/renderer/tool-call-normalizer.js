@@ -485,13 +485,14 @@
         const named = canonicalizeToolCalls(structured).filter(accept);
         if (named.length) return named;
 
-        const source = canonicalizeDsmlMarkers(stripReasoningSections(text));
+        const examples = protectAgentCodeExamples(text);
+        const source = canonicalizeDsmlMarkers(stripReasoningSections(examples.text));
         const calls = [];
         for (const candidate of scanJsonValues(source, true)) {
             const value = candidate.partial ? partialJson(candidate.raw) : parseJsonValue(candidate.raw);
             calls.push(...collectOpenAIToolCalls([value], build), ...callsFromGeneric(value, build));
         }
-        if (calls.some(accept)) return calls.filter(accept);
+        if (calls.some(accept)) return calls.filter(accept).map(examples.restoreCall);
         for (const match of source.matchAll(/<dsml_invoke\s+name\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)(?=<\/?dsml_invoke\b|$)/gi)) {
             const args = Object.create(null);
             for (const parameter of match[2].matchAll(/<dsml_parameter\s+name\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)(<\/dsml_parameter>|$)/gi)) {
@@ -504,7 +505,7 @@
         for (const match of source.matchAll(/<(?:function|tool|recipient)\s*=\s*["']?([\w.-]+)["']?\s*>([\s\S]*?)(?=<\/(?:function|tool|recipient)>|$)/gi)) {
             calls.push(build(match[1], match[2].trimStart()));
         }
-        return calls.filter(call => call && accept(call));
+        return calls.filter(call => call && accept(call)).map(examples.restoreCall);
     }
 
     function cleanText(value) {
@@ -638,11 +639,65 @@
         let source = String(value || "");
         source = source.replace(/<(think|thinking|analysis|reasoning|reflection|scratchpad)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
         source = source.replace(/<(think|thinking|analysis|reasoning|reflection|scratchpad)\b[^>]*>[\s\S]*$/gi, "");
-        source = source.replace(/```(?:think|thinking|analysis|reasoning)\b[\s\S]*?```/gi, "");
+        source = source.replace(/(?:^|\n)[ \t]*\x60{3,}(?:think|thinking|analysis|reasoning)\b[^\r\n]*(?:\r?\n|$)[\s\S]*?(?:^[ \t]*\x60{3,}[ \t]*(?=\r?$)|(?![\s\S]))/gim, "");
         // Harmony/Codex channel markers occasionally arrive in plain text.
         source = source.replace(/<\|channel\|>\s*(?:analysis|thinking|reasoning)\b[\s\S]*?(?=<\|channel\|>\s*(?:final|commentary|tool|functions?)\b|$)/gi, "");
         source = source.replace(/<\|(analysis|thinking|reasoning)\|>[\s\S]*?(?=<\|(?:final|commentary|tool|functions?)\|>|$)/gi, "");
         return source;
+    }
+
+    function protectAgentCodeExamples(value) {
+        const source = String(value || "");
+        const literals = [];
+        let prefix = "\uE000";
+        while (source.includes(prefix)) prefix += "\uE000";
+        const protect = text => prefix + (literals.push(text) - 1) + "\uE001";
+        const inline = text => text.replace(/(?<!\x60)(\x60+)(?!\x60)([^\r\n]+?)\1(?!\x60)/g, (example, _marker, _body, index) => {
+            const before = text.slice(text.lastIndexOf("\n", index - 1) + 1, index);
+            return /^\s*[{[｛［"<]/.test(before) ? example : protect(example);
+        });
+        let text = "";
+        let cursor = 0;
+        let fence;
+        // A bare or JSON fence can still contain a legacy tool message. Other
+        // language fences and prose in a fence are ordinary answer text.
+        const protectFence = (end, bodyEnd) => {
+            const example = source.slice(fence.index, end);
+            const body = source.slice(fence.end, bodyEnd).trimStart();
+            const beforeFence = source.slice(0, fence.index).trimEnd();
+            const leadIn = beforeFence.slice(beforeFence.lastIndexOf("\n") + 1);
+            const labelledExample = /(?:示例|例子|样例|examples?|samples?)[:：]$/i.test(leadIn.trim());
+            const legacyInfo = /^(?:json)?$/i.test(fence.info) || (!body && "json".startsWith(fence.info.toLowerCase()));
+            const legacy = legacyInfo && (!body || /^[{[｛［"<]/.test(body))
+                && !labelledExample && !/"arguments"\s*:\s*\{\s*\.\.\.\s*\}/.test(body);
+            const reasoning = /^(?:think|thinking|analysis|reasoning)\b/i.test(fence.info);
+            text += legacy || reasoning ? example : protect(example);
+            cursor = end;
+        };
+        for (const match of source.matchAll(/^[ \t]*(\x60{3,}|~{3,})([^\r\n]*)/gm)) {
+            const [line, marker, info] = match;
+            if (!fence) {
+                text += inline(source.slice(cursor, match.index));
+                fence = { index: match.index, end: match.index + line.length, marker, info: info.trim() };
+            } else if (marker[0] === fence.marker[0] && marker.length >= fence.marker.length
+                && (!info.trim() || /^\s*<\/(?:[|｜]+\s*DSML\s*[|｜]+\s*)?(?:dsml_)?(?:parameter|arg|argument|function|tool_call)\b/i.test(info))) {
+                const end = info.trim() ? match.index + line.length - info.length : match.index + line.length;
+                protectFence(end, match.index);
+                fence = null;
+            }
+        }
+        if (fence) protectFence(source.length, source.length);
+        text += inline(source.slice(cursor));
+        const marker = new RegExp(prefix + "(\\d+)\uE001", "g");
+        const restore = value => literals.length ? value.replace(marker, (_match, index) => literals[index]) : value;
+        const restoreValue = value => {
+            if (typeof value === "string") return restore(value);
+            if (Array.isArray(value)) return value.map(restoreValue);
+            if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [restore(key), restoreValue(item)]));
+            return value;
+        };
+        const restoreCall = call => literals.length ? { ...call, arguments: restoreValue(call.arguments) } : call;
+        return { text, restore, restoreCall };
     }
 
     function extractToolCallEvidence(value, maxLength = 2000) {
@@ -1170,21 +1225,30 @@
     }
 
     function parseAgentResponse(text, structuredCalls, options = {}) {
+        const examples = protectAgentCodeExamples(text);
+        text = examples.text;
         if (options.enhanced === true) text = normalizeEnhancedFormat(text);
         const parsedText = parseText(text);
-        const calls = Array.isArray(structuredCalls) && structuredCalls.length ? structuredCalls : parsedText.calls;
-        if (Array.isArray(structuredCalls) && structuredCalls.length) {
-            // A relay can repeat the same native call in its text channel.
-            let prose = parseText(text, {}).text.trim();
-            if (/^(?:\s*<\/tool_call>\s*)+$/i.test(prose)) prose = '';
-            return { calls, segments: [...(prose ? [{ type: "text", text: prose }] : []), ...calls.map(call => ({ type: "tool_call", call }))], text: prose,
-                hasMalformedToolCall: parsedText.hasMalformedToolCall, diagnostics: parsedText.diagnostics };
+        const hasNativeCalls = Array.isArray(structuredCalls) && structuredCalls.length > 0;
+        if (hasNativeCalls || parsedText.hasMalformedToolCall) {
+            const calls = hasNativeCalls ? structuredCalls : parsedText.calls.map(examples.restoreCall);
+            const visible = examples.restore(parseText(text, {}).text.trim());
+            const prose = /^(?:\s*<\/tool_call>\s*)+$/i.test(visible) ? "" : visible;
+            return { ...parsedText, calls, text: prose,
+                segments: [...(prose ? [{ type: "text", text: prose }] : []), ...calls.map(call => ({ type: "tool_call", call }))] };
+        }
+        parsedText.text = examples.restore(parsedText.text);
+        parsedText.calls = parsedText.calls.map(examples.restoreCall);
+        for (const segment of parsedText.segments) {
+            if (segment.type === "text") segment.text = examples.restore(segment.text);
+            else segment.call = examples.restoreCall(segment.call);
         }
         return parsedText;
     }
 
     function getAgentStreamingText(value) {
-        let source = stripReasoningSections(value);
+        const examples = protectAgentCodeExamples(value);
+        let source = stripReasoningSections(examples.text);
         // Legacy wrappers are resolved by the completed response parser. Hold
         // the entire ambiguous tail, including prefixes split across deltas.
         const wrapper = /(?:<|&lt;)\s*\/?\s*(?:\|(?:tool_call_|channel\b|analysis\b|reasoning\b|thinking\b)|dots_function_call\b|json\b)/i.exec(source);
@@ -1198,7 +1262,7 @@
         const end = Math.min(source.length, wrapper?.index ?? Infinity, routed?.index ?? Infinity, encodedJson?.index ?? Infinity,
             mayBeTag ? pendingTag.index : Infinity, mayBeRoute ? pendingLine.index : Infinity);
         source = source.slice(0, end);
-        return parseText(source, { streaming: true, agent: true }).text.trim();
+        return examples.restore(parseText(source, { streaming: true, agent: true }).text.trim());
     }
 
     return {
@@ -1216,6 +1280,7 @@
         canonicalizeDsmlMarkers,
         stripDsmlProtocol,
         stripReasoningSections,
+        protectAgentCodeExamples,
         extractToolCallEvidence,
         diagnoseToolCallResponse,
         hasMalformedToolCall,

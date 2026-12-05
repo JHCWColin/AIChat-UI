@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     addAgentAllowedCommand: (prefix) => ipcRenderer.invoke("agent:add-allowed-command", prefix),
     checkAgentCommand: (command) => ipcRenderer.invoke("agent:check-command", command),
     executeAgentTool: (request) => ipcRenderer.invoke("agent:execute-tool", request),
+    revealAgentArtifact: (chatId, artifact) => ipcRenderer.invoke("agent:reveal-artifact", chatId, artifact),
     previewAgentWrite: (chatId, path, content) => ipcRenderer.invoke("agent:preview-write", chatId, path, content),
     addUsageStatistics: (category, sample) => ipcRenderer.send("usage:add", category, sample),
     getUsageStatistics: (days, includeDaily) => ipcRenderer.invoke("usage:read", days, includeDaily),

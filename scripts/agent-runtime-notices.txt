@@ -1,0 +1,23 @@
+AIUI Agent runtime for Windows x64
+
+CPython 3.13.17 (embeddable distribution), Python Software Foundation.
+License: python/LICENSE.txt. Source and release files:
+https://www.python.org/downloads/release/python-31317/
+
+The Python wheel list and exact versions are in python/requirements.txt.
+License and copyright files supplied by the publishers remain in the
+installed package directories and .dist-info metadata under
+python/Lib/site-packages. Obtain wheel sources from the corresponding
+versioned PyPI project pages at https://pypi.org/.
+
+FFmpeg 8.1.4 (Windows x64, LGPL shared build), the FFmpeg developers.
+AIUI invokes the FFmpeg or FFprobe standalone executable through its
+Agent Shell. The binaries use the shared libraries in ffmpeg/bin.
+The upstream binary distribution's notices and licenses are under ffmpeg/.
+Release:
+https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-03-12-48
+Corresponding FFmpeg release source:
+ffmpeg/source/ffmpeg-8.1.4.tar.xz
+https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz
+Build configuration, patches and third-party dependency source locations:
+ffmpeg/source/ffmpeg-build-scripts.tar.gz

@@ -202,8 +202,10 @@ test("fixed prompt keeps tool definitions before agent rules and environment", (
     assert.ok(prompt.indexOf("Core Agent Rules") < prompt.indexOf("User System Prompt"));
     assert.ok(prompt.indexOf("User System Prompt") < prompt.indexOf("Current Environment"));
     assert.match(prompt, /issue the next required tool call.*wait for and read those results/);
-    assert.match(prompt, /Return a plain-text final answer only when the user's overall objective is complete or further execution is genuinely blocked/);
-    assert.match(prompt, /Intermediate milestones, phase completions, progress reports, and summaries do not complete the overall objective/);
+    assert.match(prompt, /Only output a plain-text task completion marker or final answer claiming completion when all user-requested work is complete, all required tests and verification checks have been performed and their results confirm the requested outcome, and no required action remains/);
+    assert.match(prompt, /DO NOT output a completion marker or end the Agent Loop while any required test or verification is pending/);
+    assert.match(prompt, /issue the next valid tool call and inspect its result/);
+    assert.match(prompt, /state what remains unfinished and what is blocking it without claiming completion/);
     assert.match(prompt, /Use the native final_answer phase for the final result when supported/);
     assert.match(prompt, /Use native commentary for progress when supported.*Progress text must never replace or delay tool execution/);
     assert.doesNotMatch(prompt, /finish_task|\[NON_FINAL\]|CRITICAL EXECUTION REQUIREMENT/);

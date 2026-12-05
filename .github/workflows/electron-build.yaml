@@ -4,8 +4,15 @@ on:
   push:
     tags:
       - 'V*'
-  # 手动触发用于验证构建流程：不解析标签、不上传 Release，仅产出构建结果。
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish this main-branch version after all artifact checks pass
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   # ==================== Electron 桌面端构建 ====================
@@ -14,7 +21,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: windows-latest
+            target: win32-x64
+          - os: macos-15
+            target: darwin-arm64
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -48,43 +61,90 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Set up Python for the Windows Agent runtime build
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Set up Linux build and smoke-test tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config zlib1g-dev nasm xvfb xauth
+
+      - name: Cache prepared Agent runtime
+        uses: actions/cache@v4
+        with:
+          path: .agent-runtime
+          key: agent-runtime-${{ matrix.target }}-${{ hashFiles('scripts/prepare-agent-runtime*.cjs', 'scripts/agent-runtime-*') }}
+
       - name: Build model tokenizers
         run: npm run build:tokenizer
 
-      - name: Build Electron app (skip MSI on Windows to avoid WiX error)
+      - name: Build Electron app with bundled Agent runtime
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            npx electron-builder --win portable nsis --publish never
-          else
-            npx electron-builder --publish never
-          fi
+          case "${{ matrix.target }}" in
+            win32-x64) npx electron-builder --win portable nsis --x64 --publish never ;;
+            darwin-arm64) npx electron-builder --mac dmg zip --arm64 --publish never ;;
+            linux-x64) npx electron-builder --linux AppImage --x64 --publish never ;;
+          esac
 
-      - name: Upload artifacts to Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+      - name: Verify Agent runtime in both Windows distributables
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $portable = (Get-ChildItem dist -Filter '*-Portable.exe').FullName
+          node scripts/verify-release-agent-runtime.cjs $portable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = (Get-ChildItem dist -Filter '*-Setup.exe').FullName
+          $install = Join-Path $env:RUNNER_TEMP 'aiui-release-installed'
+          $result = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$install" -Wait -PassThru -WindowStyle Hidden
+          if ($result.ExitCode -ne 0) { exit $result.ExitCode }
+          node scripts/verify-release-agent-runtime.cjs (Join-Path $install 'AIUI.exe') (Join-Path $install 'resources')
+
+      - name: Verify Agent runtime in Linux AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          appimages=(dist/*.AppImage)
+          appimage="$PWD/${appimages[0]}"
+          project="$PWD"
+          cd "$(mktemp -d)"
+          "$appimage" --appimage-extract > /dev/null
+          xvfb-run -a node "$project/scripts/verify-release-agent-runtime.cjs" "$PWD/squashfs-root/AppRun" "$PWD/squashfs-root/resources"
+
+      - name: Verify Agent runtime in macOS DMG and ZIP
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          images=(dist/*.dmg)
+          archives=(dist/*-mac.zip)
+          scratch="$(mktemp -d)"
+          mkdir "$scratch/mount" "$scratch/zip"
+          hdiutil attach -readonly -nobrowse -mountpoint "$scratch/mount" "${images[0]}"
+          trap 'hdiutil detach "$scratch/mount"' EXIT
+          ditto -x -k "${archives[0]}" "$scratch/zip"
+          for bundle in "$scratch/mount/AIUI.app" "$scratch/zip/AIUI.app"; do
+            node scripts/verify-release-agent-runtime.cjs "$bundle/Contents/MacOS/AIUI" "$bundle/Contents/Resources"
+          done
+
+      - name: Upload verified desktop artifacts
+        uses: actions/upload-artifact@v4
         with:
-          files: |
-            release/*.exe
-            release/*.msi
-            release/*.zip
-            release/*.dmg
-            release/*.deb
-            release/*.AppImage
-            release/*.blockmap
-            release/latest*.yml
+          name: release-${{ matrix.target }}
+          compression-level: 0
+          if-no-files-found: error
+          path: |
             dist/*.exe
-            dist/*.msi
             dist/*.zip
             dist/*.dmg
-            dist/*.deb
             dist/*.AppImage
             dist/*.blockmap
             dist/latest*.yml
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # ==================== Android APK 构建 ====================
   build-android:
@@ -237,13 +297,13 @@ jobs:
           fi
           "$APKSIGNER" verify --print-certs "$APK"
 
-      - name: Upload APK to Release
-        uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Upload verified APK
+        uses: actions/upload-artifact@v4
         with:
-          files: android/app/build/outputs/apk/release/AIChatUI-*.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: release-android
+          compression-level: 0
+          if-no-files-found: error
+          path: android/app/build/outputs/apk/release/AIChatUI-*.apk
 
   # ==================== iOS Simulator 构建（使用 sips 生成图标，解决透明问题） ====================
   build-ios-simulator:
@@ -382,10 +442,65 @@ jobs:
           ZIPNAME="AIChatUI-${APP_VERSION}-ios-simulator.zip"
           zip -r "$GITHUB_WORKSPACE/$ZIPNAME" App.app
 
-      - name: Upload iOS Simulator zip to Release
-        uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Upload iOS Simulator ZIP
+        uses: actions/upload-artifact@v4
         with:
-          files: AIChatUI-*-ios-simulator.zip
+          name: release-ios-simulator
+          compression-level: 0
+          if-no-files-found: error
+          path: AIChatUI-*-ios-simulator.zip
+
+  publish:
+    name: Publish verified release
+    if: startsWith(github.ref, 'refs/tags/V') || (github.ref == 'refs/heads/main' && inputs.publish_release)
+    needs: [build, build-android, build-ios-simulator]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-verified
+          merge-multiple: true
+
+      - name: Publish verified files
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="V$(node -p "require('./package.json').version")"
+          fi
+          version="${tag#V}"
+          version="${version%-release}"
+          cd release-verified
+          for file in "AIUI${version}-Portable.exe" "AIUI${version}-Setup.exe" \
+            "AIUI-${version}-arm64.dmg" "AIUI-${version}-arm64-mac.zip" "AIUI-${version}.AppImage" \
+            "AIChatUI-${version}-android.apk" "AIChatUI-${version}-ios-simulator.zip" \
+            latest.yml latest-mac.yml latest-linux.yml; do
+            test -s "$file"
+          done
+          prerelease=()
+          [[ "$version" != *-* ]] || prerelease=(--prerelease)
+          if release="$(gh release view "$tag" --json isDraft,targetCommitish 2>/dev/null)"; then
+            if target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null)"; then
+              test "$target" = "$GITHUB_SHA"
+            else
+              test "$(jq -r .targetCommitish <<< "$release")" = "$GITHUB_SHA"
+            fi
+            gh release upload "$tag" ./* --clobber
+            if [[ "$(jq -r .isDraft <<< "$release")" == true ]]; then
+              gh release edit "$tag" --draft=false "${prerelease[@]}"
+            fi
+          else
+            notes="$(mktemp)"
+            awk -v title="$tag Release" '/^## / { if (found) exit; found = index($0, "## " title " ") == 1; next } found { print }' ../UPDATE.md > "$notes"
+            gh release create "$tag" ./* --draft --target "$GITHUB_SHA" --title "$tag Release" --notes-file "$notes" "${prerelease[@]}"
+            gh release edit "$tag" --draft=false "${prerelease[@]}"
+          fi

@@ -34,6 +34,7 @@ function fixture(response) {
         buildCompactedChatMessages: value => value.messages, getPromptCacheKeyForChat: () => "",
         appendMessageToUI: node, setCanvasEditable() {}, logPromptCacheDebug() {}, appendLog() {},
         renderAssistantMarkdown: value => value, renderMathFormulas() {}, scrollChatToBottom() {},
+        renderStreamingAssistantMarkdown: (container, text) => { container.innerHTML = text; },
         beginAutoReadTurn() {}, getTextVoiceMessageKey: (chatId, index) => `text:${chatId}:${index}`, addTextVoiceButton() {},
         hideVoiceNotification() {}, showVoiceNotification() {}, renderChatHistory() {}, lucide: { createIcons() {} },
         sanitizeHtml: String,

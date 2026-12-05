@@ -109,6 +109,10 @@ app.whenReady().then(async () => {
         event(initial, { type: "response.reasoning_summary_text.delta", delta: "先阅读项目说明，再根据结果回答。" });
         delta(initial, "我先看一下");
         await until(async () => await streamText(main) === "我先看一下", "first text delta before response completes");
+        assert.deepEqual(await evaluate(main, "(() => {" +
+            "const span = document.querySelector('.agent-streaming-row .stream-text-fade');" +
+            "return [document.getElementById('stream-text-fade').checked, span?.textContent, span && getComputedStyle(span).animationName];" +
+            "})()"), [true, "我先看一下", "stream-text-fade-in"]);
         const read = tool("read_file_range", { path: "README.md", start_line: 1, end_line: 2 });
         delta(initial, "项目说明。\n" + read.slice(0, 5));
         await until(async () => await streamText(main) === "我先看一下项目说明。", "second delta without partial JSON");
@@ -221,10 +225,23 @@ app.whenReady().then(async () => {
         await cdp.sendCommand("CSS.enable");
         const { root } = await cdp.sendCommand("DOM.getDocument");
         const { nodeId } = await cdp.sendCommand("DOM.querySelector", { nodeId: root.nodeId, selector: ".agent-final-row .message-footer" });
+        const continueSelector = ".agent-final-row .message-footer .agent-continue-btn";
+        const continueStyle = property => evaluate(main, `getComputedStyle(document.querySelector(${JSON.stringify(continueSelector)}))[${JSON.stringify(property)}]`);
+        assert.equal(await continueStyle("opacity"), "0");
         await cdp.sendCommand("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover"] });
         await until(() => evaluate(main, "getComputedStyle(document.querySelector('.agent-final-row .message-footer .copy-icon-btn')).opacity === '1'"), "visible final copy and playback buttons");
+        assert.equal(await continueStyle("opacity"), "1");
+        assert.equal(await evaluate(main, `(() => {
+            const button = document.querySelector(${JSON.stringify(continueSelector)});
+            return button === button.parentElement.lastElementChild && button.textContent === '不是最终回复？';
+        })()`), true);
+        const { nodeId: continueNode } = await cdp.sendCommand("DOM.querySelector", { nodeId: root.nodeId, selector: continueSelector });
+        await cdp.sendCommand("CSS.forcePseudoState", { nodeId: continueNode, forcedPseudoClasses: ["hover"] });
+        assert.equal(await continueStyle("textDecorationThickness"), "2px");
         await capture(main, "AIUI-V10.3.0-Agent-final.png");
+        await cdp.sendCommand("CSS.forcePseudoState", { nodeId: continueNode, forcedPseudoClasses: [] });
         await cdp.sendCommand("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+        await until(async () => await continueStyle("opacity") === "0", "follow-up action hides with the toolbar");
 
         await evaluate(main, "window.electronAPI.openPreferences(); true");
         const prefs = await until(() => BrowserWindow.getAllWindows().find(win => /preferences=1/.test(win.webContents.getURL())), "preferences window");
@@ -234,6 +251,10 @@ app.whenReady().then(async () => {
             const input = document.getElementById('agent-message-insertion');
             return [input.value, ...Array.from(input.options, item => item.textContent)];
         })()`), ["queue", "排队发送（默认）", "打断发送"]);
+        assert.equal(await evaluate(prefs, "document.getElementById('stream-text-fade').checked"), true);
+        await evaluate(prefs, "document.getElementById('stream-text-fade').click()");
+        await until(() => evaluate(main, "document.body.classList.contains('stream-text-fade-disabled')"), "stream fade setting reaches the chat window");
+        assert.equal(await evaluate(main, "localStorage.getItem('stream_text_fade')"), "false");
         await sleep(200);
         await capture(prefs, "AIUI-V10.3.0-Agent-settings.png");
         await evaluate(prefs, `(() => {
@@ -255,6 +276,7 @@ app.whenReady().then(async () => {
         });
         writeDelta('{"path":"README.md","content":"replacement\\nsecond');
         await until(async () => await streamText(main) === "正在整理详细计划。", "interruptible preview");
+        assert.equal(await evaluate(main, "document.querySelector('.agent-streaming-row .stream-text-fade')"), null);
         await until(() => evaluate(main, "document.querySelector('.agent-streaming-tools .agent-tool-summary-text')?.textContent === 'Editing file README.md'"), "live file activity");
         const liveCounts = () => evaluate(main, "Array.from(document.querySelectorAll('.agent-streaming-tools .agent-round-summary .metric-roll-cell:first-child'), el => el.textContent)");
         await until(async () => (await liveCounts()).join(',') === '+2,−2', "live additions and removals");
@@ -333,14 +355,45 @@ app.whenReady().then(async () => {
         assert.equal(await evaluate(main, `[...document.querySelectorAll('.ai-content-area')].filter(area =>
             area.textContent.trim() === ${JSON.stringify(clarification)}).length`), 1);
 
-        await evaluate(main, "createNewChat(); AIUIMemory.setEnabled(true)");
+        const followupText = "Please continue any unfinished work, including required tests and verification. Use tool calls for the remaining steps. Only send a plain-text reply when all required work is complete and you are ready to give your final answer.";
+        await evaluate(main, `(() => {
+            const input = document.getElementById('user-input');
+            input.value = '保留当前草稿';
+            currentAttachments.push({name:'draft.txt', type:'text/plain', data:'draft', isText:true});
+            [...document.querySelectorAll(${JSON.stringify(continueSelector)})].at(-1).click();
+        })()`);
+        const followup = await request(14);
+        assert.deepEqual(followup.body.input.filter(item => item.content?.some(part => part.text === followupText)),
+            [{ role: "user", content: [{ type: "input_text", text: followupText }] }]);
+        assert.deepEqual(await evaluate(main, `(() => {
+            const last = chats.find(c => c.id === activeChatId).messages.at(-1);
+            return [last.role, last.content, last.attachments ?? null, document.getElementById('user-input').value, currentAttachments[0]?.name];
+        })()`), ["user", followupText, null, "保留当前草稿", "draft.txt"]);
+        finish(followup, [message("已完成剩余的验证。")]);
+        await until(() => evaluate(main, "!isGenerating && [...document.querySelectorAll('.agent-final-row .ai-content-area')].at(-1)?.textContent.includes('已完成剩余的验证。')"), "Agent continues after clicking the final response action");
+
+        await evaluate(main, "createNewChat(); clearAttachments(); AIUIMemory.setEnabled(true)");
         await send(main, "请帮我记住我喜欢四格缩进。");
-        const ordinary = await request(14);
+        const ordinary = await request(15);
         assert.match(ordinary.body.instructions, /explicit consent for that specific change/);
         assert.match(ordinary.body.instructions, /several meaningful sentences/);
-        finish(ordinary, [message("我会保留你偏好四格缩进这条设置。下次提供代码示例时，我会按这个格式排版。遇到已有代码风格的项目时，我也会参考项目内的约定。")],
+        await evaluate(main, "document.getElementById('stream-text-fade').click()");
+        const ordinaryAnswer = "我会保留你偏好四格缩进这条设置。下次提供代码示例时，我会按这个格式排版。遇到已有代码风格的项目时，我也会参考项目内的约定。";
+        delta(ordinary, ordinaryAnswer);
+        await until(() => evaluate(main, "document.querySelector('.ai-content-area .stream-text-fade')?.textContent.includes('四格缩进')"), "normal chat uses the same stream fade");
+        const backticks = String.fromCharCode(96).repeat(3);
+        const longCode = "const code = '" + "a".repeat(600) + "';";
+        finish(ordinary, [message(ordinaryAnswer + "\n\n" + backticks + "javascript\n" + longCode + "\n" + backticks)],
             { input_tokens: 123, output_tokens: 30, input_tokens_details: { cached_tokens: 100 } });
         await until(() => evaluate(main, "!isGenerating && document.querySelector('.ai-content-area')?.textContent.includes('四格缩进')"), "ordinary reply");
+        assert.equal(await evaluate(main, "document.querySelector('.agent-continue-btn')"), null);
+        assert.deepEqual(await evaluate(main, "(() => {" +
+            "const pre = document.querySelector('.ai-content-area pre'); const code = pre.querySelector('code');" +
+            "const scroller = [code, pre].find(el => el.scrollWidth > el.clientWidth);" +
+            "if (scroller) scroller.scrollLeft = 50;" +
+            "return [getComputedStyle(pre).scrollbarWidth, getComputedStyle(code).scrollbarWidth, scroller?.scrollLeft > 0," +
+            "Boolean(code.classList.contains('hljs') && pre.querySelector('.code-copy-btn'))];" +
+            "})()"), ["none", "none", true, true]);
         const usage = await evaluate(main, "electronAPI.getUsageStatistics(0)");
         assert.equal(usage.chat.input, 23);
         assert.equal(usage.chat.output, 30);

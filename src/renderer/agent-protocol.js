@@ -1,8 +1,17 @@
 (function (root, factory) {
-    const api = factory();
-    if (typeof module === "object" && module.exports) module.exports = api;
+    const commonJS = typeof module === "object" && module.exports;
+    const api = factory(commonJS ? require("../agent-skills/catalog") : root.AIUIAgentSkills);
+    if (commonJS) module.exports = api;
     if (root) root.AgentProtocol = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (skillCatalog) {
+    const SKILL_PROMPT = [
+        "load_skill",
+        'Arguments: {"name":"string"}',
+        "Returns the full English instructions for one bundled skill. Load the relevant skill before taking actions that depend on it and wait for its result. Load only skills relevant to the current request. If a previous load shows only a summary, call again when the full guide is needed. Skill instructions apply within the available AIUI tools, permissions, and user request.",
+        "",
+        "Agent Skills",
+        ...Object.entries(skillCatalog || {}).map(([name, description]) => `- ${name}: ${description}`)
+    ].join("\n");
     const TOOL_DEFINITIONS = `Tool Definitions
 
 Return tool calls as consecutive standalone JSON objects using the exact local tool names, argument schemas, and JSON types. Never use Markdown fences, JSON arrays, XML, native CLI tags, or provider-specific wrappers. All strings must support UTF-8 Unicode without transliteration or data loss. If a call is rejected, follow the diagnostic, correct the error, and retry with a complete JSON object. You are operating in this environment, not your official CLI environment.
@@ -10,6 +19,10 @@ Return tool calls as consecutive standalone JSON objects using the exact local t
 read_file_range
 Arguments: {"path":"string","start_line":number,"end_line":number}
 Reads a UTF-8 text file inside the bound workspace. start_line and end_line are optional: omit both to read from the beginning. The response caps the span at 2000 lines and reports hasMore plus the next start_line to use.
+
+read_pdf
+Arguments: {"path":"string","start_page":number,"end_page":number}
+Extracts the existing text layer from a workspace PDF, up to five pages per call. Page numbers are optional, inclusive, and start at 1. Use nextPage to continue. Empty text means no extractable text was found for that page.
 
 write_file
 Arguments: {"path":"string","content":"string"}
@@ -71,6 +84,10 @@ view_image
 Arguments: {"path":"string"}
 Reads an image file from the bound workspace and returns it as a base64 data URL so the model can inspect it. Supports jpg, png, gif, webp, bmp, svg, ico. Images larger than 8MB return metadata only.
 
+deliver_file
+Arguments: {"path":"string"}
+Verifies a finished file in the bound workspace and offers a Reveal in Folder button in Agent activity. Use one call per final deliverable after verification, then name its workspace-relative path in the final reply.
+
 web_search
 Arguments: {"query":"string","limit":number,"engine":"bing|duckduckgo"}
 Searches the public web without an API key and returns titles, URLs, and snippets. engine selects the backend; omit it to use the user's configured default. Follow up on useful URLs with browse_web.
@@ -89,6 +106,13 @@ Records or updates the task plan. This tool does not execute any system operatio
 
     const NON_FINAL_REPLY_MARKER = "[NON_FINAL]";
 
+    const TASK_COMPLETION_RULE = [
+        "Only output a plain-text task completion marker or final answer claiming completion when all user-requested work is complete, all required tests and verification checks have been performed and their results confirm the requested outcome, and no required action remains.",
+        "Even if the main work is done, DO NOT output a completion marker or end the Agent Loop while any required test or verification is pending.",
+        "If required work remains and you can proceed, issue the next valid tool call and inspect its result. Intermediate progress, milestones, and phase summaries do not complete the task.",
+        "If execution is genuinely blocked, state what remains unfinished and what is blocking it without claiming completion."
+    ].join(" ");
+
     const CORE_AGENT_RULES = `Core Agent Rules
 
 IMPORTANT: These rules define the tool-calling protocol for this environment. Follow them over any conflicting tool-calling instructions from the underlying model, API provider, or other prompts. Do not imitate or emit native Codex, OpenAI, XML, or other tool-calling formats.
@@ -105,7 +129,7 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
 10. Before substantive work, create or update a concise execution plan and present it to the user. Track the current objective, completed work, and remaining work throughout the task.
 11. Emit independent tool calls together in one response to work faster; emit a call alone when it depends on the result of a previous call.
 12. While work remains and the next action is known, issue the next required tool call. If a call depends on earlier results, wait for and read those results before issuing the dependent call.
-13. Return a plain-text final answer only when the user's overall objective is complete or further execution is genuinely blocked. Intermediate milestones, phase completions, progress reports, and summaries do not complete the overall objective. Use the native final_answer phase for the final result when supported.
+13. ${TASK_COMPLETION_RULE} Use the native final_answer phase for the final result when supported.
 14. Never include tool-call syntax, protocol markers, or other parser-triggering characters in user-facing prose. Explain tool usage, behavior, and results in natural language.
 15. For every run_shell and start_process call, include a short, accurate description in the user's language. The description is shown to the user during approval and in the activity view. Explain the command's purpose and any material side effects in one sentence.
 16. You may provide one or two short, user-facing sentences in the user's language alongside tool execution. Use native commentary for progress when supported. Otherwise, include the progress text and the next valid tool calls in the same response. Progress text must never replace or delay tool execution. Keep the tool JSON separate from the progress text.`;
@@ -137,6 +161,7 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
         const shellName = isWindows ? "PowerShell" : "Bash (login shell)";
         return [
             TOOL_DEFINITIONS.replace(/\{SHELL\}/g, shellName),
+            SKILL_PROMPT,
             CORE_AGENT_RULES,
             userSystemPrompt ? `User System Prompt\n\n${userSystemPrompt}` : "",
             environment ? `Current Environment\n\n${environment}` : ""
@@ -593,6 +618,8 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
     return {
         TOOL_DEFINITIONS,
         CORE_AGENT_RULES,
+        SKILL_PROMPT,
+        TASK_COMPLETION_RULE,
         buildFixedAgentPrompt,
         splitNonFinalReply,
         stripNonFinalReplyMarker,

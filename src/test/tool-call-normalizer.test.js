@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeToolCalls, parseAgentResponse, getAgentStreamingText, stripReasoningSections, extractToolCallEvidence, diagnoseToolCallResponse } = require("../renderer/tool-call-normalizer");
+const { normalizeToolCalls, parseAgentResponse, getAgentStreamingText, previewToolCalls, stripReasoningSections, extractToolCallEvidence, diagnoseToolCallResponse } = require("../renderer/tool-call-normalizer");
 
 const expected = { name: "read_file", arguments: { path: "test.txt" } };
 
@@ -27,6 +27,30 @@ test("a terminal response with a dangling call prefix is treated as malformed pr
     assert.equal(parseAgentResponse(truncated).hasMalformedToolCall, true);
     assert.equal(parseAgentResponse(`${complete}\n${truncated}`).hasMalformedToolCall, true);
     assert.equal(parseAgentResponse('这是一份 JSON 数据示例\n{"priority":1}').hasMalformedToolCall, false);
+});
+
+test("quoted tool examples stay in the answer and only a separate call is executable", () => {
+    const call = JSON.stringify({ tool_call: expected });
+    const fence = String.fromCharCode(96).repeat(3);
+    const example = ["Tool call example:", fence + "json", call, fence, "", "Inline: " + "\x60" + call + "\x60"].join("\n");
+    const reply = example + "\n\n" + call;
+    assert.equal(getAgentStreamingText(reply), example);
+    assert.deepEqual(previewToolCalls([], example), []);
+    assert.deepEqual(parseAgentResponse(reply).calls, [expected]);
+    assert.equal(parseAgentResponse(reply).text, example);
+});
+
+test("unfinished reasoning fences remain private and fenced tool arguments retain their literal text", () => {
+    const fence = String.fromCharCode(96).repeat(3);
+    const reasoning = fence + "analysis\nprivate reasoning";
+    assert.equal(getAgentStreamingText(reasoning), "");
+    assert.equal(parseAgentResponse(reasoning).text, "");
+    assert.equal(parseAgentResponse(reasoning + "\n" + fence + "\nAnswer").text, "Answer");
+    const content = "A Markdown file.\n" + fence + "javascript\nconst total = 3;\n" + fence;
+    const reply = "<｜DSML｜invoke name=\"write_file\"><｜DSML｜parameter name=\"path\">sample.md</｜DSML｜parameter>"
+        + "<｜DSML｜parameter name=\"content\" string=\"true\">" + content + "\n</｜DSML｜parameter></｜DSML｜invoke>";
+    assert.equal(parseAgentResponse(reply).calls[0]?.arguments.content, content);
+    assert.equal(parseAgentResponse(reply.replace("\n</｜DSML｜parameter>", "</｜DSML｜parameter>")).calls[0]?.arguments.content, content);
 });
 
 // Exact protocol shape captured from the live Agent's final update_plan reply.
@@ -319,7 +343,7 @@ test("does not expose malformed tool-call JSON as正文", () => {
     const parsed = parseAgentResponse('{"tool_call":{"name":"run_shell","arguments":{"command":"Get-ChildItem"}}');
     assert.deepEqual(parsed.calls, []);
     assert.equal(parsed.hasMalformedToolCall, true);
-    assert.equal(parsed.text, '{"tool_call":{"name":"run_shell","arguments":{"command":"Get-ChildItem"}}');
+    assert.equal(parsed.text, "");
 });
 
 test("preserves Unicode arguments including Chinese plan text", () => {

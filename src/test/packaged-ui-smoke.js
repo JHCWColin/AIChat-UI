@@ -10,7 +10,7 @@ const path = require("node:path");
 const { promisify } = require("node:util");
 const execFileAsync = promisify(execFile);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const exe = path.resolve(__dirname, "../../dist/win-unpacked/AIUI.exe");
+const exe = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname, "../../dist/win-unpacked/AIUI.exe");
 const artifacts = path.join(os.tmpdir(), "aiui-packaged-ui-" + process.pid);
 const profile = path.join(artifacts, "profile");
 

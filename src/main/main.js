@@ -4,6 +4,7 @@ const {
     ipcMain,
     dialog,
     session,
+    shell,
     Tray,
     Menu,
     globalShortcut,
@@ -25,6 +26,9 @@ const FishAudio = require("../shared/fish-audio");
 const { createDiskMemoryStore } = require("./user-memory-store");
 const { normalizeActivity: normalizeMemoryActivity } = require("../renderer/user-memory");
 const { AgentShellClient } = require("./agent-shell-client");
+const { describeAgentArtifact, revealAgentArtifact } = require("./agent-artifacts");
+const { loadAgentSkill } = require("./agent-skills");
+const { readAgentPdf } = require("./agent-pdf");
 const {
     AgentWorkspaceStore,
     readFileRange,
@@ -1209,11 +1213,22 @@ ipcMain.handle("agent:preview-write", async (event, chatId, filePath, content) =
     return null;
 });
 
+ipcMain.handle("agent:reveal-artifact", async (event, chatId, artifact) => {
+    if (!isMainSender(event) || event.senderFrame !== event.sender.mainFrame ||
+        event.senderFrame?.url.split(/[?#]/, 1)[0] !== pathToFileURL(path.join(__dirname, "..", "index.html")).href) {
+        return { success: false, error: "invalid Agent artifact request" };
+    }
+    const binding = await getAgentWorkspaceStore().get(chatId);
+    if (!binding.bound || !binding.exists) return { success: false, error: "bound workspace is unavailable" };
+    return revealAgentArtifact(binding.realPath || binding.path, artifact, target => shell.showItemInFolder(target));
+});
+
 ipcMain.handle("agent:execute-tool", async (event, request) => {
     if (!isMainSender(event)) throw new Error("非法的 Agent 工具请求");
     const source = request && typeof request === "object" ? request : {};
     const name = String(source.name || "");
     const args = source.arguments && typeof source.arguments === "object" ? source.arguments : {};
+    if (name === "load_skill") return loadAgentSkill(args.name);
     if (name === "web_search") {
         const result = await runAgentWebSearch(args);
         if (result.success) addUsageStatistics("agent", { webSearches: 1 });
@@ -1259,6 +1274,7 @@ ipcMain.handle("agent:execute-tool", async (event, request) => {
         return { success: false, error: "bound workspace is unavailable" };
     }
     if (name === "read_file_range") return readFileRange(binding.realPath || binding.path, args);
+    if (name === "read_pdf") return readAgentPdf(binding.realPath || binding.path, args);
     if (name === "write_file") return writeAgentFile(binding.realPath || binding.path, args);
     if (name === "edit_file") return editAgentFile(binding.realPath || binding.path, args);
     if (name === "multi_edit_file") return multiEditAgentFile(binding.realPath || binding.path, args);
@@ -1269,6 +1285,7 @@ ipcMain.handle("agent:execute-tool", async (event, request) => {
     if (name === "copy_path") return copyPath(binding.realPath || binding.path, args);
     if (name === "list_dir") return listDir(binding.realPath || binding.path, args);
     if (name === "grep_files") return grepFiles(binding.realPath || binding.path, args);
+    if (name === "deliver_file") return describeAgentArtifact(binding.realPath || binding.path, args);
     if (name === "view_image") {
         const result = await viewImage(binding.realPath || binding.path, args);
         const detail = String(args.detail || "medium").toLowerCase();

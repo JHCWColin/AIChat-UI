@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="vendor/material-darker.min.css">
     <script src="vendor/codemirror.min.js"></script>
     <script src="vendor/javascript.min.js"></script>
+    <script src="agent-skills/catalog.js"></script>
     <script src="renderer/agent-protocol.js"></script>
     <script src="renderer/tool-call-normalizer.js"></script>
     <script src="renderer/user-memory.js"></script>
@@ -3076,7 +3077,7 @@
             }
         }
 
-        #setup-guide-modal .setup-guide-gif {
+        #setup-guide-modal .setup-guide-image {
             display: block;
             width: 100%;
             max-height: 470px;
@@ -3466,6 +3467,17 @@
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="messages-square" class="w-[18px] h-[18px]" aria-hidden="true"></i>AI对话设置
                     </h3>
+                    <div class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div class="min-w-0">
+                            <label class="block text-sm font-medium text-gray-200" for="stream-text-fade">逐词淡入</label>
+                            <p class="text-xs text-gray-500 mt-1 leading-relaxed">接收回复时，让新出现的文字淡入。</p>
+                        </div>
+                        <label class="cloud-toggle shrink-0">
+                            <input type="checkbox" id="stream-text-fade" aria-label="逐词淡入" checked
+                                onchange="localStorage.setItem('stream_text_fade', String(this.checked)); refreshStreamTextFade()">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
                     <div class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex items-center justify-between gap-4">
                             <div class="min-w-0">
@@ -5300,7 +5312,9 @@
                 signal?.throwIfAborted();
                 const message = chat.messages[index];
                 if (!message || (message.agentDisplayOnly && !message.agentFinal)) continue;
-                let content = message.content || (message.contentRef && await window.getAgentStoredResult?.(message.contentRef)) || '';
+                let content = message.toolName === 'load_skill' && message.result?.success
+                    ? `Loaded skill: ${message.result.name}. Call load_skill again if the guide is still needed.`
+                    : message.content || (message.contentRef && await window.getAgentStoredResult?.(message.contentRef)) || '';
                 if (chat.agentEnabled && message.role === 'assistant') content = AgentProtocol.stripNonFinalReplyMarker(content);
                 if (message.role === 'user' && message.attachments?.length) {
                     const apiMessage = await buildSingleApiMessage(message, chat);
@@ -6596,6 +6610,7 @@
         let logRecords = loadLogRecords();
         window.addEventListener('storage', event => {
             if (event.storageArea !== localStorage) return;
+            if (event.key === 'stream_text_fade' || event.key === null) refreshStreamTextFade();
             if (event.key === 'log_records') logRecords = loadLogRecords();
             if (['developer_mode', 'log_level', 'record_logs'].includes(event.key)) {
                 developerModeEnabled = localStorage.getItem('developer_mode') === 'true';
@@ -6919,6 +6934,73 @@
 
         function getAgentDetailDefaultBehavior() {
             return localStorage.getItem('agent_detail_default_behavior') === 'expanded' ? 'expanded' : 'collapsed';
+        }
+
+        const STREAM_FADE_MS = 180;
+        const streamingMarkdownState = new WeakMap();
+
+        function refreshStreamTextFade() {
+            const enabled = localStorage.getItem('stream_text_fade') !== 'false';
+            document.getElementById('stream-text-fade').checked = enabled;
+            document.body.classList.toggle('stream-text-fade-disabled', !enabled);
+        }
+
+        function renderStreamingAssistantMarkdown(container, markdown, streaming = true) {
+            container.innerHTML = renderAssistantMarkdown(markdown);
+            if (!streaming) {
+                streamingMarkdownState.delete(container);
+                return;
+            }
+            const text = container.textContent;
+            const previous = streamingMarkdownState.get(container);
+            const ranges = [];
+            streamingMarkdownState.set(container, { text, ranges });
+            if (document.body.classList.contains('stream-text-fade-disabled') ||
+                matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+            const earlierText = previous?.text || '';
+            let prefix = 0;
+            while (prefix < earlierText.length && prefix < text.length && earlierText[prefix] === text[prefix]) prefix++;
+            if (/[\uDC00-\uDFFF]/.test(text[prefix] || '')) prefix--;
+            const now = performance.now();
+            for (const range of previous?.ranges || []) {
+                if (range.start < prefix && now - range.startedAt < STREAM_FADE_MS) {
+                    ranges.push({ ...range, end: Math.min(range.end, prefix) });
+                }
+            }
+            if (prefix < text.length) ranges.push({ start: prefix, end: text.length, startedAt: now });
+            if (!ranges.length) return;
+
+            // Markdown is rendered from the full reply on each update. Carry the
+            // start time of recent text across renders so its fade never restarts.
+            const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+            const updates = [];
+            let offset = 0;
+            let rangeIndex = 0;
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const start = offset;
+                offset += node.length;
+                while (rangeIndex < ranges.length && ranges[rangeIndex].end <= start) rangeIndex++;
+                if (rangeIndex === ranges.length) break;
+                if (ranges[rangeIndex].start >= offset || node.parentElement.closest('.katex, math, svg')) continue;
+                const fragment = document.createDocumentFragment();
+                let cursor = 0;
+                for (let i = rangeIndex; i < ranges.length && ranges[i].start < offset; i++) {
+                    const range = ranges[i];
+                    const from = Math.max(0, range.start - start);
+                    const to = Math.min(node.length, range.end - start);
+                    if (from > cursor) fragment.append(node.data.slice(cursor, from));
+                    const span = document.createElement('span');
+                    span.className = 'stream-text-fade';
+                    span.style.animationDelay = (range.startedAt - now) + 'ms';
+                    span.textContent = node.data.slice(from, to);
+                    fragment.append(span);
+                    cursor = to;
+                }
+                if (cursor < node.length) fragment.append(node.data.slice(cursor));
+                updates.push([node, fragment]);
+            }
+            for (const [node, fragment] of updates) node.replaceWith(fragment);
         }
 
         function renderThinkingText(element, text) {
@@ -7788,9 +7870,9 @@
             generatedImages = [], voiceRecordId = '', messageOptions = {}) {
             const wrapper = messageOptions.container || document.getElementById('messages-wrapper');
             const isAI = role === 'assistant';
-            const displayContent = isAI && messageOptions.agentMessage && window.AgentProtocol
-                ? AgentProtocol.stripToolCallsForDisplay(content)
-                : String(content || '');
+            const examples = isAI && messageOptions.agentMessage && !messageOptions.voiceMessage?.agentDisplayOnly
+                ? ToolCallNormalizer.protectAgentCodeExamples(content) : null;
+            const displayContent = examples ? examples.restore(AgentProtocol.stripToolCallsForDisplay(examples.text)) : String(content || '');
             if (isAI && messageOptions.agentMessage && content && !displayContent) return null;
             if (!messageOptions.container) window.endAgentActivityBlock?.();
             wrapper.querySelector(':scope > .chat-welcome')?.remove();
@@ -7897,6 +7979,21 @@
                     })();
                 } else {
                     addTextVoiceButton(footer, voiceMessage, voiceMessageKey);
+                }
+                if (messageOptions.agentMessage && messageOptions.agentFinal && displayContent) {
+                    const continueButton = document.createElement('button');
+                    continueButton.type = 'button';
+                    continueButton.className = 'message-icon-btn agent-continue-btn';
+                    continueButton.textContent = '不是最终回复？';
+                    continueButton.onclick = async () => {
+                        continueButton.disabled = true;
+                        try {
+                            await sendMessage({ agentFollowup: true });
+                        } finally {
+                            continueButton.disabled = false;
+                        }
+                    };
+                    footer.appendChild(continueButton);
                 }
                 contentCol.appendChild(footer);
                 renderMessageMemoryActivity(footer, messageOptions.memoryActivity);
@@ -9543,7 +9640,7 @@
         let firstModelUpdatePromptShown = 0;
         let setupGuidePage = 0;
         const setupGuidePages = [
-            ['应用简介', 'AIChat-UI 是一个本地优先的桌面 AI 工作台，支持多模型对话、Canvas 编码、语音聊天、桌面协作和 Agent Loop。所有会话与偏好默认保存在本机，适合个人开发与实验。', 'assets/guide/1.gif'],
+            ['应用简介', 'AIChat-UI 是一个本地优先的桌面 AI 工作台，支持多模型对话、Canvas 编码、语音聊天、桌面协作和 Agent Loop。所有会话与偏好默认保存在本机，适合个人开发与实验。', 'assets/guide/logo.png'],
             ['API 配置', '在这里填写服务商提供的 Base URL 与 API Key，并选择优先使用 Responses 还是 Chat Completions。最大 Token 限制可控制单次请求的预算；本页设置只有点击保存后才会写入并生效。', 'assets/guide/2.gif'],
             ['外观', '外观设置会立即应用到当前窗口：选择浅色或深色主题、强调色、界面字号和背景图片。按钮的高亮状态表示当前正在使用的选项。', 'assets/guide/3.gif'],
             ['上下文压缩', '当会话轮数较多时，应用可以按指定频次生成摘要，减少后续请求携带的上下文长度。你可以关闭自动压缩，或选择 10、15、20 轮以及摘要所用模型。', 'assets/guide/4.gif'],
@@ -9570,7 +9667,7 @@
                 setupGuidePage === 8 ? `${guideToggle('guide-math', mathRenderingEnabled, 'LaTeX 渲染', '开启后将数学公式、化学方程式渲染为排版结果；关闭后按原始文本显示。')}${guideToggle('guide-auto-update', autoUpdateEnabled, '自动检测更新', '仅 Setup 安装版会在启动时检查 GitHub Release；Portable 版本不会主动检查。')}` : '',
                 `</div>`
             ].join('');
-            c.innerHTML = `<div class="setup-guide-page"><h3 class="text-lg font-semibold mb-2">${page[0]}</h3><img src="${page[2]}" class="setup-guide-gif mb-3" alt="" onerror="this.remove()"><p class="setup-guide-description">${page[1]}</p>${blocks}</div>`;
+            c.innerHTML = `<div class="setup-guide-page"><h3 class="text-lg font-semibold mb-2">${page[0]}</h3><img src="${page[2]}" class="setup-guide-image mb-3" alt="" onerror="this.remove()"><p class="setup-guide-description">${page[1]}</p>${blocks}</div>`;
             if (setupGuidePage === 3) { const i = document.getElementById('guide-summary-interval'); if (i) i.value = String(autoSummaryInterval); const s = document.getElementById('guide-summary-model'); if (s) { renderModelOptions(s, textModelList.length ? textModelList : loadModelList()); s.value = localStorage.getItem('context_compaction_model') || DEFAULT_CONTEXT_COMPACTION_MODEL; } }
             if (setupGuidePage === 6) { const q = document.getElementById('guide-desktop-quality'); if (q) q.value = localStorage.getItem('desktop_image_quality') || 'balanced'; }
             if (setupGuidePage === 7) { const b = document.getElementById('guide-agent-detail'); if (b) b.value = getAgentDetailDefaultBehavior(); const t = document.getElementById('guide-agent-timeout'); if (t) t.value = localStorage.getItem('agent_shell_timeout_seconds') || '120'; const im = document.getElementById('guide-agent-image'); if (im) im.value = localStorage.getItem('agent_view_image_detail') || 'medium'; const se = document.getElementById('guide-agent-search-engine'); if (se) se.value = localStorage.getItem('agent_search_engine') === 'duckduckgo' ? 'duckduckgo' : 'bing'; }
@@ -10005,21 +10102,26 @@
             }));
         }
 
-        async function sendMessage() {
+        async function sendMessage({ agentFollowup = false } = {}) {
             if (document.body.inert || (contextCompactionRunning && !window.isAgentTaskRunning?.())) return;
-            const input = document.getElementById('user-input');
-            const text = input.value.trim();
-            if (!text && currentAttachments.length === 0) return;
+            const text = agentFollowup
+                ? 'Please continue any unfinished work, including required tests and verification. Use tool calls for the remaining steps. Only send a plain-text reply when all required work is complete and you are ready to give your final answer.'
+                : document.getElementById('user-input').value.trim();
+            if (!text && (agentFollowup || currentAttachments.length === 0)) return;
             const chat = chats.find(c => c.id === activeChatId);
-            if (!chat) return;
+            if (!chat || (agentFollowup && !chat.agentEnabled)) return;
             const compactCommand = text.match(/^\/compact(?:\s+([\s\S]*))?$/i);
             if (compactCommand) {
                 resetInputState();
                 await requestManualCompaction(compactCommand[1]?.trim() || '');
                 return;
             }
+            if (!isGenerating && chat.agentEnabled && typeof ensureAgentWorkspaceAvailable === 'function'
+                && !(await ensureAgentWorkspaceAvailable(chat))) return;
+            if (chat.id !== activeChatId) return;
             if (isGenerating) {
-                if (window.queueAgentUserMessage?.(chat, text, getComposerAttachments())) {
+                const queued = window.queueAgentUserMessage?.(chat, text, agentFollowup ? [] : getComposerAttachments());
+                if (queued && !agentFollowup) {
                     resetInputState();
                     clearAttachments();
                 }
@@ -10027,9 +10129,6 @@
             }
             const model = document.getElementById('model-select').value;
             if (apiSettingsDirty) { markApiSettingsDirty(); }
-            if (chat.agentEnabled && typeof ensureAgentWorkspaceAvailable === 'function' && !(await ensureAgentWorkspaceAvailable(chat))) {
-                return;
-            }
             if (isImageMode) {
                 if (chat.agentEnabled) {
                     showVoiceNotification('Agent 会话不能使用图像生成或编辑模式', true, 3000);
@@ -10077,7 +10176,7 @@
                 role: 'user',
                 content: actualMessage
             };
-            const attachmentsToSend = [...currentAttachments];
+            const attachmentsToSend = agentFollowup ? [] : [...currentAttachments];
             if (attachmentsToSend.length > 0) userMsg.attachments = getComposerAttachments();
             chat.messages.push(userMsg);
             chat.updatedAt = Date.now();
@@ -10085,8 +10184,10 @@
                 voiceMessage: userMsg,
                 voiceMessageKey: getTextVoiceMessageKey(chat.id, chat.messages.length - 1)
             });
-            resetInputState();
-            clearAttachments();
+            if (!agentFollowup) {
+                resetInputState();
+                clearAttachments();
+            }
             updateCanvasPanelForChat(chat);
             renderChatHistory();
             saveChatsToStorage();
@@ -10734,6 +10835,7 @@
             document.body.classList.add(`font-size-${currentFontSize}`);
             lucide.createIcons();
             document.getElementById('sys-prompt').value = systemPrompt;
+            refreshStreamTextFade();
             refreshMemorySettings();
             window.electronAPI?.onMemoryChanged?.(() => {
                 refreshMemorySettings();
@@ -11278,10 +11380,10 @@
                     let sawSSEEvent = false;
                     const seenStreamEvents = new Set();
                     const messageBlockTypes = new Map();
-                    const renderLiveContent = () => {
+                    const renderLiveContent = streaming => {
                         if (rawFullContent) activity?.replying();
                         autoRead?.update({ role: 'assistant', content: rawFullContent }, voiceMessageKey, false);
-                        contentArea.innerHTML = renderAssistantMarkdown(rawFullContent);
+                        renderStreamingAssistantMarkdown(contentArea, rawFullContent, streaming);
                         if (!contentArea.innerHTML.trim() && rawFullContent.trim()) {
                             contentArea.innerHTML = renderAssistantMarkdown(rawFullContent);
                         }
@@ -11295,7 +11397,7 @@
                         if (visible === rawFullContent) return false;
                         rawFullContent = visible;
                         receivedAny = true;
-                        renderLiveContent();
+                        renderLiveContent(streaming);
                         return true;
                     };
                     const applyStreamPayload = (payload, eventType = '', eventId = '') => {
@@ -11326,7 +11428,7 @@
                         thinkingContent = nextThinking;
                         if (thinkingChanged) activity?.update(thinkingContent);
                         const contentChanged = (update.contentDelta || update.contentSnapshot)
-                            && applyVisibleContent(update.contentDelta, update.contentSnapshot);
+                            && applyVisibleContent(update.contentDelta, update.contentSnapshot, !nonStreamingPayload);
                         return thinkingChanged || contentChanged;
                     };
                     const processSSEBlock = block => {
