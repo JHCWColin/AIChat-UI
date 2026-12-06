@@ -57,7 +57,7 @@
     }
     function showProgress(text, value) {
         if (islandDismissed) return;
-        if (islandStage.textContent !== text) islandStage.textContent = text;
+        I18N.bind(islandStage, 'textContent', text);
         if (value == null) islandProgress.removeAttribute('value');
         else islandProgress.value = Math.max(islandProgress.value, Math.floor(value));
         island.hidden = false;
@@ -482,7 +482,7 @@
             await saveHistory(account, entry);
             checkScope(account);
             if (worked || manual) {
-                if (!islandDismissed) notify('云端同步成功');
+                if (!islandDismissed) notify(I18N.t("云端同步成功"));
             }
             attempt = 0;
             affected.clear();
@@ -505,7 +505,7 @@
             catch (storageError) { console.warn('无法保存同步历史', storageError); }
             if (account !== owner || paused) return;
             report('failed', message, true);
-            if (!islandDismissed) notify('云端同步失败，点击会话云图标或打开账号查看详情', true);
+            if (!islandDismissed) notify(I18N.t("云端同步失败，点击会话云图标或打开账号查看详情"), true);
         }
     }
 
@@ -587,7 +587,7 @@
     function openChat(chat) {
         if (opening && openingChatId === chat.id) return opening;
         if (!owner || chat.cloudOwner !== owner || paused || accountChanging) {
-            notify('请登录此会话所属的溶液云账号后再打开', true);
+            notify(I18N.t("请登录此会话所属的溶液云账号后再打开"), true);
             return Promise.resolve(false);
         }
         const account = owner;
@@ -686,7 +686,7 @@
     function onStatus(status) {
         accountChanging = status.changingAccount;
         const label = document.getElementById('account-label');
-        label.textContent = status.user?.nickname || '未登录';
+        label.textContent = status.user?.nickname || I18N.t("未登录");
         label.title = label.textContent;
         if (thumbnailSource !== status.user?.avatar) {
             thumbnailSource = status.user?.avatar;
@@ -722,7 +722,7 @@
         button.type = 'button';
         button.className = 'chat-cloud-status';
         button.dataset.phase = status;
-        button.title = status === 'failed' ? name + '：' + failure : name;
+        button.title = status === 'failed' ? I18N.t(name) + ' · ' + I18N.message(failure) : I18N.t(name);
         button.setAttribute('aria-label', button.title);
         button.innerHTML = '<i data-lucide="' + { ok: 'cloud', remote: 'cloud-download', running: 'cloud-upload', failed: 'cloud-alert', excluded: 'cloud-off' }[status] + '"></i>';
         button.onclick = () => status === 'remote' ? switchChat(chat.id, { fromHistory: true }) : void api.openAccount();

@@ -1,0 +1,7 @@
+html[data-i18n-pending] body {
+    visibility: hidden;
+}
+
+span[data-i18n]:not([class], [id], [hidden]) {
+    display: contents;
+}

@@ -29,7 +29,7 @@
         document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#1b1f1c' : '#fafaf8';
         document.querySelectorAll('.theme-toggle').forEach(button => {
             button.textContent = theme === 'dark' ? '☼' : '◐';
-            button.title = theme === 'dark' ? '切换亮色主题' : '切换暗色主题';
+            button.title = theme === 'dark' ? I18N.t("切换亮色主题") : I18N.t("切换暗色主题");
             button.setAttribute('aria-label', button.title);
         });
     }
@@ -57,7 +57,7 @@
         html(token) { return escapeHtml(token.text); },
         image(token) {
             const href = safeLink(token.href);
-            const label = `图片：${token.text || '查看图片'}`;
+            const label = I18N.t('图片：{}', token.text || I18N.t('查看图片'));
             return href ? `<a class="image-reference" href="${escapeHtml(href)}">${escapeHtml(label)}</a>` : escapeHtml(label);
         }
     } });
@@ -91,14 +91,16 @@
                 headers: { ...(data ? { 'Content-Type': 'application/json' } : {}), ...(method !== 'GET' && csrfToken ? { 'X-Gateway-CSRF': csrfToken } : {}) },
                 ...(data ? { body: JSON.stringify(data) } : {})
             });
+            const locale = response.headers.get('Content-Language');
+            if (locale) I18N.useLocale(locale);
             const body = await response.json().catch(() => ({}));
             if (!response.ok) {
-                const error = new Error(body.error || body.message || `连接失败（${response.status}）`);
+                const error = new Error(I18N.message(body.error || body.message) || I18N.t('连接失败（{}）', response.status));
                 error.status = response.status; error.code = body.code; throw error;
             }
             return body;
         } catch (error) {
-            if (error.name === 'AbortError') throw new Error('连接超时，正在等待电脑端响应。');
+            if (error.name === 'AbortError') throw new Error(I18N.t("连接超时，正在等待电脑端响应。"));
             throw error;
         } finally { clearTimeout(timer); }
     }
@@ -110,7 +112,7 @@
         $('access-code').value = '';
         $('message-input').value = ''; updateInput();
         $('login-error').hidden = !message; setText('login-error', message);
-        $('login-button').disabled = false; setText('login-button', '验证并连接 →');
+        $('login-button').disabled = false; setText('login-button', I18N.t("验证并连接 →"));
     }
     function updateSession(data) {
         if (data.device) device = data.device;
@@ -118,11 +120,12 @@
         interval = pollInterval(data.pollIntervalMs);
         const writable = Boolean(device?.canWrite ?? (device?.role === 'write' && data.allowWrite !== false));
         $('permission-badge').classList.toggle('writable', writable);
-        setText('permission-badge', writable ? '可写' : '只读');
+        setText('permission-badge', writable ? I18N.t("可写") : I18N.t("只读"));
         $('readonly-notice').hidden = writable;
         $('message-form').hidden = !writable;
         if (!writable) { pendingMessage = null; $('message-input').value = ''; updateInput(); }
-        $('device-label').title = `${device?.name || '当前设备'} · ${writable ? '可追加消息' : '只读监看'} · 所有 AI 请求均由电脑端完成`;
+        $('device-label').title = I18N.t('{} · {} · 所有 AI 请求均由电脑端完成',
+            device?.name || I18N.t('当前设备'), I18N.t(writable ? '可追加消息' : '只读监看'));
         $('permission-badge').title = $('device-label').title;
         updateComposer();
     }
@@ -136,7 +139,7 @@
     }
     function setConnection(ok, message = '') {
         const element = $('connection-state'); element.classList.toggle('error', !ok);
-        element.replaceChildren(document.createElement('i'), document.createTextNode(ok ? '已连接' : '重连中'));
+        element.replaceChildren(document.createElement('i'), document.createTextNode(ok ? I18N.t("已连接") : I18N.t("重连中")));
         $('connection-error').hidden = !message; setText('connection-error', message);
     }
     async function poll(generation) {
@@ -153,9 +156,9 @@
             setConnection(true); updateSyncTime();
         } catch (error) {
             if (generation !== pollGeneration) return;
-            if (error.status === 401 || error.status === 403) { showLogin(error.status === 403 ? '此设备已被电脑端强制下线或阻止。请在电脑端解除后重新连接。' : '登录已失效，请重新输入访问码。'); return; }
+            if (error.status === 401 || error.status === 403) { showLogin(error.status === 403 ? I18N.t("此设备已被电脑端强制下线或阻止。请在电脑端解除后重新连接。") : I18N.t("登录已失效，请重新输入访问码。")); return; }
             failed = true;
-            setConnection(false, '暂时无法连接电脑端，正在自动重试。请确认网关仍在运行，且两台设备处于同一局域网。');
+            setConnection(false, I18N.t("暂时无法连接电脑端，正在自动重试。请确认网关仍在运行，且两台设备处于同一局域网。"));
             updateComposer();
         } finally {
             if (device && generation === pollGeneration) pollTimer = setTimeout(() => poll(generation), failed ? 1500 : Math.max(100, interval - (Date.now() - started)));
@@ -163,8 +166,8 @@
     }
     function emptyConversation() {
         const empty = document.createElement('div'); empty.className = 'conversation-empty';
-        const heading = document.createElement('h2'); heading.textContent = '等待电脑端的当前会话';
-        const copy = document.createElement('p'); copy.textContent = '在电脑端打开 Agent 会话后自动同步。';
+        const heading = document.createElement('h2'); I18N.bind(heading, "textContent", "等待电脑端的当前会话");
+        const copy = document.createElement('p'); I18N.bind(copy, "textContent", "在电脑端打开 Agent 会话后自动同步。");
         empty.append(heading, copy); return empty;
     }
     function messageKind(message) {
@@ -194,14 +197,15 @@
             });
         } else {
             const header = document.createElement('div'); header.className = 'message-header';
-            header.textContent = kind === 'user' ? '你' : 'Agent';
+            if (kind === 'user') I18N.bind(header, 'textContent', '你');
+            else header.textContent = 'Agent';
             const content = document.createElement('div'); content.className = 'message-content';
             row.append(header, content);
         }
         return row;
     }
     function updateMessage(row, message) {
-        const signature = JSON.stringify(message);
+        const signature = JSON.stringify([I18N.getLocale(), message]);
         if (renderedMessages.get(row) === signature) return;
         renderedMessages.set(row, signature);
         const kind = messageKind(message);
@@ -215,17 +219,22 @@
             const body = row.querySelector('.tool-body');
             const time = row.querySelector('.tool-time');
             if (kind === 'thinking') {
-                title.textContent = message.status === 'running' ? '思考中' : '思考';
+                title.textContent = message.status === 'running' ? I18N.t("思考中") : I18N.t("思考");
                 preview.textContent = '';
                 const lines = text.split(/\r?\n/);
-                body.textContent = lines.length > 6 && !/省略/.test(text)
-                    ? `${lines.slice(0, 3).join('\n')}\n… 已省略 ${lines.length - 6} 行 …\n${lines.slice(-3).join('\n')}` : text;
-                if (Number(message.omittedLines) > 0 && !/省略/.test(body.textContent)) {
-                    body.textContent = `${lines.slice(0, 3).join('\n')}\n… 已省略 ${Math.floor(message.omittedLines)} 行 …\n${lines.slice(3).join('\n')}`;
-                }
-                time.textContent = Number.isFinite(message.durationMs) ? `${Math.max(0, Math.round(message.durationMs / 1000))} 秒` : '';
+                const marker = Math.floor(Number(message.omittedLines));
+                const hasOmission = marker > 0 && lines[3] === `…省略 ${marker} 行…`;
+                const clipped = lines.includes('…（思考摘要过长，已省略中间部分）…');
+                const omitted = hasOmission ? marker : Math.max(marker || 0, lines.length - 6);
+                if (clipped) body.textContent = text.replace('\n…（思考摘要过长，已省略中间部分）…\n',
+                    '\n' + I18N.t('…（思考摘要过长，已省略中间部分）…') + '\n');
+                else if (omitted > 0) {
+                    body.textContent = [lines.slice(0, 3).join('\n'), I18N.t('…省略 {} 行…', omitted),
+                        (hasOmission ? lines.slice(4) : lines.slice(-3)).join('\n')].join('\n');
+                } else body.textContent = text === '正在思考…' && message.status === 'running' ? I18N.t('正在思考…') : text;
+                time.textContent = Number.isFinite(message.durationMs) ? I18N.t("{} 秒", (Math.max(0, Math.round(message.durationMs / 1000)))) : '';
             } else {
-                title.textContent = text || '使用工具';
+                title.textContent = I18N.t(text || '使用工具');
                 const detail = String(message.detail || '');
                 const name = String(message.toolName || '');
                 preview.textContent = [name, detail.split(/\r?\n/)[0]].filter(Boolean).join(' · ');
@@ -240,7 +249,7 @@
         }
     }
     function renderMessages(messages) {
-        const signature = JSON.stringify(messages);
+        const signature = JSON.stringify([I18N.getLocale(), messages]);
         if (signature === transcriptSignature) return;
         transcriptSignature = signature;
         const container = $('messages');
@@ -273,13 +282,18 @@
         if (previousChat && previousChat !== next?.chatId) {
             $('message-input').value = ''; pendingMessage = null; updateInput();
             transcriptSignature = ''; messageElements.clear(); $('messages').replaceChildren(); followLatest = true;
-            sendResult('电脑端已切换会话，草稿已清空。');
+            sendResult(I18N.t("电脑端已切换会话，草稿已清空。"));
         }
         const active = Boolean(next?.agentEnabled && next?.chatId);
-        setText('session-title', active ? next.title || 'Agent 会话' : '等待电脑端会话');
+        setText('session-title', active ? next.title || I18N.t("Agent 会话") : I18N.t("等待电脑端会话"));
         $('session-title').title = $('session-title').textContent;
-        setText('activity-title', !active ? '等待当前会话' : next.running ? 'Agent 正在运行' : '等待下一轮任务');
-        setText('activity-detail', !active ? '等待电脑端打开 Agent 会话' : `${next.activity || (next.running ? '正在处理任务' : '等待下一轮任务')}${next.queuedCount ? ` · ${next.queuedCount} 条消息待处理` : ''}`);
+        setText('activity-title', !active ? I18N.t("等待当前会话") : next.running ? I18N.t("Agent 正在运行") : I18N.t("等待下一轮任务"));
+        const [activity, ...detail] = String(next?.activity || '').split(' · ');
+        setText('activity-detail', !active ? I18N.t('等待电脑端打开 Agent 会话') : [
+            I18N.t(activity || (next.running ? '正在处理任务' : '等待下一轮任务')),
+            ...detail,
+            next.queuedCount ? I18N.t('{} 条消息待处理', next.queuedCount) : ''
+        ].filter(Boolean).join(' · '));
         $('activity-detail').title = $('activity-detail').textContent;
         renderMessages(active && Array.isArray(next.messages) ? next.messages : []);
         updateComposer();
@@ -289,7 +303,7 @@
         const writable = Boolean(device?.canWrite ?? device?.role === 'write');
         $('message-input').disabled = !available || !writable || sending;
         $('send-button').disabled = !available || !writable || sending || !$('message-input').value.trim();
-        $('message-input').placeholder = !available ? '等待电脑端活动的 Agent 会话…' : snapshot.running ? '追加消息，Agent 将在下一步处理…' : '发送消息，继续下一轮任务…';
+        $('message-input').placeholder = !available ? I18N.t("等待电脑端活动的 Agent 会话…") : snapshot.running ? I18N.t("追加消息，Agent 将在下一步处理…") : I18N.t("发送消息，继续下一轮任务…");
     }
     function updateInput() {
         const input = $('message-input');
@@ -299,7 +313,7 @@
     function scrollLatest() { const container = $('messages'); container.scrollTop = container.scrollHeight; followLatest = true; $('scroll-latest').hidden = true; }
     function updateSyncTime() {
         const seconds = lastSync ? Math.max(0, Math.floor((Date.now() - lastSync) / 1000)) : null;
-        setText('last-sync', seconds === null ? '正在同步' : seconds < 3 ? '刚刚同步' : `${seconds} 秒前同步`);
+        setText('last-sync', seconds === null ? I18N.t("正在同步") : seconds < 3 ? I18N.t("刚刚同步") : I18N.t("{} 秒前同步", (seconds)));
     }
     function sendResult(message, error = false) {
         clearTimeout(resultTimer); setText('send-result', message); $('send-result').className = error ? 'send-result error' : 'send-result'; $('send-result').hidden = false;
@@ -312,17 +326,17 @@
     }
     $('login-form').addEventListener('submit', async event => {
         authGeneration += 1;
-        event.preventDefault(); $('login-button').disabled = true; setText('login-button', '正在验证…'); $('login-error').hidden = true;
+        event.preventDefault(); $('login-button').disabled = true; setText('login-button', I18N.t("正在验证…")); $('login-error').hidden = true;
         try {
             const data = await request('/api/login', { method: 'POST', data: { code: $('access-code').value.trim(), deviceName: $('device-name').value.trim() } });
             showWorkspace(data);
         } catch (error) { setText('login-error', error.message); $('login-error').hidden = false; }
-        finally { $('login-button').disabled = false; setText('login-button', '验证并连接 →'); }
+        finally { $('login-button').disabled = false; setText('login-button', I18N.t("验证并连接 →")); }
     });
     $('logout-button').addEventListener('click', async () => {
         $('logout-button').disabled = true;
-        try { await request('/api/logout', { method: 'POST', data: {} }); showLogin('已断开连接。'); }
-        catch (error) { if (error.status === 401 || error.status === 403) showLogin('连接已失效。'); else { setConnection(false, '断开连接失败，请重试；电脑端也可以强制下线此设备。'); } }
+        try { await request('/api/logout', { method: 'POST', data: {} }); showLogin(I18N.t("已断开连接。")); }
+        catch (error) { if (error.status === 401 || error.status === 403) showLogin(I18N.t("连接已失效。")); else { setConnection(false, I18N.t("断开连接失败，请重试；电脑端也可以强制下线此设备。")); } }
         finally { $('logout-button').disabled = false; }
     });
     $('message-form').addEventListener('submit', async event => {
@@ -338,34 +352,42 @@
             if (!device || snapshot?.chatId !== chatId) return;
             if ($('message-input').value.trim() === text) { $('message-input').value = ''; updateInput(); }
             if (pendingMessage === message) pendingMessage = null;
-            sendResult(result.queued ? '已发送到电脑端，等待 Agent 处理。' : '已发送到电脑端。');
+            sendResult(result.queued ? I18N.t("已发送到电脑端，等待 Agent 处理。") : I18N.t("已发送到电脑端。"));
             followLatest = true;
         } catch (error) {
-            if (error.status === 401) { showLogin('登录已失效，请重新输入访问码。'); return; }
+            if (error.status === 401) { showLogin(I18N.t("登录已失效，请重新输入访问码。")); return; }
             if (error.status === 403) {
                 // A role downgrade may reject writing while the monitoring session remains valid.
-                try { const session = await request('/api/session'); if (!session.authenticated) { showLogin('连接已失效。'); return; } updateSession(session); }
-                catch { showLogin('此设备已被电脑端强制下线。'); return; }
+                try { const session = await request('/api/session'); if (!session.authenticated) { showLogin(I18N.t("连接已失效。")); return; } updateSession(session); }
+                catch { showLogin(I18N.t("此设备已被电脑端强制下线。")); return; }
             }
             if (error.status && error.status < 500) pendingMessage = null;
-            sendResult(`${error.message}${!error.status ? ' 可再次发送重试，相同消息不会重复提交。' : ''}`, true);
+            sendResult(`${error.message}${!error.status ? " " + I18N.t("可再次发送重试，相同消息不会重复提交。") : ''}`, true);
         } finally { sending = false; updateComposer(); }
     });
     $('message-input').addEventListener('input', updateInput);
     $('message-input').addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) { event.preventDefault(); $('message-form').requestSubmit(); } });
     $('messages').addEventListener('scroll', () => { const container = $('messages'); followLatest = container.scrollHeight - container.scrollTop - container.clientHeight < 70; $('scroll-latest').hidden = followLatest; }, { passive: true });
     $('scroll-latest').addEventListener('click', scrollLatest);
+    document.addEventListener('aiui:localechange', () => {
+        applyTheme();
+        if (device) {
+            updateSession({ device, pollIntervalMs: interval });
+            renderSnapshot(snapshot);
+            updateSyncTime();
+        }
+    });
     window.addEventListener('resize', () => { if (followLatest) scrollLatest(); });
     window.addEventListener('pageshow', event => { if (event.persisted && device) { clearTimeout(pollTimer); pollGeneration += 1; poll(pollGeneration); } });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && device) { clearTimeout(pollTimer); pollGeneration += 1; poll(pollGeneration); } });
     setInterval(() => { if (device) { updateSyncTime(); updateComposer(); } }, 1000);
     const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-    $('device-name').value = isMobile ? '我的手机' : '我的浏览器';
+    $('device-name').value = isMobile ? I18N.t("我的手机") : I18N.t("我的浏览器");
     const initialAuthGeneration = authGeneration;
     request('/api/session').then(data => {
         if (initialAuthGeneration !== authGeneration) return;
         if (data.authenticated) showWorkspace(data); else showLogin();
     }).catch(error => {
-        if (initialAuthGeneration === authGeneration) showLogin(error.status === 403 ? '此设备已被电脑端阻止，请先在电脑端解除。' : '无法连接网关，请确认电脑端网关仍在运行。');
+        if (initialAuthGeneration === authGeneration) showLogin(error.status === 403 ? I18N.t("此设备已被电脑端阻止，请先在电脑端解除。") : I18N.t("无法连接网关，请确认电脑端网关仍在运行。"));
     });
 })();

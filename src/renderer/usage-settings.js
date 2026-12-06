@@ -183,9 +183,9 @@
         if (!daily) return;
         const groupSize = daily.length > 90 ? Math.ceil(daily.length / 90) : 1;
         const grouped = mode === 'chart' && groupSize > 1;
-        dailyHeading.textContent = grouped ? '分段 Token 用量' : '每日 Token 用量';
+        dailyHeading.textContent = grouped ? I18N.t("分段 Token 用量") : I18N.t("每日 Token 用量");
         dailyDescription.textContent = `${periodLabel()}各模式的输入与输出 Token，含缓存`
-            + (grouped ? `。每柱最多汇总 ${groupSize} 天。` : '');
+            + (grouped ? I18N.t("。每柱最多汇总 {} 天。", (groupSize)) : '');
         if (mode === 'table') {
             dailyContent.replaceChildren(makeTable(daily));
             return;
@@ -211,8 +211,8 @@
             }
         } catch (_) {
             if (id !== request) return;
-            cards.textContent = '暂时无法读取本机统计。';
-            if (!daily) dailyContent.textContent = '暂时无法读取每日用量。';
+            I18N.bind(cards, "textContent", "暂时无法读取本机统计。");
+            if (!daily) I18N.bind(dailyContent, "textContent", "暂时无法读取每日用量。");
         }
     }
     periods.addEventListener('click', event => {

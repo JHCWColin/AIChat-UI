@@ -4,7 +4,7 @@
 <h2 align="center">Your Next Gen Vibe Coding Toolkit</h2>
 
 <p align="center">
-  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.2.0"><img src="https://img.shields.io/badge/version-V11.2.0-blue" alt="Version"></a>
+  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.2.1"><img src="https://img.shields.io/badge/version-V11.2.1-blue" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License"></a>
 </p>
 

@@ -16,15 +16,24 @@ app.setPath("userData", path.join(testDirectory, "user-data"));
 app.disableHardwareAcceleration();
 let mainWindow;
 let rendererReady = false;
+let locale = "zh-CN";
 const errors = [];
 const integration = registerAgentGateway({
     app, BrowserWindow, ipcMain,
     getMainWindow: () => mainWindow,
     isMainSender: event => event.sender === mainWindow?.webContents,
     isRendererReady: () => rendererReady,
-    hasConversationWindow: () => false
+    hasConversationWindow: () => false,
+    getLocale: () => locale
 });
 ipcMain.on("renderer:ready", () => { rendererReady = true; });
+ipcMain.on("cloud:large-history", event => { event.returnValue = { value: null }; });
+ipcMain.on("tokenizer:config-sync", event => { event.returnValue = null; });
+ipcMain.handle("appearance:get", () => ({ theme: "light", accent: "#10b981" }));
+ipcMain.handle("app:get-version", () => app.getVersion());
+ipcMain.handle("agent:notify", () => false);
+ipcMain.handle("context:count", () => null);
+ipcMain.handle("cloud:status", () => ({ sync: { history: [] } }));
 ipcMain.handle("app:get-update-log", () => "## V8.1.0 Release · 2026-10-31\n\n- Agent 网关");
 ipcMain.handle("agent:get-command-settings", () => ({ defaults: [], additions: [] }));
 ipcMain.handle("agent:get-workspace", () => ({ bound: true, exists: true, path: testDirectory, environment: "Windows test workspace" }));
@@ -106,11 +115,14 @@ app.whenReady().then(async () => {
             currentAttachments = [{ name: "LOCAL_ATTACHMENT", isText: true, data: "PRIVATE_ATTACHMENT" }];
             localStorage.setItem("api_key", "PRIVATE_API_KEY");
             localStorage.setItem("request_endpoint", "/chat/completions");
+            localStorage.setItem("agent_message_insertion", "queue");
             window.__gatewayModelBodies = [];
-            window.fetch = async (_url, options) => {
-                window.__gatewayModelBodies.push(JSON.parse(options.body));
+            fetchEndpointWithFallback = async (body, endpoint, _signal, options) => {
+                const base = buildRequestPayloadForEndpoint(body, endpoint);
+                const requestBody = options?.decorateRequest?.(base, endpoint) || base;
+                window.__gatewayModelBodies.push(requestBody);
                 const index = window.__gatewayModelBodies.length;
-                return new Response(new ReadableStream({ start(controller) {
+                const response = new Response(new ReadableStream({ start(controller) {
                     const encoder = new TextEncoder();
                     controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: "先验证请求格式\n核对当前会话\n分析运行条件\n实时中间步骤一\n实时中间步骤二\n准备处理消息\n正在运行验证\n实时思考末行" } }] })}\n\n`));
                     const finish = () => {
@@ -121,6 +133,7 @@ app.whenReady().then(async () => {
                     if (index === 1) window.__finishGatewayModel = finish;
                     else finish();
                 } }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+                return { response, endpoint, requestBody, requestDecorated: Boolean(options?.decorateRequest) };
             };
         });
         await evaluate(mainWindow, () => window.electronAPI.openAgentGateway());
@@ -154,6 +167,7 @@ app.whenReady().then(async () => {
         await mobile.loadURL(`http://127.0.0.1:${port}`);
         await until(() => releaseInitialSession, "delayed initial anonymous session");
         await until(() => evaluate(mobile, () => !document.getElementById("login-button").disabled), "login page");
+        assert.equal(await evaluate(mobile, () => document.querySelector("h1").textContent), "连接桌面 Agent");
         const loginImage = await capture(mobile, "remote-login-mobile.png");
         await evaluate(mobile, code => {
             document.getElementById("device-name").value = "测试手机";
@@ -175,6 +189,12 @@ app.whenReady().then(async () => {
         const remoteText = await evaluate(mobile, () => document.body.innerText);
         for (const secret of ["SECOND_COMMAND_SECRET", "SECRET_OUTPUT", "SECRET_TOOL_RESULT", "PRIVATE_TOOL_ARGUMENT", "HIDDEN_PROTOCOL_SECRET", "PRIVATE_API_KEY", "PRIVATE_ATTACHMENT"]) assert(!remoteText.includes(secret), secret);
         assert(remoteText.includes("运行指令"));
+        locale = "en";
+        await until(() => evaluate(mobile, () => document.documentElement.lang === "en"
+            && document.getElementById("messages").textContent.includes("Run command")), "remote language changed on poll");
+        assert.equal(await evaluate(mobile, () => document.getElementById("login-view").hidden), true);
+        locale = "zh-CN";
+        await until(() => evaluate(mobile, () => document.documentElement.lang === "zh-CN"), "remote language restored");
         const allProjectedText = await evaluate(mobile, () => document.getElementById("messages").textContent);
         for (const visible of ["npm run test", "run_shell", "custom_inspect", "先确认运行环境", "最后整理结果"]) assert(allProjectedText.includes(visible), visible);
         for (const omitted of ["仅中间分析一", "仅中间分析二"]) assert(!allProjectedText.includes(omitted), omitted);
@@ -233,7 +253,14 @@ app.whenReady().then(async () => {
             const input = document.getElementById("message-input"); input.value = "运行中追加消息"; input.dispatchEvent(new Event("input"));
             document.getElementById("message-form").requestSubmit();
         });
-        await until(() => evaluate(mainWindow, () => window.queuedAgentMessages.length === 1), "remote followup queued");
+        await until(() => evaluate(mainWindow, () => window.queuedAgentMessages.length === 1), "remote followup queued").catch(async error => {
+            const reply = await evaluate(mobile, () => document.getElementById("send-result").textContent);
+            const desktop = await evaluate(mainWindow, () => ({
+                running: window.isAgentTaskRunning(), requests: window.__gatewayModelBodies.length,
+                queued: window.queuedAgentMessages.length
+            }));
+            throw new Error(`${error.message}: ${JSON.stringify({ reply, desktop })}`);
+        });
         await evaluate(mainWindow, () => window.__finishGatewayModel());
         await until(() => evaluate(mainWindow, () => window.__gatewayModelBodies.length === 2 && !window.isAgentTaskRunning()), "queue processed by desktop");
         const desktop = await evaluate(mainWindow, () => ({ draft: document.getElementById("user-input").value, attachment: currentAttachments[0]?.name, messages: chats.find(chat => chat.id === activeChatId).messages.filter(message => message.role === "user").map(message => message.content) }));

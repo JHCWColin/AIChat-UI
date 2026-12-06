@@ -92,6 +92,7 @@ const desktopEnhancements = require('./desktop-enhancements').registerDesktopEnh
 const cloudAccount = registerCloudAccount({
     getMainWindow: () => mainWindow,
     getAppearance: desktopEnhancements.getAppearance,
+    getLocale: desktopEnhancements.getLocale,
     memoryStore: () => userMemoryStore ??= createDiskMemoryStore(app.getPath("userData")),
     clearBindings: async () => {
         pendingAgentWorkspaceSelections.clear();
@@ -109,7 +110,8 @@ const agentGateway = registerAgentGateway({
     getMainWindow: () => mainWindow,
     isMainSender,
     isRendererReady: () => mainRendererReady,
-    hasConversationWindow
+    hasConversationWindow,
+    getLocale: desktopEnhancements.getLocale
 });
 
 /**

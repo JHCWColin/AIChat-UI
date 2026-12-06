@@ -69,6 +69,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     },
     preferencesChanged: () => ipcRenderer.send('preferences:changed'),
     updateAppearance: value => ipcRenderer.send('appearance:update', value),
+    updateLocale: value => ipcRenderer.send('locale:update', value),
     notifyAgent: value => ipcRenderer.invoke('agent:notify', value),
     onPreferencesChanged: callback => {
         const listener = () => callback(); ipcRenderer.on('preferences:changed', listener);

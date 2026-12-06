@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { translate } = require("../renderer/i18n");
 const AgentProtocol = require("../renderer/agent-protocol");
 const AgentActivity = require("../renderer/agent-activity");
 const ToolCallNormalizer = require("../renderer/tool-call-normalizer");
@@ -131,7 +132,7 @@ function fixture(responses, { memory = false, endpoint = "/responses", insertion
         currentTemp: 0.7, maxTokensLimit: 0, abortController: null, developerModeEnabled: false, logLevel: "info", lastPromptCacheDebug: null,
         AgentProtocol, AgentActivity, ToolCallNormalizer, AIUIMemory: memoryStore, AIUIMemoryTransport, lucide: { createIcons() {} },
         renderThinkingText() {}, escapeHtml: String, showVoiceNotification() {}, hideVoiceNotification() {}, closeAnimatedModal() {},
-        updateSettingsLocks() {}, renderChatHistory() {}, updateAttachMenuButtons() {}, scrollChatToBottom() {},
+        updateSettingsLocks() {}, chatDisplayTitle: chat => chat.title, renderChatHistory() {}, updateAttachMenuButtons() {}, scrollChatToBottom() {},
         renderMessagesWithResolvedRefs: async () => {}, appendMessageToUI: element,
         buildCompactedChatMessages: value => value.messages,
         buildSingleApiMessage: async message => ({ role: message.role, content: message.content }),
@@ -151,6 +152,9 @@ function fixture(responses, { memory = false, endpoint = "/responses", insertion
                 return request.name === "load_skill" ? loadAgentSkill(request.arguments.name) : { success: true };
             } }
     };
+    const t = (key, ...args) => translate("zh-CN", key, ...args);
+    context.I18N = { t, message: value => value, escape: String, label: t,
+        bind: (element, property, key, ...args) => { element[property] = t(key, ...args); } };
     context.window = context;
     vm.createContext(context);
     vm.runInContext(adapterSource, context, { filename: "shipped-index-adapters.js" });

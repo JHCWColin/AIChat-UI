@@ -1,15 +1,18 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en" data-i18n-pending>
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="renderer/i18n.css">
+    <script src="renderer/i18n-translations.js"></script>
+    <script src="renderer/i18n.js"></script>
     <script>
         if (new URLSearchParams(window.location.search).get('mode') === 'desktop') {
             document.documentElement.classList.add('desktop-work');
         }
     </script>
-    <title>AIUI 语音聊天</title>
+    <title data-i18n="AIUI 语音聊天"></title>
     <script src="../node_modules/onnxruntime-web/dist/ort.min.js"></script>
     <script src="renderer/tool-call-normalizer.js"></script>
     <script src="renderer/agent-protocol.js"></script>
@@ -555,7 +558,7 @@
                 <div id="user-transcript-content" class="transcript-content plain"></div>
             </div>
         </section>
-        <button class="end-button" id="end-call" type="button">结束语音通话</button>
+        <button class="end-button" id="end-call" type="button" data-i18n="结束语音通话"></button>
         <div class="visual-status" aria-live="polite">
             <span id="status-dot"></span>
             <span id="status-text"></span>
@@ -564,6 +567,7 @@
     <div class="toast" id="toast"></div>
 
     <script>
+        I18N.init();
         const bridge = window.electronAPI;
         const desktopMode = document.documentElement.classList.contains('desktop-work');
         const ortRuntime = window.ort;
@@ -1179,8 +1183,8 @@
                 this.settings = this.session.settings || {};
                 this.context = Array.isArray(this.session.context) ? this.session.context : [];
                 if (desktopMode) {
-                    document.title = 'AIUI 桌面协作';
-                    this.endButton.textContent = '结束对话';
+                    I18N.bind(document, "title", "AIUI 桌面协作");
+                    I18N.bind(this.endButton, "textContent", "结束对话");
                 }
                 this.applyAppearance();
                 this.bindEvents();
@@ -1253,12 +1257,12 @@
 
             setStatus(kind, text) {
                 this.statusDot.className = `pulse-dot ${kind}`;
-                this.statusElement.textContent = text;
+                I18N.bind(this.statusElement, 'textContent', text);
             }
 
             setAIText(text, placeholder = false) {
                 this.aiElement.classList.toggle('placeholder', placeholder);
-                const value = String(text || '');
+                const value = placeholder ? I18N.message(String(text || '')) : String(text || '');
                 if (desktopMode) {
                     this.aiContentElement.className = 'transcript-content plain';
                     this.aiContentElement.textContent = value.replace(/\s+/g, ' ');
@@ -1445,7 +1449,7 @@
 
             showToast(message, error = false) {
                 const toast = document.getElementById('toast');
-                toast.textContent = String(message || '');
+                toast.textContent = I18N.message(String(message || '').replace(/^Error invoking remote method '[^']+': Error: /, ''));
                 toast.classList.toggle('error', error);
                 toast.classList.add('show');
                 clearTimeout(toast.timer);
@@ -1874,7 +1878,7 @@
                 const previousMode = this.mode;
                 this.ending = true;
                 this.endButton.disabled = true;
-                this.endButton.textContent = '保存通话记录…';
+                I18N.bind(this.endButton, "textContent", "保存通话记录…");
                 this.setStatus('responding', '结束通话…');
                 try {
                     if (this.recognitionPromise) await this.recognitionPromise;
@@ -1892,7 +1896,7 @@
                 } catch (error) {
                     this.ending = false;
                     this.endButton.disabled = false;
-                    this.endButton.textContent = desktopMode ? '结束对话' : '结束语音通话';
+                    this.endButton.textContent = desktopMode ? I18N.t("结束对话") : I18N.t("结束语音通话");
                     this.showToast(error.message || '通话记录保存失败', true);
                     this.returnToListening();
                 }

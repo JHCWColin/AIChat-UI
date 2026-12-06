@@ -56,12 +56,12 @@
         }
         selectedCapability = next;
         modelTrigger.querySelector('span').textContent = model;
-        modelTrigger.title = model ? `选择模型 · ${model}` : '选择模型';
+        modelTrigger.title = model ? I18N.t("选择模型 · {}", (model)) : I18N.t("选择模型");
         updateReasoningLabel();
     }
     function createPopover(label) {
         const node = document.createElement('div');
-        node.className = 'choice-popover detail-surface'; node.setAttribute('role','dialog'); node.setAttribute('aria-label',label);
+        node.className = 'choice-popover detail-surface'; node.setAttribute('role','dialog'); I18N.bind(node, 'aria-label', label);
         node.inert = true; document.body.append(node); choices.add(node); return node;
     }
     function closeChoices(restore = false) {
@@ -155,10 +155,10 @@
                 input.max = selectedCapability.maxBudget;
                 input.required = true;
                 input.placeholder = `${input.min}–${input.max}`;
-                input.setAttribute('aria-label','自定义推理 Token 上限');
+                I18N.bind(input, "aria-label", "自定义推理 Token 上限");
                 if (/^\d+$/.test(reasoningValue)) input.value = reasoningValue;
                 const button = document.createElement('button');
-                button.textContent = '应用';
+                I18N.bind(button, "textContent", "应用");
                 form.onsubmit = event => {
                     event.preventDefault();
                     chooseReasoning(input.value);
@@ -205,7 +205,7 @@
         const label = select.selectedOptions[0]?.textContent || '';
         modeTrigger.dataset.mode = select.value;
         modeTrigger.firstElementChild.textContent = label;
-        modeTrigger.title = `指令核准：${label}`;
+        I18N.bind(modeTrigger, "title", "指令核准：{}", (label));
         modeTrigger.setAttribute('aria-label',modeTrigger.title);
     }
     function renderMetrics() {
@@ -221,8 +221,8 @@
         } else if (!isImageMode && (isGenerating || !lastAnswer?.generatedImages?.length)) {
             const task = chat?.agentEnabled ? chat.agentTaskMetrics : chat?.lastRequestMetrics;
             if (task?.streamMs > 0) speed = `${(task.output/(task.streamMs/1000)).toFixed(1)} tok/s`;
-            if (chat?.agentEnabled) parts.push(`${Number(chat.agentCompletedRounds || 0)} 轮 ${Number(chat.modelRequestSteps || 0)} 步`);
-            if (task?.hasUsage && task.input > 0) parts.push(`缓存命中 ${(task.cached/task.input*100).toFixed(1)}%`);
+            if (chat?.agentEnabled) parts.push(I18N.t('{} 轮 {} 步', Number(chat.agentCompletedRounds || 0), Number(chat.modelRequestSteps || 0)));
+            if (task?.hasUsage && task.input > 0) parts.push(I18N.t('缓存命中 {}%', (task.cached / task.input * 100).toFixed(1)));
         }
         const gap = '   ';
         const extra = parts.join(gap);
@@ -340,7 +340,8 @@
                 const row = document.createElement('div'); row.className = 'agent-sidebar-metric';
                 const label = document.createElement('span'); label.className = 'agent-sidebar-metric-label';
                 const meta = ACTIVITY_ROWS.find(item => item.key === key);
-                label.textContent = meta ? meta.label : key;
+                if (meta) I18N.bind(label, 'textContent', meta.label);
+                else label.textContent = key;
                 const value = document.createElement('span'); value.className = 'agent-sidebar-metric-value';
                 value.dataset.metric = key; value.innerHTML = ROLL_MARKUP;
                 row.append(label, value); box.append(row);
@@ -348,7 +349,7 @@
             if (hasDiff) {
                 const row = document.createElement('div'); row.className = 'agent-sidebar-metric';
                 const label = document.createElement('span'); label.className = 'agent-sidebar-metric-label';
-                label.textContent = '代码变更';
+                I18N.bind(label, "textContent", "代码变更");
                 const wrap = document.createElement('span'); wrap.className = 'agent-sidebar-diff-value';
                 if (added > 0) {
                     const value = document.createElement('span'); value.className = 'diff-add';
@@ -393,25 +394,25 @@
         for (const process of running) {
             const row = document.createElement('div'); row.className = 'sidebar-process';
             const text = document.createElement('span'); text.textContent = process.command || process.processId; text.title = text.textContent;
-            const stop = document.createElement('button'); stop.type = 'button'; stop.textContent = '终止';
+            const stop = document.createElement('button'); stop.type = 'button'; I18N.bind(stop, "textContent", "终止");
             stop.onclick = async () => { stop.disabled = true; try { if (process.executionId) await window.electronAPI.cancelAgentExecution(process.executionId); else await window.electronAPI.executeAgentTool({ chatId:chat.id,name:'stop_process',arguments:{ process_id:process.processId } }); } finally { renderSidebar(); } };
             row.append(text,stop); processes.append(row);
         }
     }
     function initializeSidebar() {
-        const button = document.createElement('button'); button.type = 'button'; button.id = 'agent-info-toggle'; button.title = 'Agent 侧栏'; button.setAttribute('aria-label','切换 Agent 侧栏'); button.setAttribute('aria-expanded','false'); button.innerHTML = icon('panel-right'); button.hidden = true;
+        const button = document.createElement('button'); button.type = 'button'; button.id = 'agent-info-toggle'; I18N.bind(button, "title", "Agent 侧栏"); I18N.bind(button, "aria-label", "切换 Agent 侧栏"); button.setAttribute('aria-expanded','false'); button.innerHTML = icon('panel-right'); button.hidden = true;
         document.querySelector('main>header').append(button);
         const sidebar = document.createElement('aside'); sidebar.id = 'agent-info-sidebar'; sidebar.className = 'agent-info-sidebar'; sidebar.inert = true;
-        sidebar.innerHTML = '<div class="agent-info-sidebar-content"><section><h3>上下文详细用量</h3><div id="agent-sidebar-context"></div></section><section id="agent-sidebar-diff-section" hidden><h3>统计信息</h3><div id="agent-sidebar-diff"></div></section><section id="agent-sidebar-process-section" hidden><h3>正在运行</h3><div id="agent-sidebar-processes"></div></section><section id="agent-sidebar-plan-section" hidden><h3>任务计划</h3><div id="agent-sidebar-plan"></div></section></div>';
+        sidebar.innerHTML = `<div class="agent-info-sidebar-content"><section><h3 data-i18n="上下文详细用量">${I18N.escape(I18N.t("上下文详细用量"))}</h3><div id="agent-sidebar-context"></div></section><section id="agent-sidebar-diff-section" hidden><h3 data-i18n="统计信息">${I18N.escape(I18N.t("统计信息"))}</h3><div id="agent-sidebar-diff"></div></section><section id="agent-sidebar-process-section" hidden><h3 data-i18n="正在运行">${I18N.escape(I18N.t("正在运行"))}</h3><div id="agent-sidebar-processes"></div></section><section id="agent-sidebar-plan-section" hidden><h3 data-i18n="任务计划">${I18N.escape(I18N.t("任务计划"))}</h3><div id="agent-sidebar-plan"></div></section></div>`;
         $('main-content').append(sidebar);
         button.onclick = () => { if (button.hidden) return; const open = document.body.classList.toggle('agent-info-open'); button.setAttribute('aria-expanded',String(open)); renderSidebar(); };
         const toolbar = document.createElement('div'); toolbar.className = 'history-toolbar';
-        const newChat = $('sidebar').querySelector('button[onclick="createNewChat()"]'); newChat.id = 'history-new-chat'; newChat.title = '新建对话'; newChat.setAttribute('aria-label','新建对话'); newChat.innerHTML = icon('plus');
-        const collapse = document.createElement('button'); collapse.type = 'button'; collapse.title = '收起历史会话'; collapse.setAttribute('aria-label',collapse.title); collapse.innerHTML = icon('panel-left-close'); collapse.onclick = () => { if (innerWidth < 768) toggleSidebar(false); else document.body.classList.add('history-collapsed'); }; toolbar.append(newChat,collapse); $('sidebar').prepend(toolbar);
+        const newChat = $('sidebar').querySelector('button[onclick="createNewChat()"]'); newChat.id = 'history-new-chat'; I18N.bind(newChat, "title", "新建对话"); I18N.bind(newChat, "aria-label", "新建对话"); newChat.innerHTML = icon('plus');
+        const collapse = document.createElement('button'); collapse.type = 'button'; I18N.bind(collapse, "title", "收起历史会话"); collapse.setAttribute('aria-label',collapse.title); collapse.innerHTML = icon('panel-left-close'); collapse.onclick = () => { if (innerWidth < 768) toggleSidebar(false); else document.body.classList.add('history-collapsed'); }; toolbar.append(newChat,collapse); $('sidebar').prepend(toolbar);
         const header = document.querySelector('main>header');
         const headerControls = document.createElement('div'); headerControls.className = 'header-history-controls';
-        const mobileToggle = header.querySelector('button[onclick="toggleSidebar(true)"]'); mobileToggle.setAttribute('aria-label','展开历史会话');
-        const restore = document.createElement('button'); restore.type = 'button'; restore.id = 'history-restore'; restore.title = '展开历史会话'; restore.setAttribute('aria-label',restore.title); restore.innerHTML = icon('panel-left-open'); restore.onclick = () => document.body.classList.remove('history-collapsed');
+        const mobileToggle = header.querySelector('button[onclick="toggleSidebar(true)"]'); I18N.bind(mobileToggle, "aria-label", "展开历史会话");
+        const restore = document.createElement('button'); restore.type = 'button'; restore.id = 'history-restore'; I18N.bind(restore, "title", "展开历史会话"); restore.setAttribute('aria-label',restore.title); restore.innerHTML = icon('panel-left-open'); restore.onclick = () => document.body.classList.remove('history-collapsed');
         const headerNew = newChat.cloneNode(true); headerNew.id = 'header-new-chat'; headerNew.onclick = () => createNewChat();
         headerControls.append(restore,mobileToggle,headerNew); header.prepend(headerControls);
         const metrics = document.createElement('span'); metrics.id = 'task-metrics'; metrics.className = 'task-metrics'; $('context-estimate-shell').append(metrics);
@@ -565,10 +566,10 @@
             const result = originalSave.apply(this,args); window.electronAPI?.preferencesChanged(); return result;
         };
         const reset = document.querySelector('button[onclick="resetModelListEditor()"]');
-        const fetchModels = document.createElement('button'); fetchModels.type = 'button'; fetchModels.textContent = '获取可用模型'; fetchModels.className = reset.className; fetchModels.style.marginLeft = 'auto'; reset.before(fetchModels);
+        const fetchModels = document.createElement('button'); fetchModels.type = 'button'; I18N.bind(fetchModels, "textContent", "获取可用模型"); fetchModels.className = reset.className; fetchModels.style.marginLeft = 'auto'; reset.before(fetchModels);
         const error = document.createElement('p'); error.className = 'text-xs text-red-500 mt-2'; error.hidden = true; $('model-list-input').after(error);
         fetchModels.onclick = async () => {
-            fetchModels.disabled = true; fetchModels.textContent = '正在获取…'; error.hidden = true;
+            fetchModels.disabled = true; I18N.bind(fetchModels, "textContent", "正在获取…"); error.hidden = true;
             const failures = [];
             try {
                 const base = new URL($('base-url-input').value.trim());
@@ -586,12 +587,12 @@
                     } catch (reason) { failures.push(`${new URL(endpoint).pathname}: ${reason.message}`); }
                 }
                 throw new Error(failures.join('；'));
-            } catch (reason) { error.textContent = `后端服务器未返回模型列表：${reason.message}`; error.hidden = false; }
-            finally { fetchModels.disabled = false; fetchModels.textContent = '获取可用模型'; }
+            } catch (reason) { I18N.bind(error, "textContent", "后端服务器未返回模型列表：{}", (reason.message)); error.hidden = false; }
+            finally { fetchModels.disabled = false; I18N.bind(fetchModels, "textContent", "获取可用模型"); }
         };
         if (preferences) {
             const close = async () => {
-                if (apiSettingsDirty) { if (!confirm('API 配置已修改但尚未保存，是否保存更改？')) return; if (!saveSettings(true)) return; }
+                if (apiSettingsDirty) { if (!confirm(I18N.t("API 配置已修改但尚未保存，是否保存更改？"))) return; if (!saveSettings(true)) return; }
                 await window.electronAPI?.closePreferences();
             };
             window.toggleSettings = close;
@@ -662,6 +663,12 @@
     document.addEventListener('pointerdown',event => {
         if (!activePopover?.trigger.contains(event.target) && ![...choices].some(node => node.contains(event.target)) &&
             !event.target.closest('.custom-select-trigger')) closeChoices();
+    });
+    document.addEventListener('aiui:localechange', () => {
+        closeChoices();
+        syncModel();
+        syncCommandMode();
+        renderMetrics();
     });
     document.addEventListener('keydown',event => {
         if (event.key === 'Escape' && activePopover) {

@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { translate } = require("../renderer/i18n");
 const AgentProtocol = require("../renderer/agent-protocol");
 const AgentActivity = require("../renderer/agent-activity");
 const ToolCallNormalizer = require("../renderer/tool-call-normalizer");
@@ -56,7 +57,7 @@ function fixture({ agent = true, workspace } = {}) {
         lucide: { createIcons() {} }, updateSettingsLocks() {}, scrollChatToBottom() {},
         showVoiceNotification: message => notifications.push(message), hideVoiceNotification() {},
         closeAnimatedModal() {},
-        escapeHtml: value => value, renderThinkingText() {}, renderChatHistory() {}, updateAttachMenuButtons() {},
+        escapeHtml: value => value, chatDisplayTitle: chat => chat.title, renderThinkingText() {}, renderChatHistory() {}, updateAttachMenuButtons() {},
         renderMessagesWithResolvedRefs: async () => {}, appendMessageToUI: () => node(),
         buildCompactedChatMessages: value => value.messages,
         buildSingleApiMessage: async message => ({ role: message.role, content: message.content }),
@@ -76,6 +77,9 @@ function fixture({ agent = true, workspace } = {}) {
             getAgentWorkspace: workspace || (async () => ({ exists: true, path: "SECRET_WORKSPACE" }))
         }
     };
+    const t = (key, ...args) => translate("zh-CN", key, ...args);
+    context.I18N = { t, message: value => value, escape: String, label: t,
+        bind: (element, property, key, ...args) => { element[property] = t(key, ...args); } };
     context.window = context;
     context.queuedAgentMessages = [];
     vm.createContext(context);

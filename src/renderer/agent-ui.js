@@ -159,7 +159,7 @@
         try {
             saveChatsToStorage(serializable);
         } catch (error) {
-            appendLog("error", `Agent 会话持久化失败：${error.message}`);
+            appendLog("error", I18N.t("Agent 会话持久化失败：{}", (error.message)));
         }
     }
 
@@ -234,7 +234,7 @@
     function setActiveChatTitle(chat) {
         const title = document.getElementById("active-chat-title");
         const workspace = document.getElementById("active-chat-workspace");
-        if (title) title.textContent = String(chat?.title || "新对话");
+        if (title) title.textContent = chat ? chatDisplayTitle(chat) : I18N.t("新对话");
         if (workspace) {
             const value = chat?.agentEnabled ? String(chat.agentWorkspace || "工作区不可用") : "";
             workspace.textContent = value;
@@ -258,7 +258,7 @@
             canvasToggle.classList.toggle("visible", Boolean(chat?.canvasEnabled && !chat?.agentEnabled));
         }
         const input = document.getElementById("user-input");
-        if (input) input.placeholder = chat?.agentEnabled ? "描述任务，或输入 / 使用命令" : "发送消息，或输入 / 使用命令";
+        if (input) I18N.bind(input, "placeholder", chat?.agentEnabled ? "描述任务，或输入 / 使用命令" : "发送消息，或输入 / 使用命令");
         updateAttachMenuButtons();
         if (typeof updateTokenEstimate === 'function') updateTokenEstimate();
         if (chat?.agentEnabled) refreshAgentWorkspace(chat).then(() => {
@@ -269,25 +269,25 @@
 
     async function enterAgentMode() {
         if (!window.electronAPI?.isElectron) {
-            showVoiceNotification("Agent 模式只支持 Electron 桌面端", true, 3000);
+            showVoiceNotification(I18N.t("Agent 模式只支持 Electron 桌面端"), true, 3000);
             return;
         }
         if (isGenerating || isAgentTaskRunning()) {
-            showVoiceNotification("请先停止当前回复，再进入 Agent 模式", true, 3000);
+            showVoiceNotification(I18N.t("请先停止当前回复，再进入 Agent 模式"), true, 3000);
             return;
         }
         const chat = currentAgentChat();
         if (!chat) return;
         if (chat.agentEnabled) {
-            showVoiceNotification("当前会话已经是 Agent，会话模式不可退出", true, 3000);
+            showVoiceNotification(I18N.t("当前会话已经是 Agent，会话模式不可退出"), true, 3000);
             return;
         }
         if (chat.canvasEnabled) {
-            showVoiceNotification("已启用 Canvas 的会话不能进入 Agent 模式", true, 3500);
+            showVoiceNotification(I18N.t("已启用 Canvas 的会话不能进入 Agent 模式"), true, 3500);
             return;
         }
         if (isImageMode) {
-            showVoiceNotification("当前处于图像生成或编辑状态，不能进入 Agent 模式", true, 3500);
+            showVoiceNotification(I18N.t("当前处于图像生成或编辑状态，不能进入 Agent 模式"), true, 3500);
             return;
         }
         try {
@@ -320,9 +320,9 @@
             persistAgentChats();
             renderChatHistory();
             updateAgentUIForChat(chat);
-            showVoiceNotification("已进入 Agent 模式，当前会话不可退出", false, 3000);
+            showVoiceNotification(I18N.t("已进入 Agent 模式，当前会话不可退出"), false, 3000);
         } catch (error) {
-            showVoiceNotification(`Agent 工作区绑定失败：${error.message}`, true, 5000);
+            showVoiceNotification(I18N.t("Agent 工作区绑定失败：{}", (error.message)), true, 5000);
         }
     }
 
@@ -337,11 +337,11 @@
                 delete chat.agentFixedPrompt;
             }
             setActiveChatTitle(chat);
-            if (!binding?.exists) showVoiceNotification("Agent 工作区不可用，已禁止继续执行工具", true, 5000);
+            if (!binding?.exists) showVoiceNotification(I18N.t("Agent 工作区不可用，已禁止继续执行工具"), true, 5000);
             return Boolean(binding?.exists);
         } catch (error) {
             chat.agentWorkspaceAvailable = false;
-            showVoiceNotification(`Agent 工作区检查失败：${error.message}`, true, 5000);
+            showVoiceNotification(I18N.t("Agent 工作区检查失败：{}", (error.message)), true, 5000);
             return false;
         }
     }
@@ -362,7 +362,7 @@
         const workspacePath = String(selection?.path || "");
         const pathElement = document.getElementById("agent-workspace-trust-path");
         if (pathElement) {
-            pathElement.textContent = `工作区：${workspacePath}`;
+            I18N.bind(pathElement, "textContent", "工作区：{}", (workspacePath));
             pathElement.title = workspacePath;
         }
 
@@ -370,7 +370,7 @@
         if (fileList) {
             fileList.replaceChildren();
             const item = document.createElement("li");
-            item.textContent = "工作区中的文档可能包含影响 Agent 行为的指令，请仅信任你了解的目录。";
+            I18N.bind(item, "textContent", "工作区中的文档可能包含影响 Agent 行为的指令，请仅信任你了解的目录。");
             fileList.appendChild(item);
         }
 
@@ -429,7 +429,7 @@
         const row = document.createElement("div");
         row.className = "chat-row agent-command-approval-row";
         row.dataset.agentToolId = String(message.toolId);
-        const allowAlways = alwaysAsk ? "" : '<button type="button" data-decision="always">始终允许</button>';
+        const allowAlways = alwaysAsk ? "" : `<button type="button" data-decision="always" data-i18n="始终允许">${I18N.escape(I18N.t("始终允许"))}</button>`;
         row.innerHTML = `
             <section class="detail-surface agent-interaction-card agent-command-approval-tool" tabindex="-1">
                 <h4 class="agent-card-heading"></h4>
@@ -439,9 +439,9 @@
                     <pre class="agent-command-code"><code></code></pre>
                 </div>
                 <div class="agent-card-actions agent-command-actions">
-                    <button type="button" data-decision="reject">拒绝</button>
+                    <button type="button" data-decision="reject" data-i18n="拒绝">${I18N.escape(I18N.t("拒绝"))}</button>
                     ${allowAlways}
-                    <button type="button" class="agent-card-primary" data-decision="allow">允许一次</button>
+                    <button type="button" class="agent-card-primary" data-decision="allow" data-i18n="允许一次">${I18N.escape(I18N.t("允许一次"))}</button>
                 </div>
             </section>`;
         const card = row.firstElementChild;
@@ -686,7 +686,7 @@
         const row = document.createElement("div");
         row.className = "chat-row agent-tool-row-wrapper agent-endpoint-fallback-row";
         row.innerHTML = `<div class="agent-tool-row warning running"><div class="agent-tool-summary"><i data-lucide="route"></i><span class="agent-tool-summary-text"></span></div></div>`;
-        row.querySelector(".agent-tool-summary-text").textContent = `${info.reason || `接口返回 ${info.status}`}，正在转接至 ${info.to}`;
+        I18N.bind(row.querySelector(".agent-tool-summary-text"), "textContent", "{}，正在转接至 {}", (info.reason || `接口返回 ${info.status}`), (info.to));
         wrapper.appendChild(row);
         lucide.createIcons();
         placeAgentTaskFooter();
@@ -698,7 +698,7 @@
         if (!row) return;
         row.querySelector(".agent-tool-row")?.classList.remove("running");
         const summary = row.querySelector(".agent-tool-summary-text");
-        if (summary) summary.textContent = `已转接至 ${endpoint}`;
+        if (summary) I18N.bind(summary, "textContent", "已转接至 {}", (endpoint));
     }
 
     function toolArguments(message) {
@@ -733,7 +733,7 @@
             if (indexes.length) turns.push({ indexes });
             return await compactConversationTurns(chat, turns, { includeSummaries: true, signal });
         } catch (error) {
-            if (!signal.aborted) appendLog("warn", `Agent 上下文检查失败：${error.message}`);
+            if (!signal.aborted) appendLog("warn", I18N.t("Agent 上下文检查失败：{}", (error.message)));
             return false;
         }
     }
@@ -771,7 +771,7 @@
                 type: entry.type === "directory" ? "error" : "output",
                 text: `${entry.type === "directory" ? "[DIR] " : "[FILE]"}${entry.path || entry.name}${entry.type === "file" && entry.size ? ` (${entry.size} bytes)` : ""}`
             }));
-            if (message.result.hasMore) lines.push({ type: "output", text: `……还有 ${message.result.totalCount - (message.result.offset + entries.length)} 项` });
+            if (message.result.hasMore) lines.push({ type: "output", text: I18N.t("……还有 {} 项", (message.result.totalCount - (message.result.offset + entries.length))) });
             return lines;
         }
         if (message.toolName === "grep_files" && message.result?.success) {
@@ -780,15 +780,15 @@
                 type: "output",
                 text: `${match.path}:${match.line}: ${String(match.content || "").slice(0, 200)}`
             }));
-            if (message.result.truncated) lines.push({ type: "output", text: "……结果已截断" });
+            if (message.result.truncated) lines.push({ type: "output", text: I18N.t("……结果已截断") });
             return lines;
         }
         if (message.toolName === "view_image" && message.result?.success) {
             const r = message.result;
             return [
-                { type: "output", text: `路径: ${r.path || ""}` },
-                { type: "output", text: `类型: ${r.mimeType || ""}` },
-                { type: "output", text: `大小: ${r.fileSize ? `${(r.fileSize / 1024).toFixed(1)} KB` : "unknown"}` },
+                { type: "output", text: I18N.t("路径: {}", (r.path || "")) },
+                { type: "output", text: I18N.t("类型: {}", (r.mimeType || "")) },
+                { type: "output", text: I18N.t("大小: {}", (r.fileSize ? `${(r.fileSize / 1024).toFixed(1)} KB` : "unknown")) },
                 ...(r.note ? [{ type: "error", text: r.note }] : [])
             ];
         }
@@ -808,7 +808,7 @@
                 type: "output",
                 text: `${item.path}${item.size ? ` (${item.size} bytes)` : ""}`
             }));
-            if (message.result.truncated) lines.push({ type: "output", text: "……结果已截断" });
+            if (message.result.truncated) lines.push({ type: "output", text: I18N.t("……结果已截断") });
             return lines;
         }
         if (message.toolName === "web_search" && message.result?.success) {
@@ -909,8 +909,8 @@
             const previous = document.createElement("button");
             const next = document.createElement("button");
             for (const button of [previous, next]) button.type = "button";
-            previous.textContent = "上一页";
-            next.textContent = "下一页";
+            I18N.bind(previous, "textContent", "上一页");
+            I18N.bind(next, "textContent", "下一页");
             const label = document.createElement("span");
             label.setAttribute("aria-live", "polite");
             navigation.append(previous, label, next);
@@ -942,7 +942,7 @@
         const button = document.createElement("button");
         button.type = "button";
         button.className = "agent-artifact-reveal";
-        button.textContent = "在文件夹中显示";
+        I18N.bind(button, "textContent", "在文件夹中显示");
         button.title = artifact.path;
         button.addEventListener("click", async event => {
             if (!event.isTrusted) return;
@@ -951,9 +951,9 @@
                     path: artifact.path,
                     reference: artifact.reference
                 });
-                if (!result?.success) showVoiceNotification("无法显示文件，请检查该文件是否仍在此工作区。", true);
+                if (!result?.success) showVoiceNotification(I18N.t("无法显示文件，请检查该文件是否仍在此工作区。"), true);
             } catch (_) {
-                showVoiceNotification("无法在文件夹中显示文件。", true);
+                showVoiceNotification(I18N.t("无法在文件夹中显示文件。"), true);
             }
         });
         preview.append(button);
@@ -1020,7 +1020,7 @@
         summary.tabIndex = canToggle ? 0 : -1;
         summary.setAttribute("role", canToggle ? "button" : "presentation");
         summary.setAttribute("aria-expanded", String(canToggle && !shouldCollapse));
-        summary.title = canToggle ? "显示或隐藏工具详情" : "";
+        summary.title = canToggle ? I18N.t("显示或隐藏工具详情") : "";
         const toggle = summary.querySelector(".agent-tool-toggle");
         if (toggle) toggle.style.display = canToggle ? "block" : "none";
         summary.onclick = canToggle ? () => toggleAgentToolPreview(row) : null;
@@ -1524,8 +1524,8 @@
         const preferredEndpoint = getRequestEndpoint();
         signal.throwIfAborted();
         onBackendProgress();
-        appendLog("debug", "开始请求 Agent AI 接口");
-        appendLog("trace", `Agent AI 请求 URL: ${getBaseURL()}${preferredEndpoint}`);
+        appendLog("debug", I18N.t("开始请求 Agent AI 接口"));
+        appendLog("trace", I18N.t("Agent AI 请求 URL: {}{}", (getBaseURL()), (preferredEndpoint)));
         let fallbackRow;
         const { response, endpoint, requestBody, requestDecorated } = await fetchEndpointWithFallback(basePayload, preferredEndpoint, signal, {
             redactDiagnostics: Boolean(memoryEnabled),
@@ -1548,12 +1548,12 @@
         if (response.ok) completeAgentEndpointFallbackRow(fallbackRow, endpoint);
         else fallbackRow?.remove();
         lastPromptCacheDebug = logPromptCacheDebug(requestBody, lastPromptCacheDebug);
-        if (!memoryEnabled) appendLog("trace", `Agent 请求体: ${JSON.stringify(requestBody)}`);
+        if (!memoryEnabled) appendLog("trace", I18N.t("Agent 请求体: {}", (JSON.stringify(requestBody))));
         if (!response.ok) {
             void response.body?.cancel?.().catch(() => {});
             throw new AgentBackendError("http", getAgentHttpErrorReason(response.status, response.statusText));
         }
-        appendLog("trace", `Agent AI 接口响应状态: ${response.status} ${response.statusText || ""}`);
+        appendLog("trace", I18N.t("Agent AI 接口响应状态: {} {}", (response.status), (response.statusText || "")));
         const memoryCollector = memoryTool && requestDecorated ? transport.createCollector(endpoint) : null;
         const debugStream = developerModeEnabled && (logLevel === "debug" || logLevel === "trace");
         const traceStream = developerModeEnabled && logLevel === "trace" && !memoryEnabled;
@@ -1646,8 +1646,8 @@
                         if (done) break;
                         bytes += value.byteLength;
                         buffer += decoder.decode(value, { stream: true });
-                        if (debugStream) appendLog("debug", `收到 Agent 流数据块，累计 ${bytes} 字节`);
-                        if (traceStream) appendLog("trace", `Agent 原始流内容: ${buffer.replace(/\n/g, "\\n")}`);
+                        if (debugStream) appendLog("debug", I18N.t("收到 Agent 流数据块，累计 {} 字节", (bytes)));
+                        if (traceStream) appendLog("trace", I18N.t("Agent 原始流内容: {}", (buffer.replace(/\n/g, "\\n"))));
                         const parts = buffer.split(ndjsonStream ? /\r?\n/ : /\r?\n\r?\n/);
                         buffer = parts.pop() || "";
                         for (const part of parts) {
@@ -1664,7 +1664,7 @@
                     if (!reachedEOF) void reader.cancel?.().catch(() => {});
                     reader.releaseLock?.();
                 }
-                appendLog("debug", `Agent 流式输出接收完毕，累计 ${bytes} 字节`);
+                appendLog("debug", I18N.t("Agent 流式输出接收完毕，累计 {} 字节", (bytes)));
             }
         } finally {
             void window.AIUIRequestMetrics?.recordUsage("agent", requestMetrics, model, fullText);
@@ -1995,7 +1995,7 @@
                     if (!failure) throw error;
                     const reason = failure.message.replace(/\s+/g, " ").trim().slice(0, 120);
                     const retries = retriesByKind.get(failure.kind) ?? 0;
-                    appendLog("warn", `Agent 后端请求失败：${reason}`);
+                    appendLog("warn", I18N.t("Agent 后端请求失败：{}", (reason)));
                     if (retries === MAX_BACKEND_RETRIES) throw new Error(`后端错误：${reason}，已重试 ${MAX_BACKEND_RETRIES} 次`);
                     retriesByKind.set(failure.kind, retries + 1);
                     retryRow = showAgentBackendRetry(retryRow, reason, retries + 1);
@@ -2334,7 +2334,7 @@
         const custom = document.createElement("input");
         custom.className = "agent-question-input";
         custom.type = "text";
-        custom.placeholder = "输入你的回答…";
+        I18N.bind(custom, "placeholder", "输入你的回答…");
         custom.setAttribute("aria-labelledby", headingId);
         if (!question.options.length) {
             field.append(custom);
@@ -2343,7 +2343,7 @@
 
         const radios = question.options.map(option => addAgentQuestionOption(field, headingId, option).radio);
         radios[0].checked = true;
-        const { choice, radio: manual } = addAgentQuestionOption(field, headingId, { label: "手动输入" });
+        const { choice, radio: manual } = addAgentQuestionOption(field, headingId, { label: I18N.t("手动输入") });
         custom.hidden = true;
         choice.append(custom);
         field.addEventListener("change", event => {
@@ -2369,7 +2369,7 @@
             const heading = document.createElement("h4");
             heading.textContent = question.question;
             const answer = document.createElement("p");
-            answer.textContent = result.cancelled ? "已取消" : (result.answers[question.id] ?? "");
+            answer.textContent = result.cancelled ? I18N.t("已取消") : (result.answers[question.id] ?? "");
             entry.append(heading, answer);
             card.append(entry);
         }
@@ -2396,7 +2396,7 @@
         error.setAttribute("role", "alert");
         const actions = document.createElement("div");
         actions.className = "agent-card-actions agent-question-actions";
-        actions.innerHTML = '<button type="button">取消</button><button type="submit" class="agent-card-primary">提交答案</button>';
+        actions.innerHTML = `<button type="button" data-i18n="取消">${I18N.escape(I18N.t("取消"))}</button><button type="submit" class="agent-card-primary" data-i18n="提交答案">${I18N.escape(I18N.t("提交答案"))}</button>`;
         const [cancel, submit] = actions.children;
         form.append(error, actions);
         bindAgentCardSubmitShortcut(form, submit);
@@ -2427,7 +2427,7 @@
                     const checked = field.querySelector("input:checked");
                     const value = !manual || checked === manual ? custom.value.trim() : checked?.value;
                     if (!value) {
-                        error.textContent = "请回答每个问题，或取消本次询问。";
+                        I18N.bind(error, "textContent", "请回答每个问题，或取消本次询问。");
                         (custom.hidden ? field.querySelector("input") : custom).focus();
                         return;
                     }
@@ -2698,7 +2698,7 @@
         if (typeof updateSettingsLocks === "function") updateSettingsLocks();
         let workspaceReady = false;
         try { workspaceReady = await refreshAgentWorkspace(chat); }
-        catch (error) { appendLog("error", `Agent 工作区检查失败：${error.message}`); }
+        catch (error) { appendLog("error", I18N.t("Agent 工作区检查失败：{}", (error.message))); }
         if (!workspaceReady || agentStopRequested || currentAgentChat() !== chat) {
             if (currentAgentChat() === chat) consumeAgentMessages(chat);
             agentTaskChatId = null;
@@ -2756,7 +2756,7 @@
                 const results = window.AIUIMemory.applyCalls(pendingMemoryCalls);
                 const activity = window.AIUIMemory.summarizeResults(results);
                 if (activity) answer.memoryActivity = activity;
-            } catch (_) { appendLog("warn", "无法保存本轮 Agent 记忆"); }
+            } catch (_) { appendLog("warn", I18N.t("无法保存本轮 Agent 记忆")); }
         };
         const appendSpokenAgentText = (content, final, commentary = false, replaces = null) => {
             const message = appendAgentVisibleText(chat, content, model, { final, commentary, replaces });
@@ -2830,7 +2830,7 @@
                     const turnStillOpen = result.completion.endTurn === false;
                     if (outputIssue) {
                         if (receivedTextLength && !responseText) {
-                            appendLog("debug", `Agent 收到 ${receivedTextLength} 个正文字符，工具协议清理后无可显示正文（${outputIssue}）`);
+                            appendLog("debug", I18N.t("Agent 收到 {} 个正文字符，工具协议清理后无可显示正文（{}）", (receivedTextLength), (outputIssue)));
                         }
                         if (responseText) appendSpokenAgentText(responseText, false, turnStillOpen);
                         if (!(await recoverOutput(outputIssue, result))) break;
@@ -2871,7 +2871,7 @@
             autoRead?.finish(true);
             if (error?.name !== "AbortError" && !agentStopRequested) {
                 window.AIUIEnhancements?.failed(chat);
-                appendLog("error", `Agent Loop 出错：${error.message}`);
+                appendLog("error", I18N.t("Agent Loop 出错：{}", (error.message)));
                 chat.messages.push({ role: "assistant", content: `Agent 执行失败：${error.message}`, model, agentFinal: true, failed: true });
                 persistAgentChats();
             }
@@ -2977,7 +2977,7 @@
             }
             if (cancelled) {
                 placeAgentTaskFooter();
-                showVoiceNotification(`已取消 ${cancelled} 条待处理远程消息`, false, 3000);
+                showVoiceNotification(I18N.t("已取消 {} 条待处理远程消息", (cancelled)), false, 3000);
             }
         }
         agentModelController?.abort();
@@ -3011,7 +3011,7 @@
             const additions = document.getElementById("agent-command-additions");
             if (additions) additions.value = (settings.additions || []).join("\n");
         } catch (error) {
-            showVoiceNotification(`Agent 命令设置读取失败：${error.message}`, true, 4000);
+            showVoiceNotification(I18N.t("Agent 命令设置读取失败：{}", (error.message)), true, 4000);
         }
     }
 
@@ -3035,7 +3035,7 @@
         try {
             await window.electronAPI.saveAgentCommandAdditions(additions);
         } catch (error) {
-            showVoiceNotification(`Agent 命令设置保存失败：${error.message}`, true, 4000);
+            showVoiceNotification(I18N.t("Agent 命令设置保存失败：{}", (error.message)), true, 4000);
         }
     }
 

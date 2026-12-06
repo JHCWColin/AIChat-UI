@@ -7,6 +7,7 @@ const crypto = require("crypto");
 const { EventEmitter } = require("events");
 const { execFile } = require("child_process");
 const { promisify } = require("util");
+const { defaultLocale, normalizeLocale } = require("../renderer/i18n");
 const execFileAsync = promisify(execFile);
 
 const VIRTUAL_INTERFACE = /radmin|vmware|virtual|vbox|vpn|tap|tun\d|tailscale|zerotier|wireguard|hyper-v|vethernet|docker|wsl|loopback|模拟|虚拟/i;
@@ -15,6 +16,11 @@ const ASSETS = new Map([
     ["/index.html", ["index.html", "text/html; charset=utf-8"]],
     ["/style.css", ["style.css", "text/css; charset=utf-8"]],
     ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
+    ...["i18n.css", "i18n-page.js", "i18n.js", "i18n-translations.js"].map(file => [
+        "/" + file,
+        [path.resolve(__dirname, "..", "renderer", file), file.endsWith(".css")
+            ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8"]
+    ]),
     ["/marked.js", [path.resolve(__dirname, "..", "vendor", "marked.js"), "text/javascript; charset=utf-8"]],
     ["/dompurify.min.js", [path.resolve(__dirname, "..", "vendor", "dompurify.min.js"), "text/javascript; charset=utf-8"]]
 ]);
@@ -114,13 +120,18 @@ function sanitizeSnapshot(input = {}) {
 }
 
 class AgentGateway extends EventEmitter {
-    constructor({ settingsPath, assetsDir = path.join(__dirname, "..", "remote-control"), onMessage = async () => { throw new Error("桌面会话尚未就绪"); }, getInterfaces = () => os.networkInterfaces(), getAdapters = loadAdapterMetadata } = {}) {
+    constructor({ settingsPath, assetsDir = path.join(__dirname, "..", "remote-control"),
+        onMessage = async () => { throw new Error("桌面会话尚未就绪"); },
+        getInterfaces = () => os.networkInterfaces(), getAdapters = loadAdapterMetadata,
+        getLocale = () => defaultLocale, version = "" } = {}) {
         super();
         this.settingsPath = settingsPath;
         this.assetsDir = assetsDir;
         this.onMessage = onMessage;
         this.getInterfaces = getInterfaces;
         this.getAdapters = getAdapters;
+        this.getLocale = getLocale;
+        this.version = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) ? version : "";
         this.adapterMetadata = [];
         this.config = { ...DEFAULT_CONFIG };
         this.credentials = { readCode: makeCode(), writeCode: makeCode() };
@@ -278,7 +289,8 @@ class AgentGateway extends EventEmitter {
         return { running: Boolean(this.server), config: { ...this.config }, interfaces,
             urls: this.server ? addresses.map(address => `http://${urlHost(address)}:${this.config.port}`) : [],
             devices: [...this.devices.values()].map(device => ({ id: device.id, name: device.name, role: device.role, ip: device.ip, blocked: device.blocked, connectedAt: device.connectedAt, lastSeenAt: device.lastSeenAt, online: !device.blocked && Date.now() - device.lastSeenAt < 10000 && [...this.sessions.values()].some(session => session.deviceId === device.id && session.expiresAt > Date.now()) })),
-            credentials: { ...this.credentials }, snapshot: this.snapshot, revision: this.revision, error: this.lastError, startedAt: this.startedAt };
+            credentials: { ...this.credentials }, snapshot: this.snapshot, revision: this.revision, error: this.lastError,
+            startedAt: this.startedAt, version: this.version };
     }
 
     kickDevice(id) {
@@ -377,7 +389,9 @@ class AgentGateway extends EventEmitter {
     }
 
     _json(response, status, data, headers = {}) {
-        response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", ...headers });
+        response.writeHead(status, {
+            "Content-Type": "application/json; charset=utf-8", "Content-Language": normalizeLocale(this.getLocale()), ...headers
+        });
         response.end(JSON.stringify(data));
     }
 
@@ -473,6 +487,11 @@ class AgentGateway extends EventEmitter {
                 const [file, type] = ASSETS.get(url.pathname);
                 let data;
                 try { data = await fs.readFile(path.isAbsolute(file) ? file : path.join(this.assetsDir, file)); } catch { throw httpError(404, "远程页面资源不存在"); }
+                if (file === "index.html") {
+                    data = data.toString("utf8")
+                        .replace('data-desktop-locale="en"', `data-desktop-locale="${normalizeLocale(this.getLocale())}"`)
+                        .replace("<!--app-version-->", this.version ? ` V${this.version}` : "");
+                }
                 response.writeHead(200, { "Content-Type": type });
                 response.end(data);
             } else if (request.method === "GET" && url.pathname === "/api/session") {

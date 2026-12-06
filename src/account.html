@@ -1,32 +1,36 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en" data-i18n-pending>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com https://avatars.githubusercontent.com">
     <title>Aqueous Cloud · AIUI</title>
     <link rel="stylesheet" href="renderer/account.css">
+    <link rel="stylesheet" href="renderer/i18n.css">
+    <script src="renderer/i18n-translations.js"></script>
+    <script src="renderer/i18n.js"></script>
+    <script src="renderer/i18n-page.js" defer></script>
     <script defer src="vendor/lucide.js"></script>
     <script defer src="renderer/account.js"></script>
 </head>
 <body>
     <main>
-        <header><h1 id="account-heading">登录到 Aqueous Cloud</h1></header>
+        <header><h1 id="account-heading" data-i18n="登录到 Aqueous Cloud"></h1></header>
         <section id="auth-panel">
             <div class="providers">
-                <button type="button" data-provider="google"><i data-lucide="globe"></i>使用 Google 继续</button>
-                <button type="button" data-provider="github"><i data-lucide="github"></i>使用 GitHub 继续</button>
+                <button type="button" data-provider="google"><i data-lucide="globe"></i><span data-i18n="使用 Google 继续"></span></button>
+                <button type="button" data-provider="github"><i data-lucide="github"></i><span data-i18n="使用 GitHub 继续"></span></button>
             </div>
-            <div class="divider"><span>邮箱账号</span></div>
-            <p id="email-notice" class="secondary">暂未开通，请使用 Google/GitHub 登录。</p>
-            <fieldset class="email-disabled" disabled aria-label="邮箱登录" aria-describedby="email-notice">
-                <label>邮箱<input name="email" type="email" autocomplete="email"></label>
-                <label>密码<input name="password" type="password" autocomplete="current-password"></label>
-                <button type="button">邮箱登录</button>
+            <div class="divider"><span data-i18n="邮箱账号"></span></div>
+            <p id="email-notice" class="secondary" data-i18n="暂未开通，请使用 Google/GitHub 登录。"></p>
+            <fieldset class="email-disabled" disabled data-i18n-aria-label="邮箱登录" aria-describedby="email-notice">
+                <label><span data-i18n="邮箱"></span><input name="email" type="email" autocomplete="email"></label>
+                <label><span data-i18n="密码"></span><input name="password" type="password" autocomplete="current-password"></label>
+                <button type="button" data-i18n="邮箱登录"></button>
             </fieldset>
-            <p class="secondary login-note">登录后自动同步此设备上的记录。</p>
-            <button id="cancel-auth" type="button" class="quiet" hidden>取消浏览器授权</button>
-            <button id="clear-records" type="button" class="quiet" hidden>管理此设备保留的记录</button>
+            <p class="secondary login-note" data-i18n="登录后自动同步此设备上的记录。"></p>
+            <button id="cancel-auth" type="button" class="quiet" hidden data-i18n="取消浏览器授权"></button>
+            <button id="clear-records" type="button" class="quiet" hidden data-i18n="管理此设备保留的记录"></button>
         </section>
         <section id="profile-panel" hidden>
             <div class="identity">
@@ -34,20 +38,20 @@
                 <div class="identity-text"><h2 id="profile-name"></h2><p id="profile-email"></p><p id="profile-providers"></p></div>
             </div>
             <input id="avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
-            <button id="upload-avatar" type="button"><i data-lucide="image-up"></i>上传头像</button>
+            <button id="upload-avatar" type="button"><i data-lucide="image-up"></i><span data-i18n="上传头像"></span></button>
             <form id="profile-form">
-                <label>昵称<input id="nickname" name="nickname" autocomplete="nickname" maxlength="64" required></label>
-                <button type="submit" class="quiet">保存昵称</button>
+                <label><span data-i18n="昵称"></span><input id="nickname" name="nickname" autocomplete="nickname" maxlength="64" required></label>
+                <button type="submit" class="quiet" data-i18n="保存昵称"></button>
             </form>
             <div class="sync-card">
-                <div class="sync-heading"><i data-lucide="history"></i><h2>同步历史</h2><button id="sync-now" type="button" class="quiet"><i data-lucide="refresh-cw"></i>立即同步</button></div>
+                <div class="sync-heading"><i data-lucide="history"></i><h2 data-i18n="同步历史"></h2><button id="sync-now" type="button" class="quiet"><i data-lucide="refresh-cw"></i><span data-i18n="立即同步"></span></button></div>
                 <p id="sync-status" role="status"></p>
                 <p id="sync-error" class="error" hidden></p>
                 <ol id="sync-history"></ol>
             </div>
-            <p id="session-notice" class="secondary" hidden>此设备未提供系统密钥存储，关闭应用后需重新登录。</p>
-            <button id="sign-out" class="danger" type="button"><i data-lucide="log-out"></i>退出登录</button>
-            <button id="delete-account" class="danger quiet" type="button"><i data-lucide="user-round-x"></i>注销账号</button>
+            <p id="session-notice" class="secondary" hidden data-i18n="此设备未提供系统密钥存储，关闭应用后需重新登录。"></p>
+            <button id="sign-out" class="danger" type="button"><i data-lucide="log-out"></i><span data-i18n="退出登录"></span></button>
+            <button id="delete-account" class="danger quiet" type="button"><i data-lucide="user-round-x"></i><span data-i18n="注销账号"></span></button>
         </section>
         <p id="account-status" role="status" aria-live="polite" hidden></p>
     </main>

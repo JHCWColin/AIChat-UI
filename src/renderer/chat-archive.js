@@ -25,12 +25,12 @@
         const label = document.createElement('div'); label.className = 'archive-progress-label';
         const track = document.createElement('div'); track.className = 'archive-progress-track';
         const fill = document.createElement('div'); fill.className = 'archive-progress-fill'; track.append(fill);
-        track.setAttribute('role','progressbar'); track.setAttribute('aria-label',`${action}记录`); track.setAttribute('aria-valuemin','0'); track.setAttribute('aria-valuemax','100');
+        track.setAttribute('role','progressbar'); I18N.bind(track, "aria-label", "{}记录", (action)); track.setAttribute('aria-valuemin','0'); track.setAttribute('aria-valuemax','100');
         async function update(percent,stage) {
             current = Math.max(current,Math.min(100,Math.round(percent)));
             const notification = $('voice-notification');
             if (!notification.contains(track)) { showVoiceNotification('',false,0,true); notification.append(label,track); }
-            label.textContent = `${action}记录 · ${stage} ${current}%`;
+            I18N.bind(label, "textContent", "{}记录 · {} {}%", (action), (stage), (current));
             track.setAttribute('aria-valuenow',String(current)); fill.style.width = `${current}%`;
             if (Date.now()-lastPaint>=32) {
                 lastPaint=Date.now(); status(label.textContent, true);

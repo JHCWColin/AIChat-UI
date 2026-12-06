@@ -91,7 +91,7 @@ async function capture(cdp, file) {
         assert.notEqual(gateway.id, main.id);
         const gatewayCdp = await connect(gateway);
         connections.push(gatewayCdp);
-        await until(() => evaluate(gatewayCdp, "document.body.innerText.includes('Agent 网关')"), "packaged gateway UI");
+        await until(() => evaluate(gatewayCdp, "document.body.innerText.includes('Agent Gateway')"), "packaged gateway UI");
         const gatewayImage = await capture(gatewayCdp, "packaged-gateway.png");
         console.log(JSON.stringify({ passed: true, screenshots: [mainImage, gatewayImage] }, null, 2));
     } finally {

@@ -92,14 +92,26 @@ app.whenReady().then(async () => {
         await evaluate(prefs, `{
             const fixture = document.createElement('div');
             fixture.id = 'i18n-fixture';
-            fixture.innerHTML = '<span>缓存命中 41%</span><textarea placeholder="创建配置">创建配置</textarea><select><option>创建配置</option></select><style>/* 创建配置 */</style>';
+            fixture.innerHTML = I18N.label('缓存命中 {}%', 41) +
+                '<textarea>创建配置</textarea><select><option>创建配置</option></select><style>/* 创建配置 */</style>';
+            I18N.bind(fixture.querySelector('textarea'), 'placeholder', '创建配置');
             document.body.append(fixture);
+            if (fixture.querySelector('span').textContent !== 'Cache hit 41%') throw Error('Localized label was not rendered synchronously');
         }`);
-        await until(() => evaluate(prefs, "document.querySelector('#i18n-fixture span').textContent === 'Cache hit 41%'"), 'dynamic label translated');
         assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture textarea').placeholder"), 'Create profile');
         assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture textarea').value"), '创建配置');
         assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture select').value"), '创建配置');
         assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture style').textContent"), '/* 创建配置 */');
+        await evaluate(prefs, "I18N.setLocale('ja')");
+        await until(() => evaluate(main, "document.documentElement.lang === 'ja'"), 'Japanese selected before opening panels');
+        await evaluate(main, 'window.electronAPI.openAgentGateway()');
+        await evaluate(main, 'window.electronAPI.openAccount()');
+        const gateway = await until(() => BrowserWindow.getAllWindows().find(win => /gateway-console\.html$/.test(win.webContents.getURL())), 'gateway opened');
+        const account = await until(() => BrowserWindow.getAllWindows().find(win => /account\.html$/.test(win.webContents.getURL())), 'cloud panel opened');
+        assert.deepEqual(await evaluate(gateway, "[document.documentElement.lang, document.querySelector('h1').textContent]"),
+            ['ja', 'Agentゲートウェイ']);
+        assert.deepEqual(await evaluate(account, "[document.documentElement.lang, document.querySelector('h1').textContent]"),
+            ['ja', 'Aqueous Cloudにログイン']);
         for (const locale of ['ja', 'ko', 'ru', 'zh-TW', 'zh-CN']) {
             await evaluate(prefs, `{
                 const select = document.getElementById('language-select');
@@ -108,10 +120,15 @@ app.whenReady().then(async () => {
             }`);
             assert.equal(await evaluate(prefs, 'document.documentElement.lang'), locale);
             await until(() => evaluate(main, `document.documentElement.lang === '${locale}'`), 'main language synchronized');
+            for (const panel of [account, gateway]) {
+                await until(() => evaluate(panel, `document.documentElement.lang === '${locale}' && document.querySelector('h1').textContent === I18N.t(document.querySelector('h1').dataset.i18n)`), 'panel language synchronized');
+            }
             assert.equal(await evaluate(main, "document.querySelector('.plain-text-content').textContent"), '缓存命中 41%');
             assert.equal(await evaluate(main, "document.querySelector('.ai-content-area p').textContent"), '缓存命中 41%');
             assert.equal(await evaluate(main, "document.querySelector('.ai-content-area code').textContent"), '创建配置');
         }
+        gateway.close();
+        account.close();
         assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture span').textContent"), '缓存命中 41%');
         await evaluate(prefs, "document.getElementById('i18n-fixture').remove()");
         await evaluate(prefs, `I18N.setLocale('${testLocale}')`);

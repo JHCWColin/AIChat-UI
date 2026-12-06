@@ -6,6 +6,7 @@ const { dialog } = require('electron');
 const { Worker } = require('node:worker_threads');
 const { createTokenizerConfig } = require('./tokenizer-config');
 const tokenizerRules = require('../shared/tokenizer-rules');
+const { defaultLocale, normalizeLocale, translate } = require('../renderer/i18n');
 
 function registerDesktopEnhancements({ app, BrowserWindow, ipcMain, Notification, getMainWindow, isMainSender, getRuntimeState }) {
     if (process.platform === 'win32') app.setAppUserModelId('com.jhcwcolin.aiui');
@@ -13,6 +14,7 @@ function registerDesktopEnhancements({ app, BrowserWindow, ipcMain, Notification
     let worker = null;
     let sequence = 0;
     let theme = { theme: 'light', accent: '#10b981' };
+    let locale = defaultLocale;
     const pending = new Map();
     const archives = new Map();
     const tokenizerConfig = createTokenizerConfig(app);
@@ -120,7 +122,7 @@ function registerDesktopEnhancements({ app, BrowserWindow, ipcMain, Notification
         if (preferences && !preferences.isDestroyed()) { preferences.focus(); return; }
         const parent = getMainWindow();
         preferences = new BrowserWindow({
-            title: '偏好设置 · AIUI', parent, modal: true, width: 1060, height: 820,
+            title: translate(locale, '偏好设置 · AIUI'), parent, modal: true, width: 1060, height: 820,
             minWidth: 360, minHeight: 600, show: false, autoHideMenuBar: true,
             backgroundColor: theme.theme === 'dark' ? '#212121' : '#f8f8f8',
             icon: path.join(__dirname, '..', 'assets', 'icons', 'favicon.ico'),
@@ -201,6 +203,11 @@ function registerDesktopEnhancements({ app, BrowserWindow, ipcMain, Notification
         broadcast('appearance:changed', theme);
     });
     ipcMain.handle('appearance:get', () => theme);
+    ipcMain.on('locale:update', (event, value) => {
+        if (!allowed(event) || normalizeLocale(value) !== value || locale === value) return;
+        locale = value;
+        broadcast('locale:changed', locale);
+    });
     ipcMain.handle('agent:notify', (event, payload) => {
         if (!isMainSender(event)) return false;
         const main = getMainWindow();
@@ -212,6 +219,6 @@ function registerDesktopEnhancements({ app, BrowserWindow, ipcMain, Notification
         return true;
     });
     app.once('before-quit', () => { if (preferences) preferences.allowPreferencesClose = true; worker?.terminate(); });
-    return { isPreferences, getAppearance: () => theme };
+    return { isPreferences, getAppearance: () => theme, getLocale: () => locale };
 }
 module.exports = { registerDesktopEnhancements };

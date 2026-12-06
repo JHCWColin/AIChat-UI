@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { translate } = require("../renderer/i18n");
 const AgentProtocol = require("../renderer/agent-protocol");
 const AIUIMemoryTransport = require("../renderer/memory-transport");
 const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
@@ -40,6 +41,9 @@ function fixture(response) {
         sanitizeHtml: String,
         fetchEndpointWithFallback: async base => { requests.push(same(base)); return { response, endpoint: options.endpoint,
             requestBody: context.buildRequestPayloadForEndpoint(base, options.endpoint) }; } };
+    const t = (key, ...args) => translate("zh-CN", key, ...args);
+    context.I18N = { t, message: value => value, escape: String, label: t,
+        bind: (element, property, key, ...args) => { element[property] = t(key, ...args); } };
     context.window = context;
     vm.createContext(context);
     vm.runInContext(["extractResponsesTextContent", "extractResponsesOutputText", "extractResponsesReasoningText",

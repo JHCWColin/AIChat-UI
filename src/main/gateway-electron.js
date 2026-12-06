@@ -3,10 +3,11 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { AgentGateway } = require("./agent-gateway");
+const { defaultLocale, translate } = require("../renderer/i18n");
 
 // This adapter is the only bridge between the HTTP service and Electron. The
 // service never receives an Electron object, model credential, or tool runner.
-function registerAgentGateway({ app, BrowserWindow, ipcMain, getMainWindow, isMainSender, isRendererReady, hasConversationWindow }) {
+function registerAgentGateway({ app, BrowserWindow, ipcMain, getMainWindow, isMainSender, isRendererReady, hasConversationWindow, getLocale = () => defaultLocale }) {
     let gateway = null;
     let initialization = null;
     let consoleWindow = null;
@@ -76,7 +77,9 @@ function registerAgentGateway({ app, BrowserWindow, ipcMain, getMainWindow, isMa
                 const service = new AgentGateway({
                     settingsPath: path.join(app.getPath("userData"), "agent-gateway.json"),
                     assetsDir: path.join(__dirname, "..", "remote-control"),
-                    onMessage: forwardMessage
+                    onMessage: forwardMessage,
+                    getLocale,
+                    version: app.getVersion()
                 });
                 await service.initialize();
                 if (disposed) throw new Error("应用正在退出");
@@ -101,17 +104,19 @@ function registerAgentGateway({ app, BrowserWindow, ipcMain, getMainWindow, isMa
             return { opened: true };
         }
         consoleWindow = new BrowserWindow({
-            title: "Agent 网关 · AIUI",
+            title: translate(getLocale(), "AIUI · Agent 网关"), show: false,
             width: 1120, height: 850, minWidth: 760, minHeight: 620,
             backgroundColor: "#161819", autoHideMenuBar: true,
             icon: path.join(__dirname, "..", "assets", "icons", "favicon.ico"),
             webPreferences: {
                 preload: path.join(__dirname, "gateway-preload.js"),
+                additionalArguments: [`--aiui-locale=${getLocale()}`],
                 nodeIntegration: false, contextIsolation: true, sandbox: true,
                 webSecurity: true, partition: "agent-gateway-console"
             }
         });
         const win = consoleWindow;
+        win.once("ready-to-show", () => win.show());
         win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
         win.webContents.on("will-navigate", event => event.preventDefault());
         win.webContents.on("will-redirect", event => event.preventDefault());

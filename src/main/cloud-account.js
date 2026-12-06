@@ -1,4 +1,5 @@
 'use strict';
+const { translate } = require('../renderer/i18n');
 
 const path = require('node:path');
 const fs = require('node:fs');
@@ -24,7 +25,7 @@ function avatarBytes(value) {
     return bytes;
 }
 
-function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clearBindings, isCollaborationActive, isPreferences }) {
+function registerCloudAccount({ getMainWindow, getAppearance, getLocale, memoryStore, clearBindings, isCollaborationActive, isPreferences }) {
     let window;
     let auth;
     let changingAccount = false;
@@ -130,7 +131,10 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
             title: 'Aqueous Cloud · AIUI', parent: getMainWindow(), width: 470, height: 650, minWidth: 380, minHeight: 530,
             show: false, autoHideMenuBar: true, backgroundColor: getAppearance().theme === 'dark' ? '#181a1c' : '#f6f7f8',
             icon: path.resolve(__dirname, '..', 'assets', 'icons', 'favicon.ico'),
-            webPreferences: { preload: path.join(__dirname, 'account-preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true }
+            webPreferences: {
+                preload: path.join(__dirname, 'account-preload.js'), additionalArguments: [`--aiui-locale=${getLocale()}`],
+                nodeIntegration: false, contextIsolation: true, sandbox: true
+            }
         });
         window = account;
         account.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -202,19 +206,21 @@ function registerCloudAccount({ getMainWindow, getAppearance, memoryStore, clear
             changingAccount = true;
             broadcast();
             try {
+                const locale = getLocale();
+                const t = (key, ...args) => translate(locale, key, ...args);
                 const result = await dialog.showMessageBox(window, deleting ? {
                     type: 'warning',
-                    title: '注销 Aqueous Cloud 账号',
-                    message: `永久注销 ${owner.email || owner.nickname} 的账号？`,
-                    detail: '账号、云端对话、附件、语音、记忆和上传的头像将被永久删除，无法恢复。此设备上的记录将保留。',
-                    buttons: ['取消', '永久注销账号'],
+                    title: t('注销 Aqueous Cloud 账号'),
+                    message: t('永久注销 {} 的账号？', owner.email || owner.nickname),
+                    detail: t('账号、云端对话、附件、语音、记忆和上传的头像将被永久删除，无法恢复。此设备上的记录将保留。'),
+                    buttons: ['取消', '永久注销账号'].map(key => t(key)),
                     cancelId: 0, defaultId: 0, noLink: true
                 } : {
                     type: 'warning',
-                    title: signedIn ? '退出 AIUI 账号' : '删除本机记录',
-                    message: signedIn ? '退出时要删除此设备上的所有记录吗？' : '删除此设备上的所有记录？',
-                    detail: '删除会清除本机对话、附件、语音、记忆和日志，包括尚未上传的记录。云端已保存的记录仍可在登录后恢复。',
-                    buttons: signedIn ? ['取消', '退出并保留本机记录', '退出并删除本机记录'] : ['取消', '删除本机记录'],
+                    title: t(signedIn ? '退出 AIUI 账号' : '删除本机记录'),
+                    message: t(signedIn ? '退出时要删除此设备上的所有记录吗？' : '删除此设备上的所有记录？'),
+                    detail: t('删除会清除本机对话、附件、语音、记忆和日志，包括尚未上传的记录。云端已保存的记录仍可在登录后恢复。'),
+                    buttons: (signedIn ? ['取消', '退出并保留本机记录', '退出并删除本机记录'] : ['取消', '删除本机记录']).map(key => t(key)),
                     cancelId: 0, defaultId: 0, noLink: true
                 });
                 if (!result.response) return state();
