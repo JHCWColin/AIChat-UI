@@ -93,18 +93,27 @@ jobs:
             linux-x64) npx electron-builder --linux AppImage --x64 --publish never ;;
           esac
 
-      - name: Verify Agent runtime in both Windows distributables
+      - name: Verify Agent runtime in Windows NSIS installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $portable = (Get-ChildItem dist -Filter '*-Portable.exe').FullName
-          node scripts/verify-release-agent-runtime.cjs $portable
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = (Get-ChildItem dist -Filter '*-Setup.exe').FullName
-          $install = Join-Path $env:RUNNER_TEMP 'aiui-release-installed'
-          $result = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$install" -Wait -PassThru -WindowStyle Hidden
-          if ($result.ExitCode -ne 0) { exit $result.ExitCode }
-          node scripts/verify-release-agent-runtime.cjs (Join-Path $install 'AIUI.exe') (Join-Path $install 'resources')
+          $setup = @(Get-ChildItem dist -File -Filter '*-Setup.exe')
+          if ($setup.Count -ne 1) { throw "Expected exactly one NSIS installer, found $($setup.Count)." }
+          $install = Join-Path $env:RUNNER_TEMP "aiui-release-installed-$env:GITHUB_RUN_ATTEMPT"
+          $result = Start-Process -FilePath $setup[0].FullName -ArgumentList '/S', "/D=$install" -Wait -PassThru -WindowStyle Hidden
+          $app = Join-Path $install 'AIUI.exe'
+          if ($result.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $app -PathType Leaf)) {
+            throw "Silent install of $($setup[0].Name) failed with exit code $($result.ExitCode). Expected $app."
+          }
+          node scripts/verify-release-agent-runtime.cjs $app (Join-Path $install 'resources')
+
+      - name: Verify Agent runtime in Windows portable executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $portable = @(Get-ChildItem dist -File -Filter '*-Portable.exe')
+          if ($portable.Count -ne 1) { throw "Expected exactly one portable executable, found $($portable.Count)." }
+          node scripts/verify-release-agent-runtime.cjs $portable[0].FullName
 
       - name: Verify Agent runtime in Linux AppImage
         if: runner.os == 'Linux'
