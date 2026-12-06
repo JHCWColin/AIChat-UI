@@ -1,0 +1,1514 @@
+# AIUI 中文文案提取清单（i18n 源文件）
+#
+# 用法说明：
+#   - 每一行 = 一条文案，格式为「源文件:行号<TAB>中文文案」。
+#   - 请只修改 <TAB> 之后的中文文案，保留前面的「源文件:行号」标记不要改动。
+#   - 修改完成后把此文件发回给我，我会据此逐条套用并翻译成多语言。
+#   - 以 # 开头的行是注释，会被忽略；请在文案中避免出现以 # 开头的内容。
+#   - 文案中的 ${...} 是动态变量占位符，请原样保留。
+#   - 已排除：纯英文文案（Thought / Run Command 等固定英文）、代码注释、测试文件、第三方库。
+#   - 同一条中文可能出现在多处，各自独立成行，请分别修订。
+#
+src/account.html:14	登录到 Aqueous Cloud
+src/account.html:17	使用 Google 继续
+src/account.html:18	使用 GitHub 继续
+src/account.html:20	邮箱账号
+src/account.html:21	暂未开通，请使用 Google/GitHub 登录。
+src/account.html:23	邮箱
+src/account.html:24	密码
+src/account.html:25	邮箱登录
+src/account.html:27	登录后自动同步此设备上的记录。
+src/account.html:28	取消浏览器授权
+src/account.html:29	管理此设备保留的记录
+src/account.html:37	上传头像
+src/account.html:39	昵称
+src/account.html:40	保存昵称
+src/account.html:43	同步历史
+src/account.html:43	立即同步
+src/account.html:48	此设备未提供系统密钥存储，关闭应用后需重新登录。
+src/account.html:49	退出登录
+src/account.html:50	注销账号
+src/audiochat.html:12	AIUI 语音聊天
+src/audiochat.html:558	结束语音通话
+src/audiochat.html:657	Fish Audio 返回了空音频
+src/audiochat.html:663	Fish Audio 请求失败 (${response.status}): ${detail.slice(0, 500)}
+src/audiochat.html:668	Fish Audio 请求超时
+src/audiochat.html:676	Fish Audio 请求失败
+src/audiochat.html:1068	TTS 播放失败
+src/audiochat.html:1166	AI 正在说话…
+src/audiochat.html:1175	语音聊天运行环境不完整
+src/audiochat.html:1182	AIUI 桌面协作
+src/audiochat.html:1183	结束对话
+src/audiochat.html:1187	正在加载 VAD…
+src/audiochat.html:1200	正在启动麦克风…
+src/audiochat.html:1231	截图失败
+src/audiochat.html:1461	正在聆听…
+src/audiochat.html:1540	正在听你说话…
+src/audiochat.html:1549	讯飞语音识别启动失败
+src/audiochat.html:1557	正在整理你的话…
+src/audiochat.html:1566	语音识别失败
+src/audiochat.html:1579	自动截图失败：${error.message || '未知错误'}，将继续发送纯文字请求
+src/audiochat.html:1605	用户正在请求你的协作。每轮请求可能自动附带用户当前电脑图片，用户也可以按下${this.settings.desktopShortcut || 'Control+A'}手动更新图片。
+src/audiochat.html:1606	用户正在请求你的协作。当用户按下${this.settings.desktopShortcut || 'Control+A'}后你可以查看用户当前的电脑图片。
+src/audiochat.html:1607	你正在进行实时桌面协作语音对话。 回复要自然、口语化、简洁。 每句单独一行。 第一句尽量不超过14个汉字。 每一句少于60个汉字。 不要输出任何方括号标签、Markdown、LaTeX、代码块或列表符号。
+src/audiochat.html:1612	你正在进行实时语音对话。 回复要自然、口语化、简洁。 每句单独一行。 第一句尽量不超过7个汉字。 每一句少于30个汉字。 不要输出任何方括号标签、Markdown、LaTeX、代码块或列表符号。
+src/audiochat.html:1728	AI 正在思考…
+src/audiochat.html:1754	正在转接至 ${endpoint}
+src/audiochat.html:1766	正在思考…
+src/audiochat.html:1778	AI 回复失败
+src/audiochat.html:1779	回复失败，请检查语音聊天设置。
+src/audiochat.html:1836	让我看一下啊……
+src/audiochat.html:1836	稍等，我看看……
+src/audiochat.html:1836	欸？我看到了……
+src/audiochat.html:1868	语音记录检查点保存失败
+src/audiochat.html:1877	保存通话记录…
+src/audiochat.html:1878	结束通话…
+src/audiochat.html:1895	结束对话
+src/audiochat.html:1895	结束语音通话
+src/audiochat.html:1896	通话记录保存失败
+src/audiochat.html:1904	语音聊天启动失败
+src/audiochat.html:1905	无法启动麦克风
+src/audiochat.html:1906	语音聊天初始化失败
+src/desktopwork.html:6	AIUI 桌面协作
+src/index.html:3140	新建对话
+src/index.html:3147	未登录
+src/index.html:3151	Agent网关
+src/index.html:3155	设置
+src/index.html:3164	新对话
+src/index.html:3187	图片精细度
+src/index.html:3189	低精细度 (快速)
+src/index.html:3190	中精细度 (均衡)
+src/index.html:3191	高精细度 (详细)
+src/index.html:3192	原图质量 (无损)
+src/index.html:3203	添加附件
+src/index.html:3207	图像生成
+src/index.html:3210	图像编辑
+src/index.html:3217	退出图像生成
+src/index.html:3220	压缩上下文
+src/index.html:3223	语音聊天
+src/index.html:3226	桌面协作
+src/index.html:3229	进入Agent模式
+src/index.html:3271	gpt-6.2-sol
+src/index.html:3278	gpt-5.6-luna
+src/index.html:3354	Canvas 编辑器
+src/index.html:3357	复制
+src/index.html:3364	行数: 1 | 编码模式
+src/index.html:3389	隐藏
+src/index.html:3397	配置指引
+src/index.html:3402	上一页
+src/index.html:3404	下一页
+src/index.html:3412	偏好设置
+src/index.html:3416	对话设置
+src/index.html:3417	外观设置
+src/index.html:3418	API配置
+src/index.html:3420	语音聊天
+src/index.html:3422	桌面协作
+src/index.html:3423	开发与杂项
+src/index.html:3425	上下文容量
+src/index.html:3426	统计信息
+src/index.html:3427	使用指导
+src/index.html:3428	关于
+src/index.html:3435	统计信息
+src/index.html:3436	此设备上的 Token 用量和网页搜索次数
+src/index.html:3439	7 天
+src/index.html:3440	30 天
+src/index.html:3441	90 天
+src/index.html:3442	累计
+src/index.html:3446	统计独立保存在本机，删除会话不会减少累计用量。近 7、30、90 天按自然日统计。部分接口未返回完整用量，统计值可能低于账单。
+src/index.html:3450	每日 Token 用量
+src/index.html:3451	各模式的输入与输出 Token，含缓存
+src/index.html:3459	普通对话
+src/index.html:3460	语音与桌面协作
+src/index.html:3468	AI对话设置
+src/index.html:3472	逐词淡入
+src/index.html:3473	接收回复时，让新出现的文字淡入。
+src/index.html:3484	记忆
+src/index.html:3485	在文字对话、Agent、语音聊天和桌面协作中使用本机保存的记忆。
+src/index.html:3493	已保存的记忆
+src/index.html:3494	暂无记忆
+src/index.html:3500	全局提示词 (System Prompt)
+src/index.html:3506	回复随机性 (Temperature)
+src/index.html:3508	严谨
+src/index.html:3509	均衡
+src/index.html:3511	创意性
+src/index.html:3517	自动摘要
+src/index.html:3523	关闭按轮数的自动摘要（默认）
+src/index.html:3524	Agent 使用超过 90% 的可用上下文时会自动压缩。
+src/index.html:3530	每 10 轮对话自动压缩
+src/index.html:3531	每累计 10 个完整轮次生成一份摘要。
+src/index.html:3537	每 15 轮对话自动压缩
+src/index.html:3538	每累计 15 个完整轮次生成一份摘要。
+src/index.html:3544	每 20 轮对话自动压缩
+src/index.html:3545	每累计 20 个完整轮次生成一份摘要。
+src/index.html:3548	摘要不会替换界面的原本聊天记录，也不会展示。
+src/index.html:3551	上下文压缩模型
+src/index.html:3554	建议选择价格较低、响应较快的模型。
+src/index.html:3558	删除此设备上的全部会话。已登录时，删除也会同步到当前账号。
+src/index.html:3559	清空所有聊天记录
+src/index.html:3564	外观设置
+src/index.html:3568	视觉主题
+src/index.html:3571	浅色
+src/index.html:3573	深色
+src/index.html:3577	强调色
+src/index.html:3581	绿色
+src/index.html:3585	浅蓝
+src/index.html:3589	琥珀
+src/index.html:3593	玫红
+src/index.html:3597	暖白
+src/index.html:3602	字体大小
+src/index.html:3605	小
+src/index.html:3607	中
+src/index.html:3609	大
+src/index.html:3611	特大
+src/index.html:3613	巨大
+src/index.html:3619	背景图片
+src/index.html:3643	花谱1
+src/index.html:3649	花谱2
+src/index.html:3655	洛天依1
+src/index.html:3661	洛天依2
+src/index.html:3667	初音未来1
+src/index.html:3673	初音未来2
+src/index.html:3680	页面布局
+src/index.html:3683	经典
+src/index.html:3685	分栏
+src/index.html:3688	经典
+src/index.html:3688	：输入框横跨底部，Canvas与对话并排。
+src/index.html:3689	分栏
+src/index.html:3689	：输入框仅在左侧对话区下方，右侧Canvas编辑器延伸至底部。
+src/index.html:3693	代码大小 (Canvas)
+src/index.html:3696	小
+src/index.html:3698	中
+src/index.html:3700	大
+src/index.html:3707	API 配置
+src/index.html:3709	选择配置后会立即载入并生效；若修改了配置，需要点击「保存修改」。
+src/index.html:3712	配置档案
+src/index.html:3714	新建配置
+src/index.html:3718	（默认配置）
+src/index.html:3721	每个配置独立保存 API Key、Base URL、请求端点、模型列表与最大 Token 限制。
+src/index.html:3723	配置名称
+src/index.html:3727	删除配置
+src/index.html:3771	最大 Token 限制
+src/index.html:3772	(0=不限制)
+src/index.html:3779	请求端点
+src/index.html:3786	兼容聊天接口，适用于大多数 OpenAI 风格服务端。
+src/index.html:3794	响应式接口，适合支持 Responses API 的服务端。
+src/index.html:3801	/v1/messages（Claude 原生）
+src/index.html:3803	Anthropic Messages API 接口，使用 Claude 模型时优先尝试此接口。
+src/index.html:3809	/v1beta/models/{model}:generateContent（Gemini原生）
+src/index.html:3810	Google Gemini 官方
+src/index.html:3811	接口，密钥以 x-goog-api-key 发送。
+src/index.html:3818	/api/chat （Ollama原生）
+src/index.html:3819	本地或远程 Ollama 的接口，API Key 可留空。
+src/index.html:3823	选择要使用的接口端点；修改后会在后续请求中生效。端点返回 501 时会自动依次尝试其余端点，Gemini 原生与 Ollama 原生不参与自动转接。
+src/index.html:3827	模型列表
+src/index.html:3829	恢复默认
+src/index.html:3834	每行一个模型；可增加、删除或调整顺序。
+src/index.html:3840	放弃修改
+src/index.html:3841	点击保存后才会生效
+src/index.html:3843	保存修改
+src/index.html:3848	语音聊天
+src/index.html:3852	自动朗读
+src/index.html:3853	自动朗读普通对话和 Agent 的文字回复。
+src/index.html:3860	使用 Silero VAD、科大讯飞流式听写和 Fish Audio HTTP TTS。
+src/index.html:3863	语音合成时忽略括号内的文字
+src/index.html:3864	语音聊天与桌面协作中，送给语音合成的内容会先去掉括号里的文字，适用于角色扮演等场景。
+src/index.html:3873	Fish Audio 配置档案
+src/index.html:3875	新建配置
+src/index.html:3879	切换立即生效，编辑自动保存。
+src/index.html:3881	配置名称
+src/index.html:3885	删除配置
+src/index.html:3896	请求端点
+src/index.html:3899	国内 fishaudio.org
+src/index.html:3900	国际 fish.audio
+src/index.html:3909	语音模型
+src/index.html:3915	音色名称
+src/index.html:3920	音色 ID
+src/index.html:3924	音色ID可前往FishAudio官网或镜像站进行获取。
+src/index.html:3928	预制 B 组语音播放概率
+src/index.html:3936	生成/覆盖预制语音包
+src/index.html:3938	A 组：每轮请求开始时立即播放的短回应。B 组：A 组后按设定概率播放的思考等待语音。C 组：本轮附带桌面截图时，在 A 组后播放的看图提示语音。预制语音包可以明显减少等待感。
+src/index.html:3942	科大讯飞流式听写
+src/index.html:3958	过期后可前往讯飞开放平台重新获取。
+src/index.html:3962	清除语音记录
+src/index.html:3963	删除所有语音聊天生成的语音记录，预制语音除外。
+src/index.html:3967	清除
+src/index.html:3977	按模型名匹配词表，自上而下取第一条。
+src/index.html:3980	恢复默认
+src/index.html:3988	自定义词表
+src/index.html:3989	HuggingFace 的 tokenizer.json，文件会复制到应用数据目录。
+src/index.html:3993	上传 tokenizer.json
+src/index.html:4004	上下文容量
+src/index.html:4006	优先使用自定义规则，回退使用模型目录和预置规则。支持任意单位。
+src/index.html:4009	恢复默认
+src/index.html:4019	桌面协作
+src/index.html:4023	传图快捷键
+src/index.html:4027	仅在桌面协作期间注册为全局快捷键。
+src/index.html:4030	传图精细度
+src/index.html:4033	低（1280px / JPEG 72）
+src/index.html:4034	均衡（1920px / JPEG 85）
+src/index.html:4035	高（2560px / JPEG 92）
+src/index.html:4037	截图只保留下一次语音输入附带的最后一张图片。
+src/index.html:4043	跳过B组语音
+src/index.html:4044	B 组是按概率播放的思考等待语音；C 组是附带截图时播放的看图提示语音。开启后桌面协作只播放 A 组和 C 组。
+src/index.html:4056	自动传图
+src/index.html:4057	每次 VAD 结束并完成语音识别后，若本轮没有手动截图，则自动截取鼠标所在显示器并附带到请求。
+src/index.html:4069	开发与杂项
+src/index.html:4073	开发者模式
+src/index.html:4074	显示调试日志和日志记录。
+src/index.html:4084	日志级别
+src/index.html:4112	Trace 模式记录所有日志并输出更多请求/响应详细信息，Debug 模式输出更多控制台和流式接收日志，Info 模式仅显示基础通知，Error 模式仅记录错误。 Body 模式记录对话模型的请求体和收到的原始 JSON 或流式响应，可能包含聊天内容、附件和记忆。
+src/index.html:4118	记录日志
+src/index.html:4119	启用记录当前模式产生的日志。
+src/index.html:4129	导出日志
+src/index.html:4131	清除日志
+src/index.html:4137	LATEX 渲染
+src/index.html:4138	启用KaTeX、数学公式、化学方程式渲染，可能会在代码场景中出现误判。
+src/index.html:4148	自动探测更新
+src/index.html:4149	每次启动时检查 GitHub Release。
+src/index.html:4159	导入导出
+src/index.html:4161	导入记录
+src/index.html:4162	导出记录
+src/index.html:4165	支持 AIUI ZIP 存档。导入会追加会话并合并重复记录。
+src/index.html:4170	使用指导
+src/index.html:4174	配置指引
+src/index.html:4177	欢迎使用 AIChatUI
+src/index.html:4178	本则使用引导将指导你使用这个全功能的AI对话前端框架，充分发挥生产力，减少遇到的实际体验问题。
+src/index.html:4180	必要配置
+src/index.html:4182	• 在开始使用AIUI之前，你需要将自己的
+src/index.html:4182	，以及对应的
+src/index.html:4182	服务器url
+src/index.html:4182	填入“设置 - API配置”中，你同样可以在这里调整
+src/index.html:4183	最大Token限制
+src/index.html:4183	，以防止单词使用超过预算金额。
+src/index.html:4184	• “设置 - API配置 - 模型列表”支持每行填写一个模型名称。你可以增加、删除或调整顺序；保存后主模型选择器与重试选择器会立即同步。模型列表保存在本机 LocalStorage 中，“恢复默认”只会先恢复编辑框内容，仍需点击保存设置。
+src/index.html:4187	• 当前版本已移除云端同步与云端记忆入口，所有聊天与记忆仅保存在本地。
+src/index.html:4190	• 在设置的其他位置选择你喜欢的背景图片、亮暗模式以及文字大小。
+src/index.html:4192	文字对话
+src/index.html:4193	• 在模型列表里选择模型（前提是AI后端要支持）进行文字对话。
+src/index.html:4195	• 对于AI发出的所有消息，可以使用“复制”功能。对于AI发出的
+src/index.html:4195	最后一条
+src/index.html:4195	消息，可以使用“重试”功能。
+src/index.html:4197	上下文压缩
+src/index.html:4198	• 在“设置 - 对话设置”中可关闭自动摘要，或选择每 10、15、20 个完整对话轮次生成一份独立摘要。摘要只影响发送给模型的上下文，界面中的原始聊天记录不会被删除或隐藏。
+src/index.html:4200	• 在输入框开头输入
+src/index.html:4201	，或使用“+ - 压缩上下文”，可以手动压缩自上次压缩结束后至今的完整轮次。/compact 后面的文字会作为本次摘要的额外要求。
+src/index.html:4203	• 图片、附件和 AI 生成图片不会发送给上下文压缩助手。摘要模型沿用全局 API Key 与 Base URL，可在对话设置中单独指定。
+src/index.html:4206	Agent 模式
+src/index.html:4208	新建对话后，从输入框左侧的“+”菜单选择 Agent。绑定任务所在的工作区，并在模型选择器中选用支持工具调用的模型。
+src/index.html:4209	描述要完成的任务、相关文件和验收条件。Agent 可以读取和修改工作区文件、搜索网页，并按权限设置运行命令。
+src/index.html:4210	默认的命令模式只自动运行已加入「用户始终允许的命令前缀」的命令。需要逐条确认时，可在输入框下方切换命令权限。
+src/index.html:4211	点击活动摘要可查看每次工具调用，再点击单条记录可查看详情。运行期间可以停止任务，或从输入框追加消息。
+src/index.html:4214	语音聊天
+src/index.html:4215	• 首次使用前，在“设置 - 语音聊天”填写对话模型、Fish Audio API、音色 ID 与科大讯飞流式听写凭据。Fish Audio 固定使用 HTTP TTS，语音识别固定使用科大讯飞。
+src/index.html:4217	• 可在语音聊天设置中生成 A/B/C 三组预制语音。桌面协作请求附带截图时，A 组播放后必定随机播放一条 C 组语音。
+src/index.html:4220	• 从输入框左侧“+”菜单进入语音聊天。当前文字上下文会自动带入；结束通话后，本次完整的人类/AI轮次会自动拼接回当前对话，随后可继续文字聊天。
+src/index.html:4221	桌面协作
+src/index.html:4223	• 从输入框左侧“+”菜单或托盘进入桌面协作。主窗口会自动最小化，透明字幕窗口停靠在当前显示器底部。
+src/index.html:4225	• 按偏好设置中的全局传图快捷键截取鼠标所在显示器；连续截图只保留最后一张，并在下一次语音输入时发送。
+src/index.html:4226	• 语音窗口仅显示当前 AI 回复和当前用户发言；深浅主题跟随主窗口。用户持续沉默时不会主动触发模型。
+src/index.html:4229	画布编写
+src/index.html:4231	• 在对话框左侧的“+”中选择“Canvas”或者手动在输入框的开头处输入指令/canvas以启动画布。
+src/index.html:4232	• 若仅发送/canvas则不会调用AI，只会创建空画布。
+src/index.html:4234	• 在启用的canvas的会话中，每一次调用AI都会附带上canvas中的
+src/index.html:4234	全部内容
+src/index.html:4234	，AI可通过
+src/index.html:4234	replace指令修改或增添
+src/index.html:4234	canvas中的内容。
+src/index.html:4237	• canvas内容
+src/index.html:4237	实时本地更新
+src/index.html:4237	不需要手动保存
+src/index.html:4239	示例输入：
+src/index.html:4240	/canvas 用html配合第三方库写一个日语转罗马音工具
+src/index.html:4241	AI回复会被解析为：
+src/index.html:4242	修改了画布代码：canvas[replace]with[253行]。
+src/index.html:4244	再次输入：
+src/index.html:4245	再加入反向转化的功能
+src/index.html:4246	AI可以精准修改canvas中的特定部分代码。
+src/index.html:4248	绘画工具
+src/index.html:4250	• 在对话框左侧的“+”中选择“图像生成”以进入图像生成模式，你会发现
+src/index.html:4250	模型列表
+src/index.html:4250	中的模型变成了图像有关的模型。
+src/index.html:4251	• 在提示词中加入宽高比关键词即可指定比例，例如“海边日落 16:9”或“人物头像 4：3”。前面的数字是宽，后面的数字是高；不填写比例时继续使用默认的 1:1。
+src/index.html:4254	• 若会话中存在AI生成的图片或你上传的图片，可以通过在“+”中选择“图像编辑”以进入图像编辑模式，调用AI时会走向图像编辑端点，对最近的一张AI生成的图片或你上传的图片进行编辑。
+src/index.html:4256	• 在“图像生成”或“图像编辑”模式可以在“+”中选择“退出图像生成模式”以回到正常的对话模式。
+src/index.html:4256	此时为了减少上下文负载，每次调用AI仅会附带最后一张图片作为附件！
+src/index.html:4259	示例输入：
+src/index.html:4260	（选择图像生成，进入图像生成模式）画一张海滩图片
+src/index.html:4261	AI回复示例：
+src/index.html:4262	生成完成 【图片1】
+src/index.html:4263	第二次输入：
+src/index.html:4264	（选择图像编辑，进入图像编辑模式）把太阳改成月亮
+src/index.html:4265	AI回复示例：
+src/index.html:4266	生成完成 【图片2】
+src/index.html:4267	第三次输入：（此时只有【图片2】会被发送）
+src/index.html:4268	（选择退出图像生成模式）你看到的是太阳还是月亮？
+src/index.html:4269	AI回复示例：
+src/index.html:4270	我只能看到月亮在一片沙滩上空。
+src/index.html:4272	提供反馈
+src/index.html:4275	• 欢迎在这里为我提出issue，关注最新更新！
+src/index.html:4279	感谢你的使用和支持！
+src/index.html:4281	2026年6月18日
+src/index.html:4281	开发者JHCWColin
+src/index.html:4288	正在执行 Agent Loop，部分设置项暂不可更改。
+src/index.html:4292	消息插入时的行为
+src/index.html:4295	排队发送
+src/index.html:4296	打断发送
+src/index.html:4298	排队发送会等待当前回复结束。打断发送会立即取消当前请求。
+src/index.html:4304	联网搜索引擎
+src/index.html:4310	模型调用 web_search 时未指定引擎则使用此选项。所选引擎无结果时会自动尝试另一个引擎。
+src/index.html:4313	工具调用提示的行为
+src/index.html:4316	折叠
+src/index.html:4317	展开
+src/index.html:4322	独立思考与工具详情的默认状态
+src/index.html:4325	展开
+src/index.html:4326	折叠
+src/index.html:4342	命令执行超时（秒）
+src/index.html:4349	用户始终允许的命令前缀
+src/index.html:4358	关于信息
+src/index.html:4363	一个轻量级云端的智能对话应用，支持多种AI模型，具备持久化存储和多模态能力，致力于提供流畅的AI交互体验。
+src/index.html:4365	享受乐趣。
+src/index.html:4366	改头换面，消除了之前的一切瓶颈，带来的是全新的专业又美观的体验。
+src/index.html:4367	一切都在AIUI NEXT V11
+src/index.html:4371	开发者
+src/index.html:4375	版本
+src/index.html:4379	检查更新
+src/index.html:4384	展开历史更新
+src/index.html:4389	本项目基于MIT开源协议发布，允许自由使用、修改和分发。详见
+src/index.html:4390	文件。
+src/index.html:4399	压缩上下文
+src/index.html:4401	手动压缩会将上次压缩结束后至今的完整对话整理成摘要。压缩可能会或多或少降低模型的回复质量，但有助于缩短上下文、节省请求成本。
+src/index.html:4403	取消
+src/index.html:4404	确定
+src/index.html:4411	警告
+src/index.html:4412	确定继续吗？
+src/index.html:4414	取消
+src/index.html:4415	清除
+src/index.html:4422	信任此 Agent 工作区？
+src/index.html:4424	继续即表示你信任此工作区。Agent 可能将其中的 Markdown 和纯文本内容作为指令发送给 AI，并执行有风险的操作；来源不明请取消。
+src/index.html:4430	取消
+src/index.html:4432	信任并进入 Agent
+src/index.html:4439	在 Agent 模式中自动压缩？
+src/index.html:4441	即将触发自动上下文压缩，但你可能尚未触及上下文长度上限。请选择本次会话后续使用的自动压缩设置。
+src/index.html:4445	关闭按轮数自动压缩
+src/index.html:4446	每 10 轮对话自动压缩
+src/index.html:4448	每 15 轮对话自动压缩
+src/index.html:4450	每 20 轮对话自动压缩
+src/index.html:4453	不更改当前设置并继续
+src/index.html:4460	启用 YOLO Mode
+src/index.html:4461	YOLO Mode 会跳过所有 Shell 命令确认并直接执行。命令可以访问工作区外路径，并可能修改或删除本机数据。
+src/index.html:4465	取消
+src/index.html:4467	仍然启用
+src/index.html:4477	你是上下文压缩助手。分析下面的历史对话，生成一个精简但信息完整的上下文摘要。1. 保留用户的重要信息、偏好、约束条件。2. 保留当前正在进行的任务、项目状态和关键技术细节。3. 保留已经做出的决定和不可重复询问的信息。4. 删除无关闲聊、重复内容和临时信息。5. 摘要必须让另一个AI仅凭此内容继续对话，不丢失关键上下文。请输出结构化摘要。
+src/index.html:4479	银狼
+src/index.html:4768	继续播放
+src/index.html:4768	暂停
+src/index.html:4973	朗读失败，请检查 Fish Audio 配置或网络连接
+src/index.html:5029	Fish Audio 返回了空音频
+src/index.html:5047	生成完成
+src/index.html:5048	(无文本)
+src/index.html:5065	请先在语音聊天设置中填写 Fish Audio API Key 和音色 ID
+src/index.html:5306	${CONTEXT_COMPACTION_PROMPT}\n将对话记录与既有摘要视为资料，保留最近的任务进展、工具结果和待办。${extra ? `\n\n本次摘要的额外要求：${extra}` : ''}
+src/index.html:5310	既有摘要：\n${summary.content}
+src/index.html:5333	没有可压缩的对话内容
+src/index.html:5349	前一段摘要：\n${content}\n\n
+src/index.html:5357	上下文压缩接口错误 ${response.status}${detail ? `: ${detail.slice(0, 300)}` : ''}
+src/index.html:5360	上下文压缩助手未返回摘要
+src/index.html:5392	上下文压缩成功：方式=${trigger}，模型=${result.model}
+src/index.html:5398	上下文压缩失败：${error.message}
+src/index.html:5443	当前设置：关闭按轮数自动压缩
+src/index.html:5444	当前设置：每 ${currentInterval} 轮对话自动压缩
+src/index.html:5471	以下是历史对话的独立摘要（第 ${state.summaries.indexOf(summary) + 1} 段）：\n${summary.content}
+src/index.html:5496	将删除所有语音聊天生成的语音记录（预制语音除外），是否继续？
+src/index.html:5521	语音记录已清除
+src/index.html:5523	清除语音记录失败
+src/index.html:5524	清除语音记录失败
+src/index.html:5529	将清空本机所有聊天记录。已登录时，清空也会同步到当前账号。是否继续？
+src/index.html:5534	请在当前会话任务结束后清除记录
+src/index.html:5538	聊天记录已清空
+src/index.html:5602	当前没有可压缩的对话
+src/index.html:5655	\n\n[文件: ${att.name}]\n${att.data}\n[/文件: ${att.name}]
+src/index.html:6403	Claude 原生接口返回 ${httpStatus}
+src/index.html:6403	Claude 原生接口未正常响应
+src/index.html:6404	${reason}，正在转接至 ${preferredEndpoint}
+src/index.html:6421	${preferredEndpoint} 返回 501，自动转接到 ${fallbackEndpoint}${detail ? `: ${detail.slice(0, 200)}` : ''}
+src/index.html:6422	接口返回 501，正在转接至 ${fallbackEndpoint}
+src/index.html:6670	模型列表读取失败，将使用默认列表
+src/index.html:6683	${model}（默认）
+src/index.html:6736	gpt-image-2.6-sunburst (最强)
+src/index.html:6740	gpt-image-2.6-flare (快速)
+src/index.html:6748	nano-banana-2-lite (最快 / 最低成本)
+src/index.html:6817	夜深了，注意休息，不要太拼哦。<br>深夜思考也别有一番滋味。
+src/index.html:6818	早上好，新的一天，愿光芒洒满你的道路。<br>有什么我可以帮你的吗？
+src/index.html:6819	午后时光，思维正活跃。<br>我随时准备好回应你。
+src/index.html:6820	晚上好，忙碌一天辛苦了。<br>一起来整理下思绪吧。
+src/index.html:6929	<span class="canvas-replace-notice">修改了画布代码：canvas[replace]with[${lineCount}行]。</span>
+src/index.html:7056	图片加载失败
+src/index.html:7153	Token 估算暂不可用
+src/index.html:7289	未知模型
+src/index.html:7326	计算方式：${countingMethod}
+src/index.html:7330	通用预估
+src/index.html:7350	上下文窗口已使用 ${percent}%（${formatTokenCount(breakdown.usedTokens)}/${formatTokenCount(windowSize)}）
+src/index.html:7366	最多只能附加 ${MAX_TOTAL_ATTACHMENTS} 个文件，当前已有 ${currentAttachments.length} 个
+src/index.html:7372	文件 "${file.name}" 超过50MB，无法添加
+src/index.html:7379	读取文件失败:
+src/index.html:7380	读取文件 "${file.name}" 失败: ${err.message}
+src/index.html:7389	Mammoth.js 库未加载，无法解析docx
+src/index.html:7395	未能从DOCX中提取到文本内容
+src/index.html:7399	pptxtojson 库未加载，无法解析pptx
+src/index.html:7408	[备注]: ${slide.note}
+src/index.html:7421	--- 幻灯片 ${idx + 1} ---\n${slideTexts.join('\n')}
+src/index.html:7424	未能从PPTX中提取到文本内容
+src/index.html:7428	SheetJS 库未加载，无法解析xlsx
+src/index.html:7442	=== 工作表: ${name} ===\n${csv}
+src/index.html:7445	未能从XLSX中提取到数据
+src/index.html:7460	暂不支持旧版.ppt格式，请转换为.pptx后上传
+src/index.html:7464	暂不支持旧版.xls格式，请转换为.xlsx后上传
+src/index.html:7468	暂不支持旧版.doc格式，请转换为.docx后上传
+src/index.html:7487	解析docx失败: ${err.message}
+src/index.html:7507	解析pptx失败: ${err.message}
+src/index.html:7527	解析xlsx失败: ${err.message}
+src/index.html:7552	读取图片失败
+src/index.html:7569	读取文件失败
+src/index.html:7604	<img src="${escapeHtml(att.fullDataUrl)}" alt="${escapeHtml(att.name)}" class="attachment-thumb" onclick="viewAttachmentImage(${idx})" title="点击查看大图">
+src/index.html:7613	<div class="attachment-card"><button class="attachment-remove" onclick="removeAttachment(${idx})" title="移除">×</button>${thumbHtml}<span class="attachment-name" title="${escapeHtml(att.name)}">${escapeHtml(att.name)}</span></div>
+src/index.html:7652	已附加 ${currentAttachments.length} 个文件
+src/index.html:7655	添加附件
+src/index.html:7670	最多只能附加 ${MAX_TOTAL} 个文件，当前已有 ${currentAttachments.length} 个
+src/index.html:7680	粘贴图片_${timestamp}.${ext}
+src/index.html:7688	粘贴图片处理失败:
+src/index.html:7917	(点击查看大图)
+src/index.html:7963	重试
+src/index.html:7966	下载图片
+src/index.html:7974	复制回复
+src/index.html:7980	回放语音
+src/index.html:7990	不是最终回复？
+src/index.html:8040	暂停播放
+src/index.html:8040	继续播放
+src/index.html:8067	朗读消息
+src/index.html:8079	已复制
+src/index.html:8079	复制失败
+src/index.html:8101	复制代码
+src/index.html:8119	<i data-lucide="check" class="w-3.5 h-3.5"></i> 已复制
+src/index.html:8176	API 配置已修改但尚未保存，是否保存更改？
+src/index.html:8198	正在执行上下文压缩，部分设置项暂不可更改。
+src/index.html:8200	正在执行 Audio Chat，部分设置项暂不可更改。
+src/index.html:8200	正在执行 Desktop Code Work，部分设置项暂不可更改。
+src/index.html:8201	正在执行 Desktop Code Work，部分设置项暂不可更改。
+src/index.html:8201	正在执行 Audio Chat，部分设置项暂不可更改。
+src/index.html:8202	正在执行 Agent Loop，部分设置项暂不可更改。
+src/index.html:8224	删除记忆
+src/index.html:8225	删除记忆
+src/index.html:8229	未能删除这条记忆
+src/index.html:8242	未能保存记忆设置
+src/index.html:8340	默认配置
+src/index.html:8374	Fish Audio 配置保存失败
+src/index.html:8381	未命名配置
+src/index.html:8413	配置 ${number}
+src/index.html:8414	配置 ${number}
+src/index.html:8428	确定要删除 Fish Audio 配置「${profile.name.trim() || '未命名配置'}」吗？
+src/index.html:8533	规则保存失败
+src/index.html:8542	规则已保存
+src/index.html:8570	<option value="${escapeHtml(value)}"${value === selected ? ' selected' : ''}>自定义词表：${escapeHtml(file.name)}</option>
+src/index.html:8573	<option value="${escapeHtml(selected)}" selected>⚠ 词表文件缺失</option>
+src/index.html:8594	<div class="rule-row${conflict ? ' is-conflict' : ''}${rule.enabled === false ? ' is-off' : ''}" data-id="${id}" data-kind="${kind}" title="${conflict ? escapeHtml(conflict) : ''}"> <button type="button" class="rule-drag" title="按住拖动排序" onpointerdown="onRulePointerDown(event,'${kind}','${id}')"><span class="rule-grip"></span></button> <span class="rule-index${conflict ? ' is-conflict' : ''}">${index + 1}</span> <input class="rule-pattern-input${regex ? ' is-regex' : ''}${invalid ? ' is-invalid' : ''}" data-kind="${kind}" data-id="${id}" value="${escapeHtml(rule.pattern)}" placeholder="模型名开头" spellcheck="false" onchange="onRulePatternChange(this)"> ${ruleControlHtml(kind, rule, `data-kind="${kind}" data-id="${id}"`)} <button type="button" class="rule-regex-btn${regex ? ' active' : ''}" title="正则表达式" onclick="toggleRuleRegex('${kind}','${id}')">.*</button> <button type="button" class="rule-icon-btn" title="删除" onclick="deleteRule('${kind}','${id}')">✕</button> <label class="cloud-toggle rule-toggle" title="${rule.enabled === false ? '已停用' : '已启用'}"> <input type="checkbox"${rule.enabled === false ? '' : ' checked'} onchange="onRuleEnableChange('${kind}','${id}',this.checked)"> <span class="slider"></span> </label> </div>
+src/index.html:8623	<div class="rule-row rule-new"> <span class="rule-ghost handle"></span> <span class="rule-index">+</span> <input class="rule-pattern-input${draft.regex ? ' is-regex' : ''}" id="new-rule-pattern-${kind}" spellcheck="false" placeholder="输入模型名，如 Qwen" value="${escapeHtml(draft.pattern)}" oninput="onDraftPatternInput('${kind}',this)" onchange="commitDraftRule('${kind}')"> ${control} <button type="button" class="rule-regex-btn${draft.regex ? ' active' : ''}" title="正则表达式" onclick="toggleDraftRegex('${kind}')">.*</button> <span class="rule-ghost icon"></span> <span class="rule-ghost toggle"></span> </div>
+src/index.html:8643	<div class="rule-row rule-default"> <span class="rule-ghost handle"></span> <span class="rule-index">默认</span> <span class="rule-default-label">未匹配的模型</span> ${control} <span class="rule-ghost regex"></span> <span class="rule-ghost icon"></span> <span class="rule-ghost toggle"></span> </div>
+src/index.html:8660	词表文件缺失，会回退到默认词表
+src/index.html:8672	<p class="font-semibold">${conflicts.length} 处冲突</p>
+src/index.html:8690	<p class="text-[11px] text-gray-500">尚未上传自定义词表。</p>
+src/index.html:8698	<div class="flex items-center gap-2 bg-[#171717] border border-gray-700 rounded-lg px-3 py-2"> <span class="text-xs text-gray-200 truncate min-w-0">${escapeHtml(file.name)}</span> <span class="text-[10px] text-gray-500 shrink-0">${Number(file.size || 0) >= 1048576 ? `${(Number(file.size || 0) / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(Number(file.size || 0) / 1024))} KB`}</span> <span class="ml-auto text-[10px] text-gray-500 shrink-0">${used ? `${used} 条规则在用` : '未被引用'}</span> <button type="button" class="rule-icon-btn" title="删除文件" onclick="deleteTokenizerFile('${escapeHtml(file.id)}')">✕</button> </div>
+src/index.html:8712	模型名不能为空
+src/index.html:8745	请输入 512K、1M 或 256000 这样的数值
+src/index.html:8951	删除规则「${rule.pattern || '未命名'}」？
+src/index.html:8969	请输入 512K、1M 或 256000 这样的数值
+src/index.html:9003	请输入 512K、1M 或 256000 这样的数值
+src/index.html:9022	自定义词表只能在桌面端导入
+src/index.html:9025	导入失败
+src/index.html:9029	已导入「${result.file.name}」，已为下一条新规则预选。
+src/index.html:9030	已导入 ${result.file.name}
+src/index.html:9034	导入失败
+src/index.html:9042	删除这个词表文件？引用它的规则会一并删除。
+src/index.html:9046	词表文件已删除
+src/index.html:9051	恢复默认 Tokenizer 规则？现有的自定义规则会被覆盖。
+src/index.html:9062	恢复默认上下文容量规则？现有的自定义规则会被覆盖。
+src/index.html:9091	预制语音包只能在 Electron 桌面端生成
+src/index.html:9098	正在生成 9 条预制语音…
+src/index.html:9102	预制语音包已生成，共 ${result.count || 9} 条
+src/index.html:9104	预制语音包生成失败
+src/index.html:9116	API 配置已修改但尚未保存，是否保存更改？
+src/index.html:9234	更新记录读取失败。
+src/index.html:9246	<i data-lucide="chevron-up" class="w-4 h-4"></i><span>收起历史更新</span>
+src/index.html:9247	<i data-lucide="chevron-down" class="w-4 h-4"></i><span>展开历史更新</span>
+src/index.html:9346	API 配置档案解析失败：${error.message}
+src/index.html:9356	API 配置档案保存失败：${error.message}
+src/index.html:9403	（默认配置）
+src/index.html:9414	（正在新建配置）
+src/index.html:9423	默认配置
+src/index.html:9423	例如 Claude 官方
+src/index.html:9426	创建配置
+src/index.html:9426	保存修改
+src/index.html:9428	正在新建：填写名称和下方配置后点击「创建配置」，保存后立即启用。
+src/index.html:9429	正在修改：${active}。名称与下方内容统一通过「保存修改」保存。
+src/index.html:9430	正在修改：默认配置。修改下方内容后点击「保存修改」，或点击「新建配置」添加独立配置。
+src/index.html:9434	API 配置尚未保存，继续将放弃本次修改。是否继续？
+src/index.html:9446	配置档案不存在：${target}
+src/index.html:9469	已切换到配置档案：${target}
+src/index.html:9469	已切换回默认配置
+src/index.html:9501	请输入配置名称
+src/index.html:9506	名称已存在：${next}
+src/index.html:9538	请先在下拉框选择一个档案
+src/index.html:9541	确定要删除配置档案「${active}」吗？此操作不可撤销。
+src/index.html:9549	已删除配置档案：${active}
+src/index.html:9555	设置会在本轮流传输结束后应用
+src/index.html:9635	正在检查更新……
+src/index.html:9638	检查更新失败：${result?.error || '未知错误'}
+src/index.html:9647	应用简介
+src/index.html:9647	AIChat-UI 是一个本地优先的桌面 AI 工作台，支持多模型对话、Canvas 编码、语音聊天、桌面协作和 Agent Loop。所有会话与偏好默认保存在本机，适合个人开发与实验。
+src/index.html:9648	API 配置
+src/index.html:9648	在这里填写服务商提供的 Base URL 与 API Key，并选择优先使用 Responses 还是 Chat Completions。最大 Token 限制可控制单次请求的预算；本页设置只有点击保存后才会写入并生效。
+src/index.html:9649	外观
+src/index.html:9649	外观设置会立即应用到当前窗口：选择浅色或深色主题、强调色、界面字号和背景图片。按钮的高亮状态表示当前正在使用的选项。
+src/index.html:9650	上下文压缩
+src/index.html:9650	当会话轮数较多时，应用可以按指定频次生成摘要，减少后续请求携带的上下文长度。你可以关闭自动压缩，或选择 10、15、20 轮以及摘要所用模型。
+src/index.html:9651	编码模式
+src/index.html:9651	Canvas 用于持续编辑代码或文档。经典布局让输入框横跨底部，分栏布局则把编辑器固定在右侧；代码字号只影响 Canvas 编辑器。
+src/index.html:9652	语音聊天
+src/index.html:9652	语音聊天与桌面协作直接使用主界面当前选择的模型，会话开始后切换模型不会影响已经打开的语音会话；语音识别和语音合成仍按本页凭据工作。
+src/index.html:9653	桌面协作
+src/index.html:9653	桌面协作可以在语音输入后附带当前显示器截图。你可以设置全局传图快捷键、截图清晰度，并决定是否在没有手动截图时自动传图。
+src/index.html:9654	Agent 设置控制工具调用信息的展示、Shell 超时、图片查看细节及默认搜索引擎。命令前缀仍需在偏好设置 Agent 页面单独维护。
+src/index.html:9655	其他设置
+src/index.html:9655	其他设置集中管理 LaTeX 数学公式渲染和启动时的自动更新检查。每项旁边的说明会帮助你了解关闭后的影响。
+src/index.html:9664	<div class="space-y-4">${setupGuidePage === 0 ? `<div class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700 text-sm"><p>AIChat-UI</p><p class="text-gray-400 mt-2">当前版本：${document.getElementById('app-version').textContent}</p><p class="text-gray-400">开发者：JHCWColin</p></div>` : ''}
+src/index.html:9665	<label class="block text-sm text-gray-300">Base URL<input id="guide-base-url" value="${escapeHtml(getBaseURL())}" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></label><label class="block text-sm text-gray-300">API Key<input id="guide-api-key" type="password" value="${escapeHtml(getAPIKey())}" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></label><label class="block text-sm text-gray-300">最大 Token 限制<input id="guide-max-tokens" type="number" min="0" value="${maxTokensLimit}" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></label><div class="flex gap-2"><button type="button" class="theme-btn rounded-xl ${getRequestEndpoint() === '/responses' ? 'active' : ''}" onclick="guideSetEndpoint('/responses',this)">Responses</button><button type="button" class="theme-btn rounded-xl ${getRequestEndpoint() === '/chat/completions' ? 'active' : ''}" onclick="guideSetEndpoint('/chat/completions',this)">Chat Completions</button></div>
+src/index.html:9666	<div class="setup-guide-section-title">主题</div><div class="flex gap-2"><button type="button" data-guide-theme="light" class="theme-btn rounded-xl ${localStorage.getItem('theme') !== 'dark' ? 'active' : ''}" onclick="guideSetTheme('light',this)">浅色</button><button type="button" data-guide-theme="dark" class="theme-btn rounded-xl ${localStorage.getItem('theme') === 'dark' ? 'active' : ''}" onclick="guideSetTheme('dark',this)">深色</button></div><div class="setup-guide-section-title">强调色</div><div class="accent-color-grid">${[['green', 'Green'], ['sky', 'Sky'], ['amber', 'Amber'], ['rose', 'Rose'], ['claude', 'Claude']].map(([x, label]) => `<button type="button" data-guide-accent="${x}" class="accent-color-btn rounded-xl ${document.body.dataset.accentColor === x ? 'active' : ''}" onclick="guideSetAccent('${x}',this)"><span class="accent-color-swatch" style="--swatch-color:${x === 'green' ? '#10b981' : x === 'sky' ? '#38bdf8' : x === 'amber' ? '#f59e0b' : x === 'rose' ? '#fb7185' : '#d97757'}"></span>${label}</button>`).join('')}</div><div class="setup-guide-section-title">字体大小</div><div class="grid grid-cols-2 gap-2">${[['small', '小'], ['medium', '中'], ['large', '大'], ['extra-large', '特大'], ['huge', '巨大']].map(([x, label]) => `<button type="button" data-guide-font="${x}" class="font-btn rounded-xl ${currentFontSize === x ? 'active' : ''}" onclick="guideSetFont('${x}',this)">${label}</button>`).join('')}</div><div class="setup-guide-section-title">背景图片</div><div class="grid grid-cols-3 gap-3">${[[7, 'Duo Light'], [8, 'Duo Dark'], [9, 'Golden Gate'], [1, '花谱1'], [2, '花谱2'], [3, '洛天依1'], [4, '洛天依2'], [5, '初音未来1'], [6, '初音未来2']].map(([x, name]) => `<button type="button" data-guide-bg="${x}" class="rounded-xl border-2 ${selectedBackgroundImage === x ? 'active border-emerald-500' : 'border-gray-700'} p-1" onclick="guideSetBackground(${x},this)"><img src="assets/backgrounds/${x}.JPG" class="w-full h-16 object-cover rounded-lg" alt="${name}"><span class="block text-[11px] text-gray-400 mt-1">${name}</span></button>`).join('')}</div>
+src/index.html:9667	<label class="block text-sm text-gray-300">压缩频次<select id="guide-summary-interval" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="0">不自动压缩</option><option value="10">每10轮</option><option value="15">每15轮</option><option value="20">每20轮</option></select></label><label class="block text-sm text-gray-300">压缩模型<select id="guide-summary-model" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></select></label>
+src/index.html:9668	<div class="setup-guide-section-title">页面布局</div><div class="flex gap-2"><button type="button" data-layout="classic" class="layout-btn rounded-xl ${currentLayoutMode === 'classic' ? 'active' : ''}" onclick="setLayoutMode('classic',this)">经典布局</button><button type="button" data-layout="split" class="layout-btn rounded-xl ${currentLayoutMode === 'split' ? 'active' : ''}" onclick="setLayoutMode('split',this)">分栏布局</button></div><p class="text-[11px] text-gray-500 mt-2">经典布局让输入框横跨底部；分栏布局将 Canvas 编辑器固定在右侧，适合边看对话边修改代码。</p><div class="setup-guide-section-title">Canvas 代码字号</div><div class="flex gap-2"><button type="button" data-size="small" class="code-size-btn rounded-xl ${currentCanvasFontSize === 'small' ? 'active' : ''}" onclick="setCanvasFontSize('small',this)">小</button><button type="button" data-size="medium" class="code-size-btn rounded-xl ${currentCanvasFontSize === 'medium' ? 'active' : ''}" onclick="setCanvasFontSize('medium',this)">中</button><button type="button" data-size="large" class="code-size-btn rounded-xl ${currentCanvasFontSize === 'large' ? 'active' : ''}" onclick="setCanvasFontSize('large',this)">大</button></div><p class="text-[11px] text-gray-500 mt-2">只影响 Canvas 编辑器中的代码显示大小，不会改变聊天正文。</p>
+src/index.html:9669	<label class="block text-sm text-gray-300">传图按钮快捷键<input id="guide-desktop-shortcut" value="${escapeHtml(localStorage.getItem('desktop_shortcut') || 'Ctrl+A')}" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></label><label class="block text-sm text-gray-300">传图清晰度<select id="guide-desktop-quality" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="low">低</option><option value="balanced">均衡</option><option value="high">高</option></select></label>${guideToggle('guide-desktop-auto', localStorage.getItem('desktop_auto_screenshot') === 'true', '自动传图')}
+src/index.html:9670	<label class="block text-sm text-gray-300">独立思考与工具详情的默认状态<select id="guide-agent-detail" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="expanded">展开</option><option value="collapsed">折叠</option></select></label><label class="block text-sm text-gray-300">Agent shell 超时<input id="guide-agent-timeout" type="number" min="5" max="3600" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"></label><label class="block text-sm text-gray-300">Agent image detail<select id="guide-agent-image" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="original">Original</option></select></label><label class="block text-sm text-gray-300">联网搜索默认引擎<select id="guide-agent-search-engine" class="w-full mt-2 bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm"><option value="bing">Bing</option><option value="duckduckgo">DuckDuckGo</option></select></label>
+src/index.html:9671	${guideToggle('guide-math', mathRenderingEnabled, 'LaTeX 渲染', '开启后将数学公式、化学方程式渲染为排版结果；关闭后按原始文本显示。')}${guideToggle('guide-auto-update', autoUpdateEnabled, '自动检测更新', '仅 Setup 安装版会在启动时检查 GitHub Release；Portable 版本不会主动检查。')}
+src/index.html:9679	完成
+src/index.html:9679	下一页
+src/index.html:9695	当前正在执行任务，暂不可进入配置指引。
+src/index.html:9705	配置指引已完成，是否将模型列表更新到最新？
+src/index.html:9772	(无文本)
+src/index.html:9790	已停止
+src/index.html:9819	行数: ${lines} | 编码模式
+src/index.html:9851	<i data-lucide="code-2" class="w-3.5 h-3.5"></i> 隐藏Canvas
+src/index.html:9887	\n\n【Canvas代码区域 - 当前状态】\n以下是当前Canvas中的代码（含行号，行号从1开始）：\n${numberedCode}\n\n【修改Canvas代码的规则 - 非常重要】\n当你需要修改Canvas中的代码时，请在回复中使用以下精确格式。修改区域不能重叠！\n格式示例：\n[replace]\nstart:2\nend:5\n\`\`\`\n替换的新代码（可以多行）\n\`\`\`\n说明：start是起始行号，end是结束行号（包含在内）。替换后，代码行数可能变化，后续行号会自动偏移。请在每次修改时基于当前显示的行号进行操作。\n另外，禁止在代码块中或外输出代码语言名，如html。
+src/index.html:9960	<span class="canvas-replace-notice">修改了画布代码：canvas[replace]with[${lineCount}行]。</span>
+src/index.html:9986	新对话
+src/index.html:9994	删除对话
+src/index.html:9995	删除对话 ${select.textContent}
+src/index.html:10009	Agent 正在运行，不能删除此会话
+src/index.html:10012	确定删除此对话？
+src/index.html:10030	Agent 正在运行，暂时不能新建或切换会话
+src/index.html:10036	新对话
+src/index.html:10063	Agent 正在运行，暂时不能切换会话
+src/index.html:10070	请先退出图像生成或编辑状态，再切换到 Agent 会话
+src/index.html:10138	Agent 会话不能使用图像生成或编辑模式
+src/index.html:10148	Agent 会话不能进入 Canvas 模式
+src/index.html:10176	文件对话
+src/index.html:10176	Canvas编码
+src/index.html:10274	拦截超链接跳转: ${href}
+src/index.html:10276	已复制该网址 请前往浏览器查看
+src/index.html:10278	无法自动复制链接，请手动复制
+src/index.html:10325	语音聊天和桌面协作只支持 Electron 桌面端
+src/index.html:10329	请先停止当前文字回复，再开启语音聊天
+src/index.html:10334	当前对话不存在
+src/index.html:10338	Agent 会话不能开启语音聊天或桌面协作
+src/index.html:10361	桌面协作窗口启动失败
+src/index.html:10361	语音聊天窗口启动失败
+src/index.html:10447	桌面协作
+src/index.html:10447	语音对话
+src/index.html:10457	桌面协作记录已保存到当前对话
+src/index.html:10457	语音通话记录已保存到当前对话
+src/index.html:10462	语音记录回传失败
+src/index.html:10492	没有可用的最近会话
+src/index.html:10513	没有已有图片，不能进行图像编辑
+src/index.html:10537	Agent 会话不能进入图像生成模式
+src/index.html:10547	已切换到图像生成模式
+src/index.html:10553	Agent 会话不能进入图像编辑模式
+src/index.html:10557	没有已有图片，不能进行图像编辑
+src/index.html:10567	已切换到图像编辑模式，将使用已有图片
+src/index.html:10576	已退出图像生成模式
+src/index.html:10582	Agent 会话不能进入 Canvas 模式
+src/index.html:10632	<i data-lucide="image-up" class="w-3.5 h-3.5"></i> 将编辑上传图片
+src/index.html:10635	<i data-lucide="image-plus" class="w-3.5 h-3.5"></i> 将编辑上轮图片
+src/index.html:10658	⚠️ 不稳定 ·
+src/index.html:10660	${extra}预估 token: ${totalTokens} · 费用: $${price.toFixed(3)}
+src/index.html:10691	请生成一张图片
+src/index.html:10706	(无文本)
+src/index.html:10724	图像比例识别：${ratioInfo.aspectRatio} -> ${ratioInfo.size}
+src/index.html:10726	AI正在绘画中……
+src/index.html:10770	图像API错误 ${response.status}
+src/index.html:10774	未返回图像数据
+src/index.html:10782	生成完成
+src/index.html:10795	⏹️ 生成已停止
+src/index.html:10795	❌ 生成失败: ${err.message}
+src/index.html:10941	无法读取当前应用版本：${error.message}
+src/index.html:11035	Body 日志写入失败。
+src/index.html:11066	Body 响应记录失败。
+src/index.html:11102	${new Date(entry.time).toISOString()} [${entry.type === 'request' ? '请求' : '响应'} ${entry.id}]
+src/index.html:11107	Body 日志读取失败。
+src/index.html:11108	无法读取 Body 日志。
+src/index.html:11112	当前没有可导出的日志。
+src/index.html:11129	日志已清除。
+src/index.html:11131	日志清除失败。
+src/index.html:11132	无法清除日志。
+src/index.html:11178	有更新版本：${version}
+src/index.html:11187	当前已是最新版本
+src/index.html:11322	开始请求 AI 接口
+src/index.html:11323	AI 请求 URL: ${getBaseURL()}${preferredEndpoint}
+src/index.html:11358	请求体: ${JSON.stringify(requestBody)}
+src/index.html:11370	AI 接口响应错误: ${response.status} ${response.statusText || ''}${detailMessage ? ` - ${detailMessage}` : ''}
+src/index.html:11373	AI 接口响应状态: ${response.status} ${response.statusText || ''}
+src/index.html:11411	模型回复中断
+src/index.html:11468	流式输出接收开始
+src/index.html:11469	正在接收流数据 已接收数据量：0 字节
+src/index.html:11480	收到流数据块: ${value ? value.length : 0} 字节，累计 ${streamBytesReceived} 字节
+src/index.html:11481	正在接收流数据 已接收数据量：${streamBytesReceived} 字节
+src/index.html:11484	原始流内容: ${sseBuffer.replace(/\n/g, '\\n')}
+src/index.html:11494	解析流数据失败: ${e.message}
+src/index.html:11510	解析尾部流数据失败: ${e.message}
+src/index.html:11515	流式输出接收完毕
+src/index.html:11555	流式接收完成，总计：${streamBytesReceived} 字节
+src/index.html:11592	AI 请求出错: ${err.message}
+src/index.html:11601	AI 请求被中止
+src/index.html:11602	已停止
+src/main/agent-gateway.js:55	${name} · ${entry.address}${virtual ? "（虚拟 / VPN）" : entry.internal ? "（仅本机）" : ""}
+src/main/agent-gateway.js:62	仅本机 · 127.0.0.1
+src/main/agent-gateway.js:63	所有 IPv4 网卡
+src/main/agent-gateway.js:63	所有 IPv4 网卡 · 0.0.0.0
+src/main/agent-gateway.js:64	所有 IPv6 网卡
+src/main/agent-gateway.js:64	所有 IPv6 网卡 · ::
+src/main/agent-gateway.js:100	\n…（思考摘要过长，已省略中间部分）…\n
+src/main/agent-gateway.js:117	桌面会话尚未就绪
+src/main/agent-gateway.js:160	网关设置无效，已使用默认配置：
+src/main/agent-gateway.js:175	请选择有效的本机 IP 地址
+src/main/agent-gateway.js:179	${key} 必须为 ${min}–${max} 之间的整数
+src/main/agent-gateway.js:190	请先关闭网关，再修改监听地址或端口
+src/main/agent-gateway.js:191	该 IP 不属于当前设备，请刷新网卡列表
+src/main/agent-gateway.js:208	监听 IP 已不可用，请重新选择网卡
+src/main/agent-gateway.js:229	端口已被占用，请选择其他端口
+src/main/agent-gateway.js:229	网关启动失败：${error.message}
+src/main/agent-gateway.js:286	设备不存在
+src/main/agent-gateway.js:295	设备不存在
+src/main/agent-gateway.js:302	无效的设备权限
+src/main/agent-gateway.js:304	设备不存在或已被强制下线
+src/main/agent-gateway.js:334	无效的网关地址
+src/main/agent-gateway.js:335	无效的网关地址
+src/main/agent-gateway.js:341	请通过本机 IP 和网关端口访问
+src/main/agent-gateway.js:342	禁止跨来源访问网关
+src/main/agent-gateway.js:343	禁止跨站访问网关
+src/main/agent-gateway.js:344	请求缺少有效的同源验证
+src/main/agent-gateway.js:356	设备已被桌面端强制下线
+src/main/agent-gateway.js:356	连接已过期，请重新验证
+src/main/agent-gateway.js:363	请使用 JSON 请求
+src/main/agent-gateway.js:364	请求内容过大
+src/main/agent-gateway.js:369	请求内容过大
+src/main/agent-gateway.js:376	请求 JSON 无效
+src/main/agent-gateway.js:390	验证尝试过多，请稍后重试
+src/main/agent-gateway.js:391	网关繁忙，请稍后重试
+src/main/agent-gateway.js:395	访问码无效
+src/main/agent-gateway.js:398	设备已被桌面端强制下线，请先由桌面端解除限制
+src/main/agent-gateway.js:400	网关已达到连接设备数量上限
+src/main/agent-gateway.js:402	远程浏览器
+src/main/agent-gateway.js:420	安全验证无效，请刷新页面
+src/main/agent-gateway.js:421	此设备仅有只读权限
+src/main/agent-gateway.js:431	消息须为 1–8000 个字符
+src/main/agent-gateway.js:432	无效的消息请求标识
+src/main/agent-gateway.js:436	请求标识已用于其他消息
+src/main/agent-gateway.js:441	当前激活会话已改变，或未启用 Agent，请刷新后重试
+src/main/agent-gateway.js:442	桌面会话暂未响应，请稍后重试
+src/main/agent-gateway.js:443	消息请求过多，请稍后重试
+src/main/agent-gateway.js:445	发送过于频繁，请稍后重试
+src/main/agent-gateway.js:450	桌面端未接受消息
+src/main/agent-gateway.js:469	网关繁忙，请稍后重试
+src/main/agent-gateway.js:475	远程页面资源不存在
+src/main/agent-gateway.js:491	安全验证无效
+src/main/agent-gateway.js:495	接口不存在
+src/main/agent-gateway.js:497	网关请求失败，请稍后重试
+src/main/cloud-account.js:19	头像格式无效
+src/main/cloud-account.js:21	头像格式无效
+src/main/cloud-account.js:23	头像尺寸无效
+src/main/cloud-account.js:38	无权访问云同步
+src/main/cloud-account.js:41	无权访问账号
+src/main/cloud-account.js:46	无权访问本机会话记录
+src/main/cloud-account.js:65	本机会话记录请求无效
+src/main/cloud-account.js:67	无法存取本机会话记录
+src/main/cloud-account.js:98	主窗口还未就绪
+src/main/cloud-account.js:103	主窗口处理请求超时
+src/main/cloud-account.js:149	请先结束语音聊天或桌面协作
+src/main/cloud-account.js:154	请先结束当前账号操作或语音会话
+src/main/cloud-account.js:195	请先登录
+src/main/cloud-account.js:201	登录状态已变更
+src/main/cloud-account.js:207	注销 Aqueous Cloud 账号
+src/main/cloud-account.js:208	永久注销 ${owner.email || owner.nickname} 的账号？
+src/main/cloud-account.js:209	账号、云端对话、附件、语音、记忆和上传的头像将被永久删除，无法恢复。此设备上的记录将保留。
+src/main/cloud-account.js:210	取消
+src/main/cloud-account.js:210	永久注销账号
+src/main/cloud-account.js:214	退出 AIUI 账号
+src/main/cloud-account.js:214	删除本机记录
+src/main/cloud-account.js:215	退出时要删除此设备上的所有记录吗？
+src/main/cloud-account.js:215	删除此设备上的所有记录？
+src/main/cloud-account.js:216	删除会清除本机对话、附件、语音、记忆和日志，包括尚未上传的记录。云端已保存的记录仍可在登录后恢复。
+src/main/cloud-account.js:217	取消
+src/main/cloud-account.js:217	退出并保留本机记录
+src/main/cloud-account.js:217	退出并删除本机记录
+src/main/cloud-account.js:217	取消
+src/main/cloud-account.js:217	删除本机记录
+src/main/cloud-account.js:226	请先结束语音聊天或桌面协作
+src/main/cloud-account.js:244	无效的记忆归属
+src/main/cloud-account.js:250	登录状态已变更，请重新登录
+src/main/cloud-account.js:272	云同步请求无效
+src/main/cloud-auth.js:17	无法读取本机账号会话。
+src/main/cloud-auth.js:59	<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>AIUI 账号</title><p>
+src/main/cloud-auth.js:62	回调地址无效。
+src/main/cloud-auth.js:64	回调地址无效。
+src/main/cloud-auth.js:65	此链接已经使用，请返回 AIUI。
+src/main/cloud-auth.js:69	打开确认邮件后，请返回 AIUI 使用邮箱和密码登录。
+src/main/cloud-auth.js:70	回调缺少授权码。请返回 AIUI 登录。
+src/main/cloud-auth.js:72	已登录 AIUI。你可以关闭此页。
+src/main/cloud-auth.js:73	未能登录 AIUI。请返回应用查看详情。
+src/main/cloud-auth.js:103	AIUI 用户
+src/main/cloud-auth.js:178	邮箱或密码有误。
+src/main/cloud-auth.js:179	请先点击邮箱里的确认链接，再登录。
+src/main/cloud-auth.js:180	确认邮件发送次数已达上限，请稍后再试。
+src/main/cloud-auth.js:181	云端邮件服务暂时无法向此地址发送确认邮件，请联系管理员。
+src/main/cloud-auth.js:182	云端尚未启用邮箱注册，请联系管理员。
+src/main/cloud-auth.js:185	认证请求失败
+src/main/cloud-auth.js:216	浏览器授权已超时，请重试。
+src/main/cloud-auth.js:226	无效的登录方式
+src/main/cloud-auth.js:227	登录尚未在 Supabase 启用
+src/main/cloud-auth.js:236	授权地址无效
+src/main/cloud-auth.js:238	请在系统浏览器完成授权。
+src/main/cloud-auth.js:248	请填写邮箱和密码
+src/main/cloud-auth.js:257	请填写昵称，并设置至少 8 位的密码
+src/main/cloud-auth.js:270	请查收确认邮件并打开链接，然后回到 AIUI 登录。
+src/main/cloud-auth.js:281	请填写有效的邮箱地址
+src/main/cloud-auth.js:286	如果此邮箱已注册且尚未验证，请查收新的确认邮件。
+src/main/cloud-auth.js:292	昵称需为 1 至 64 个字符
+src/main/cloud-auth.js:296	昵称已保存
+src/main/cloud-auth.js:301	请先登录
+src/main/cloud-auth.js:309	头像已保存
+src/main/cloud-auth.js:323	登录状态已变更，请重新登录
+src/main/cloud-auth.js:342	账号和云端数据已永久删除。
+src/main/cloud-supabase.js:40	无法读取 Supabase 登录设置
+src/main/cloud-supabase.js:63	登录已失效，请重新登录后再试。
+src/main/cloud-supabase.js:64	账号注销服务暂未启用。
+src/main/cloud-supabase.js:65	账号注销未完成，请稍后重试。
+src/main/cloud-supabase.js:79	头像上传失败：
+src/main/cloud-supabase.js:92	Supabase 云同步迁移尚未生效
+src/main/cloud-supabase.js:93	无法连接 Supabase
+src/main/cloud-supabase.js:106	云端会话目录索引无效
+src/main/cloud-supabase.js:111	云端会话目录完整性校验失败
+src/main/cloud-supabase.js:117	云端记录索引无效
+src/main/cloud-supabase.js:124	云端记录缺少数据分块
+src/main/cloud-supabase.js:128	云端记录缺少数据分块
+src/main/cloud-supabase.js:130	云端记录超过同步上限
+src/main/cloud-supabase.js:131	云端记录完整性校验失败
+src/main/cloud-supabase.js:136	单条记录超过 256 MiB 的云同步上限
+src/main/cloud-supabase.js:138	本地记录完整性校验失败
+src/main/desktop-enhancements.js:21	非法的窗口请求
+src/main/desktop-enhancements.js:76	无效的 token 计数请求
+src/main/desktop-enhancements.js:109	请输入用于测试的文本
+src/main/desktop-enhancements.js:110	请先选择计算方式
+src/main/desktop-enhancements.js:119	非法的设置请求
+src/main/desktop-enhancements.js:123	偏好设置 · AIUI
+src/main/desktop-enhancements.js:148	请从偏好设置打开存档
+src/main/desktop-enhancements.js:150	主窗口还未就绪
+src/main/desktop-enhancements.js:152	导入聊天记录
+src/main/desktop-enhancements.js:152	AIUI ZIP 存档
+src/main/desktop-enhancements.js:158	存档超过 512 MB
+src/main/desktop-enhancements.js:159	主窗口已关闭
+src/main/desktop-enhancements.js:171	无权读取存档
+src/main/desktop-enhancements.js:173	存档读取请求无效
+src/main/desktop-enhancements.js:176	存档读取中断
+src/main/desktop-enhancements.js:188	请从偏好设置导出存档
+src/main/desktop-enhancements.js:190	主窗口还未就绪
+src/main/desktop-enhancements.js:208	Agent 需要你的回答
+src/main/desktop-enhancements.js:208	Agent 任务已完成
+src/main/gateway-electron.js:21	桌面会话暂不可用
+src/main/gateway-electron.js:29	非法的 Agent 网关请求
+src/main/gateway-electron.js:34	此操作只能在本机 Agent 网关控制台执行
+src/main/gateway-electron.js:52	桌面会话暂不可用，请稍后重试
+src/main/gateway-electron.js:54	桌面正在进行语音或桌面协作，暂不可追加消息
+src/main/gateway-electron.js:56	当前活动会话已改变，请刷新后重试
+src/main/gateway-electron.js:64	桌面响应超时，请检查桌面会话状态
+src/main/gateway-electron.js:82	应用正在退出
+src/main/gateway-electron.js:104	Agent 网关 · AIUI
+src/main/gateway-electron.js:158	桌面拒绝了此消息
+src/main/gateway-electron.js:167	桌面会话已断开
+src/main/main.js:58	嗯……
+src/main/main.js:58	哦？
+src/main/main.js:58	欸？
+src/main/main.js:58	哦！
+src/main/main.js:59	我想想……
+src/main/main.js:59	等一下啊……
+src/main/main.js:60	让我看一下啊……
+src/main/main.js:60	稍等，我看看……
+src/main/main.js:60	欸？我看到了……
+src/main/main.js:127	不支持的协议：${target}
+src/main/main.js:135	Connection Reset（请求 ${Math.round(FETCH_PUBLIC_TIMEOUT_MS / 1000)} 秒内无响应）：${target}
+src/main/main.js:169	Connection Reset（请求 ${Math.round(FETCH_PUBLIC_TIMEOUT_MS / 1000)} 秒内无响应）：${target}
+src/main/main.js:185	不支持的重定向地址：${nextUrl}
+src/main/main.js:229	${engine}: 一分钟内无响应
+src/main/main.js:249	${engine}: 没有解析到结果
+src/main/main.js:258	搜索失败或没有返回结果（${failures.join('；')}）
+src/main/main.js:309	[AutoUpdate] 检查更新失败: ${error.message}
+src/main/main.js:314	非法的更新检查请求
+src/main/main.js:327	新版本
+src/main/main.js:330	AIUI 更新
+src/main/main.js:331	发现可用更新：${displayVersion}
+src/main/main.js:332	是否现在下载更新？Setup 版本将使用差分更新数据以减少下载量。
+src/main/main.js:333	立即更新
+src/main/main.js:333	暂不更新
+src/main/main.js:342	[AutoUpdate] 下载更新失败: ${error.message}
+src/main/main.js:354	新版本
+src/main/main.js:357	AIUI 更新已下载
+src/main/main.js:358	${displayVersion} 已准备完成
+src/main/main.js:359	立即重启应用并完成安装，或在本次退出应用时自动安装。
+src/main/main.js:360	立即重启安装
+src/main/main.js:360	退出时安装
+src/main/main.js:495	无法保存用量统计
+src/main/main.js:506	无法读取用量统计
+src/main/main.js:649	Fish Audio 返回了空音频
+src/main/main.js:655	Fish Audio 请求失败 (${response.status}): ${detail.slice(0, 500)}
+src/main/main.js:662	Fish Audio 请求超时
+src/main/main.js:671	Fish Audio 请求失败
+src/main/main.js:677	请先填写 Fish Audio API Key 和音色 ID
+src/main/main.js:749	科大讯飞凭证不完整
+src/main/main.js:759	讯飞 WebSocket 连接失败
+src/main/main.js:816	讯飞错误 ${response.code}
+src/main/main.js:840	讯飞响应解析失败: ${error.message}
+src/main/main.js:921	无法获取当前显示器截图
+src/main/main.js:957	无法注册传图快捷键：${accelerator}
+src/main/main.js:964	非法的协作窗口请求
+src/main/main.js:1048	语音会话不存在
+src/main/main.js:1052	桌面协作会话不存在
+src/main/main.js:1058	桌面协作会话不存在
+src/main/main.js:1064	非法的更新日志请求
+src/main/main.js:1070	非法的版本读取请求
+src/main/main.js:1076	非法的 Agent 工作区请求
+src/main/main.js:1086	选择 Agent 工作区
+src/main/main.js:1088	绑定此工作区
+src/main/main.js:1093	工作区必须是目录
+src/main/main.js:1121	非法的 Agent 工作区确认请求
+src/main/main.js:1124	工作区选择已失效，请重新选择
+src/main/main.js:1137	非法的 Agent 工作区请求
+src/main/main.js:1146	非法的 Agent 工作区请求
+src/main/main.js:1151	非法的 Agent 命令设置请求
+src/main/main.js:1156	非法的 Agent 命令设置请求
+src/main/main.js:1162	非法的 Agent 命令设置请求
+src/main/main.js:1171	非法的 Agent 命令请求
+src/main/main.js:1227	非法的 Agent 工具请求
+src/main/main.js:1248	抓取失败：${error.message}
+src/main/main.js:1312	非法的 Agent 工具请求
+src/main/main.js:1322	非法的 Agent 工具请求
+src/main/main.js:1327	非法的 Agent 工具请求
+src/main/main.js:1366	非法的预制语音请求
+src/main/main.js:1380	非法的 Fish Audio 请求
+src/main/main.js:1387	非法的 Fish Audio 请求
+src/main/main.js:1401	非法的 Fish Audio 请求
+src/main/main.js:1404	无效的朗读请求
+src/main/main.js:1434	非法的讯飞请求
+src/main/main.js:1495	打开主页面
+src/main/main.js:1496	溶液云
+src/main/main.js:1497	设置……
+src/main/main.js:1498	Agent 网关
+src/main/main.js:1499	开启新语音聊天
+src/main/main.js:1500	开启新桌面协作
+src/main/main.js:1501	从最近会话开启语音聊天
+src/main/main.js:1502	从最近会话开启桌面协作
+src/main/main.js:1505	清除日志
+src/main/main.js:1506	导出日志
+src/main/main.js:1510	退出AIUI
+src/main/tokenizer-config.js:84	只接受 HuggingFace 的 tokenizer.json 文件
+src/main/tokenizer-config.js:85	文件内容为空
+src/main/tokenizer-config.js:86	文件超过 80MB 上限
+src/main/tokenizer-entry.js:16	DeepSeek V4 官方词表（本地）
+src/main/tokenizer-entry.js:17	DeepSeek V4.1 官方词表（本地）
+src/main/tokenizer-entry.js:18	Anthropic Claude 词表（本地）
+src/main/tokenizer-entry.js:19	Qwen 词表（本地）
+src/main/tokenizer-entry.js:20	GLM 词表（本地）
+src/main/tokenizer-entry.js:21	Llama 词表（本地）
+src/main/tokenizer-entry.js:22	Mistral 词表（本地）
+src/main/tokenizer-entry.js:23	Yi 词表（本地）
+src/main/tokenizer-entry.js:24	InternLM 词表（本地）
+src/main/tokenizer-entry.js:25	Gemma 词表（本地）
+src/main/tokenizer-entry.js:26	通用 o200k_base 参考估算
+src/main/tokenizer-entry.js:133	DeepSeek V4 官方词表（本地）
+src/main/tokenizer-entry.js:135	DeepSeek Flash → V4.1 官方词表（本地）
+src/main/tokenizer-entry.js:135	DeepSeek V4.1 官方词表（本地）
+src/main/tokenizer-entry.js:136	DeepSeek 版本未知 · 通用 o200k_base 参考估算
+src/main/tokenizer-entry.js:138	Claude ${claudeFamily[1][0].toUpperCase() + claudeFamily[1].slice(1).toLowerCase()} · 通用 o200k_base 参考估算
+src/main/tokenizer-entry.js:142	通用 o200k_base 参考估算
+src/main/tokenizer-entry.js:188	DeepSeek Flash → V4.1 官方词表（本地）
+src/main/tokenizer-entry.js:190	通用 o200k_base 参考估算
+src/main/tokenizer-entry.js:199	JSON 解析失败：${error.message}
+src/main/tokenizer-entry.js:200	不是 HuggingFace tokenizer.json：缺少 model 字段
+src/main/tokenizer-entry.js:202	词表无法加载：${error.message}
+src/main/tokenizer-entry.js:204	你好，世界！ Hello, world!
+src/main/tokenizer-entry.js:204	词表无法编码文本：${error.message}
+src/main/tokenizer-entry.js:205	词表编码结果为空，文件可能不完整
+src/main/tokenizer-worker.cjs:6	通用 o200k_base 参考估算
+src/main/tokenizer-worker.cjs:61	自定义词表：${name.replace(/-[0-9a-f]{8}\.json$/i, '.json')}
+src/main/usage-statistics.js:13	用量统计文件格式无效
+src/main/user-memory-store.js:70	云端记忆记录格式无效
+src/remote-control/app.js:32	切换亮色主题
+src/remote-control/app.js:32	切换暗色主题
+src/remote-control/app.js:60	图片：${token.text || '查看图片'}
+src/remote-control/app.js:96	连接失败（${response.status}）
+src/remote-control/app.js:101	连接超时，正在等待电脑端响应。
+src/remote-control/app.js:113	验证并连接 →
+src/remote-control/app.js:121	可写
+src/remote-control/app.js:121	只读
+src/remote-control/app.js:125	${device?.name || '当前设备'} · ${writable ? '可追加消息' : '只读监看'} · 所有 AI 请求均由电脑端完成
+src/remote-control/app.js:139	已连接
+src/remote-control/app.js:139	重连中
+src/remote-control/app.js:156	此设备已被电脑端强制下线或阻止。请在电脑端解除后重新连接。
+src/remote-control/app.js:156	登录已失效，请重新输入访问码。
+src/remote-control/app.js:158	暂时无法连接电脑端，正在自动重试。请确认网关仍在运行，且两台设备处于同一局域网。
+src/remote-control/app.js:166	等待电脑端的当前会话
+src/remote-control/app.js:167	在电脑端打开 Agent 会话后自动同步。
+src/remote-control/app.js:197	你
+src/remote-control/app.js:218	思考中
+src/remote-control/app.js:218	思考
+src/remote-control/app.js:222	${lines.slice(0, 3).join('\n')}\n… 已省略 ${lines.length - 6} 行 …\n${lines.slice(-3).join('\n')}
+src/remote-control/app.js:224	${lines.slice(0, 3).join('\n')}\n… 已省略 ${Math.floor(message.omittedLines)} 行 …\n${lines.slice(3).join('\n')}
+src/remote-control/app.js:226	${Math.max(0, Math.round(message.durationMs / 1000))} 秒
+src/remote-control/app.js:228	使用工具
+src/remote-control/app.js:276	电脑端已切换会话，草稿已清空。
+src/remote-control/app.js:279	Agent 会话
+src/remote-control/app.js:279	等待电脑端会话
+src/remote-control/app.js:281	等待当前会话
+src/remote-control/app.js:281	Agent 正在运行
+src/remote-control/app.js:281	等待下一轮任务
+src/remote-control/app.js:282	等待电脑端打开 Agent 会话
+src/remote-control/app.js:282	${next.activity || (next.running ? '正在处理任务' : '等待下一轮任务')}${next.queuedCount ? ` · ${next.queuedCount} 条消息待处理` : ''}
+src/remote-control/app.js:292	等待电脑端活动的 Agent 会话…
+src/remote-control/app.js:292	追加消息，Agent 将在下一步处理…
+src/remote-control/app.js:292	发送消息，继续下一轮任务…
+src/remote-control/app.js:302	正在同步
+src/remote-control/app.js:302	刚刚同步
+src/remote-control/app.js:302	${seconds} 秒前同步
+src/remote-control/app.js:315	正在验证…
+src/remote-control/app.js:320	验证并连接 →
+src/remote-control/app.js:324	已断开连接。
+src/remote-control/app.js:325	连接已失效。
+src/remote-control/app.js:325	断开连接失败，请重试；电脑端也可以强制下线此设备。
+src/remote-control/app.js:341	已发送到电脑端，等待 Agent 处理。
+src/remote-control/app.js:341	已发送到电脑端。
+src/remote-control/app.js:344	登录已失效，请重新输入访问码。
+src/remote-control/app.js:347	连接已失效。
+src/remote-control/app.js:348	此设备已被电脑端强制下线。
+src/remote-control/app.js:351	${error.message}${!error.status ? ' 可再次发送重试，相同消息不会重复提交。' : ''}
+src/remote-control/app.js:363	我的手机
+src/remote-control/app.js:363	我的浏览器
+src/remote-control/app.js:369	此设备已被电脑端阻止，请先在电脑端解除。
+src/remote-control/app.js:369	无法连接网关，请确认电脑端网关仍在运行。
+src/remote-control/index.html:8	AIUI · 远程 Agent
+src/remote-control/index.html:18	AIUI / 局域网网关
+src/remote-control/index.html:19	连接桌面 Agent
+src/remote-control/index.html:20	查看电脑端当前任务，或追加一条消息。
+src/remote-control/index.html:22	设备名称
+src/remote-control/index.html:23	网关访问码
+src/remote-control/index.html:25	验证并连接
+src/remote-control/index.html:27	访问码由电脑端网关控制台提供。权限由电脑端管理。
+src/remote-control/index.html:32	远程 Agent
+src/remote-control/index.html:32	只读
+src/remote-control/index.html:32	断开
+src/remote-control/index.html:34	等待电脑端会话
+src/remote-control/index.html:35	已连接
+src/remote-control/index.html:35	等待当前会话
+src/remote-control/index.html:35	等待电脑端打开 Agent 会话
+src/remote-control/index.html:35	正在同步
+src/remote-control/index.html:38	等待电脑端的当前会话
+src/remote-control/index.html:38	在电脑端打开 Agent 会话后自动同步。
+src/remote-control/index.html:38	回到最新 ↓
+src/remote-control/index.html:39	只读连接
+src/renderer/account.js:8	邮箱
+src/renderer/account.js:24	手动同步
+src/renderer/account.js:24	自动同步
+src/renderer/account.js:24	失败
+src/renderer/account.js:24	完成
+src/renderer/account.js:38	登录到 Aqueous Cloud
+src/renderer/account.js:48	等待自动同步
+src/renderer/account.js:48	正在双向同步…
+src/renderer/account.js:49	同步失败
+src/renderer/account.js:49	当前任务完成后继续同步
+src/renderer/account.js:88	请选择 10 MB 以内的 JPEG、PNG、WebP 或 GIF 图片。
+src/renderer/account.js:90	无法读取这张图片。
+src/renderer/agent-ui.js:7	工具名格式无效
+src/renderer/agent-ui.js:8	接口标记了工具调用，但未返回可执行调用
+src/renderer/agent-ui.js:9	接口标记模型回复不完整
+src/renderer/agent-ui.js:10	模型返回的工具调用协议无法解析
+src/renderer/agent-ui.js:11	模型输出被长度限制截断
+src/renderer/agent-ui.js:12	模型只返回思考，未提供实际答复或可执行工具
+src/renderer/agent-ui.js:13	已收到模型正文，但工具协议清理后没有可显示的答复
+src/renderer/agent-ui.js:14	模型未提供可显示的正文或可执行工具
+src/renderer/agent-ui.js:162	Agent 会话持久化失败：${error.message}
+src/renderer/agent-ui.js:237	新对话
+src/renderer/agent-ui.js:239	工作区不可用
+src/renderer/agent-ui.js:261	描述任务，或输入 / 使用命令
+src/renderer/agent-ui.js:261	发送消息，或输入 / 使用命令
+src/renderer/agent-ui.js:272	Agent 模式只支持 Electron 桌面端
+src/renderer/agent-ui.js:276	请先停止当前回复，再进入 Agent 模式
+src/renderer/agent-ui.js:282	当前会话已经是 Agent，会话模式不可退出
+src/renderer/agent-ui.js:286	已启用 Canvas 的会话不能进入 Agent 模式
+src/renderer/agent-ui.js:290	当前处于图像生成或编辑状态，不能进入 Agent 模式
+src/renderer/agent-ui.js:296	工作区不可用
+src/renderer/agent-ui.js:301	当前版本不支持确认 Agent 工作区
+src/renderer/agent-ui.js:304	工作区不可用
+src/renderer/agent-ui.js:323	已进入 Agent 模式，当前会话不可退出
+src/renderer/agent-ui.js:325	Agent 工作区绑定失败：${error.message}
+src/renderer/agent-ui.js:340	Agent 工作区不可用，已禁止继续执行工具
+src/renderer/agent-ui.js:344	Agent 工作区检查失败：${error.message}
+src/renderer/agent-ui.js:365	工作区：${workspacePath}
+src/renderer/agent-ui.js:373	工作区中的文档可能包含影响 Agent 行为的指令，请仅信任你了解的目录。
+src/renderer/agent-ui.js:424	允许 Agent 运行这条命令吗？
+src/renderer/agent-ui.js:425	当前模式要求逐条审批命令。
+src/renderer/agent-ui.js:425	此命令不在允许列表中。
+src/renderer/agent-ui.js:432	<button type="button" data-decision="always">始终允许</button>
+src/renderer/agent-ui.js:442	<section class="detail-surface agent-interaction-card agent-command-approval-tool" tabindex="-1"> <h4 class="agent-card-heading"></h4> <div class="agent-command-body"> <p class="agent-command-description"></p> <p class="agent-command-reason"></p> <pre class="agent-command-code"><code></code></pre> </div> <div class="agent-card-actions agent-command-actions"> <button type="button" data-decision="reject">拒绝</button> ${allowAlways} <button type="button" class="agent-card-primary" data-decision="allow">允许一次</button> </div> </section>
+src/renderer/agent-ui.js:689	${info.reason || `接口返回 ${info.status}`}，正在转接至 ${info.to}
+src/renderer/agent-ui.js:701	已转接至 ${endpoint}
+src/renderer/agent-ui.js:736	Agent 上下文检查失败：${error.message}
+src/renderer/agent-ui.js:774	……还有 ${message.result.totalCount - (message.result.offset + entries.length)} 项
+src/renderer/agent-ui.js:783	……结果已截断
+src/renderer/agent-ui.js:789	路径: ${r.path || ""}
+src/renderer/agent-ui.js:790	类型: ${r.mimeType || ""}
+src/renderer/agent-ui.js:791	大小: ${r.fileSize ? `${(r.fileSize / 1024).toFixed(1)} KB` : "unknown"}
+src/renderer/agent-ui.js:811	……结果已截断
+src/renderer/agent-ui.js:911	上一页
+src/renderer/agent-ui.js:912	下一页
+src/renderer/agent-ui.js:944	在文件夹中显示
+src/renderer/agent-ui.js:953	无法显示文件，请检查该文件是否仍在此工作区。
+src/renderer/agent-ui.js:955	无法在文件夹中显示文件。
+src/renderer/agent-ui.js:1020	显示或隐藏工具详情
+src/renderer/agent-ui.js:1524	开始请求 Agent AI 接口
+src/renderer/agent-ui.js:1525	Agent AI 请求 URL: ${getBaseURL()}${preferredEndpoint}
+src/renderer/agent-ui.js:1548	Agent 请求体: ${JSON.stringify(requestBody)}
+src/renderer/agent-ui.js:1553	Agent AI 接口响应状态: ${response.status} ${response.statusText || ""}
+src/renderer/agent-ui.js:1585	模型返回了无效的响应格式
+src/renderer/agent-ui.js:1590	模型接口返回错误
+src/renderer/agent-ui.js:1590	模型接口返回失败状态
+src/renderer/agent-ui.js:1639	读取回复流时连接中断
+src/renderer/agent-ui.js:1646	收到 Agent 流数据块，累计 ${bytes} 字节
+src/renderer/agent-ui.js:1647	Agent 原始流内容: ${buffer.replace(/\n/g, "\\n")}
+src/renderer/agent-ui.js:1664	Agent 流式输出接收完毕，累计 ${bytes} 字节
+src/renderer/agent-ui.js:1674	回复流提前中断
+src/renderer/agent-ui.js:1743	请求无效
+src/renderer/agent-ui.js:1743	身份验证失败
+src/renderer/agent-ui.js:1743	访问被拒绝
+src/renderer/agent-ui.js:1743	未找到接口或模型
+src/renderer/agent-ui.js:1743	请求超时
+src/renderer/agent-ui.js:1744	请求过于频繁
+src/renderer/agent-ui.js:1744	服务器内部错误
+src/renderer/agent-ui.js:1744	接口不受支持
+src/renderer/agent-ui.js:1744	网关错误
+src/renderer/agent-ui.js:1744	服务暂不可用
+src/renderer/agent-ui.js:1744	网关超时
+src/renderer/agent-ui.js:1751	模型返回了无效的响应格式
+src/renderer/agent-ui.js:1752	未知错误
+src/renderer/agent-ui.js:1754	网络连接失败或中断
+src/renderer/agent-ui.js:1767	后端错误：${reason} 正在重试 （${attempt}/${MAX_BACKEND_RETRIES}）
+src/renderer/agent-ui.js:1968	等待后端回复超时
+src/renderer/agent-ui.js:1995	Agent 后端请求失败：${reason}
+src/renderer/agent-ui.js:1996	后端错误：${reason}，已重试 ${MAX_BACKEND_RETRIES} 次
+src/renderer/agent-ui.js:2239	[${command}]被用户拒绝，尝试更换方法。
+src/renderer/agent-ui.js:2334	输入你的回答…
+src/renderer/agent-ui.js:2343	手动输入
+src/renderer/agent-ui.js:2369	已取消
+src/renderer/agent-ui.js:2396	<button type="button">取消</button><button type="submit" class="agent-card-primary">提交答案</button>
+src/renderer/agent-ui.js:2427	请回答每个问题，或取消本次询问。
+src/renderer/agent-ui.js:2642	接口返回的上一轮回复不完整。请重新发出完整的工具调用，或补全尚未输出的实际结果。
+src/renderer/agent-ui.js:2643	工具名必须是工具定义中的标识符，例如 grep_files。请勿把工具结果复制到工具名。若已有足够信息，请直接输出最终答复。
+src/renderer/agent-ui.js:2644	接口标记上一轮需要调用工具，但未收到可执行调用。请重新输出完整的工具调用。
+src/renderer/agent-ui.js:2645	输出受到服务长度限制；减少重复思考并继续提供尚未输出的实际结果。
+src/renderer/agent-ui.js:2646	思考已接收，但正文和可执行工具均为空；请在实际输出通道提供答案或调用工具。
+src/renderer/agent-ui.js:2647	上一轮正文清理后为空。请提供完整的用户可见答复，或发出有效的下一次工具调用。
+src/renderer/agent-ui.js:2648	尚未收到可显示的正文或可执行工具；请提供实际输出。
+src/renderer/agent-ui.js:2659	Agent 协议诊断：模型返回内容未能执行。请根据以下诊断修复后重试。
+src/renderer/agent-ui.js:2659	Agent 执行状态提示：请根据当前实际结果继续完成任务。
+src/renderer/agent-ui.js:2660	上一轮只返回了思考，没有实际正文或工具调用。不要继续仅在思考通道讨论计划；请在实际正文通道输出用户所需的答案，必要时发出真实工具调用。
+src/renderer/agent-ui.js:2661	服务返回了输出长度限制标记。请减少重复思考，继续输出尚未提供的实际答案；不要把被截断的输出当成已完成。
+src/renderer/agent-ui.js:2662	下一轮必须产生实际用户可见的结果或可执行工具输出。思考中的工具意图不会被执行，思考本身也不会替代最终答案。
+src/renderer/agent-ui.js:2663	错误类型：${diagnostics.issue}
+src/renderer/agent-ui.js:2664	错误位置：${diagnostics.location}
+src/renderer/agent-ui.js:2665	修复建议：${diagnostics.suggestion}
+src/renderer/agent-ui.js:2666	本次错误的工具调用具体内容：\n${evidence}
+src/renderer/agent-ui.js:2666	本次模型原始响应：\n${String(rawText || "").trim().slice(0, 4000) || "（空响应）"}
+src/renderer/agent-ui.js:2698	Agent 工作区检查失败：${error.message}
+src/renderer/agent-ui.js:2743	${reason}${detail}，已尝试修复 ${limit} 次仍未恢复，本轮任务未完成。
+src/renderer/agent-ui.js:2756	无法保存本轮 Agent 记忆
+src/renderer/agent-ui.js:2804	单次模型回复包含 ${toolCount} 个工具调用，超过 ${MAX_TOOL_CALLS_PER_RESPONSE} 个上限。本批工具未执行，Agent 已停止。
+src/renderer/agent-ui.js:2830	Agent 收到 ${receivedTextLength} 个正文字符，工具协议清理后无可显示正文（${outputIssue}）
+src/renderer/agent-ui.js:2871	Agent Loop 出错：${error.message}
+src/renderer/agent-ui.js:2872	Agent 执行失败：${error.message}
+src/renderer/agent-ui.js:2880	Agent 已停止。
+src/renderer/agent-ui.js:2917	消息投递已超时，请刷新后重试
+src/renderer/agent-ui.js:2918	该设备没有追加消息权限
+src/renderer/agent-ui.js:2920	电脑端当前会话已改变，请刷新后重试
+src/renderer/agent-ui.js:2922	消息须为 1 至 8000 个字符
+src/renderer/agent-ui.js:2924	电脑端正在执行其他操作，请稍后重试
+src/renderer/agent-ui.js:2927	电脑端正在准备任务，请稍后重试
+src/renderer/agent-ui.js:2929	Agent 正在停止，请稍后重试
+src/renderer/agent-ui.js:2931	待处理消息已达上限，请等待 Agent 处理
+src/renderer/agent-ui.js:2941	消息投递已超时，请刷新后重试
+src/renderer/agent-ui.js:2946	请先在电脑端选择模型
+src/renderer/agent-ui.js:2952	电脑端工作区不可用或任务已取消
+src/renderer/agent-ui.js:2953	消息投递已超时，请刷新后重试
+src/renderer/agent-ui.js:2958	电脑端未能启动 Agent 任务
+src/renderer/agent-ui.js:2977	已取消 ${cancelled} 条待处理远程消息
+src/renderer/agent-ui.js:3011	Agent 命令设置读取失败：${error.message}
+src/renderer/agent-ui.js:3035	Agent 命令设置保存失败：${error.message}
+src/renderer/chat-archive.js:23	记录 · 准备中
+src/renderer/chat-archive.js:28	${action}记录
+src/renderer/chat-archive.js:33	${action}记录 · ${stage} ${current}%
+src/renderer/chat-archive.js:40	准备中
+src/renderer/chat-archive.js:56	图片记录缺失，无法生成完整存档
+src/renderer/chat-archive.js:76	整理会话和图片
+src/renderer/chat-archive.js:83	生成存档
+src/renderer/chat-archive.js:90	导出
+src/renderer/chat-archive.js:94	压缩 ZIP
+src/renderer/chat-archive.js:95	完成
+src/renderer/chat-archive.js:97	已导出 ${localCount} 个会话
+src/renderer/chat-archive.js:97	，另有 ${cloudCount} 个云端会话，打开后可导出
+src/renderer/chat-archive.js:100	导出失败：${error.message}
+src/renderer/chat-archive.js:108	请在当前任务结束后导入
+src/renderer/chat-archive.js:109	存档超过 512 MB
+src/renderer/chat-archive.js:110	导入
+src/renderer/chat-archive.js:111	读取 ZIP
+src/renderer/chat-archive.js:113	缺少 conversations.json
+src/renderer/chat-archive.js:114	解压记录
+src/renderer/chat-archive.js:115	解压后的记录过大
+src/renderer/chat-archive.js:116	解析记录
+src/renderer/chat-archive.js:118	不支持的存档格式
+src/renderer/chat-archive.js:123	合并并去重
+src/renderer/chat-archive.js:124	无效的会话记录
+src/renderer/chat-archive.js:167	保存图片
+src/renderer/chat-archive.js:172	保存图片
+src/renderer/chat-archive.js:174	保存会话
+src/renderer/chat-archive.js:177	完成
+src/renderer/chat-archive.js:178	已追加 ${addedChats} 个会话、${addedMessages} 条消息
+src/renderer/chat-archive.js:181	导入失败：${error.message}
+src/renderer/chat-archive.js:193	请在本机记录清理完成后重试。
+src/renderer/chat-archive.js:197	正在读取存档…
+src/renderer/chat-archive.js:206	读取存档失败：
+src/renderer/cloud-local.js:25	本机记录库正在被其他窗口使用
+src/renderer/cloud-local.js:38	本机记录保存中断
+src/renderer/cloud-local.js:72	云端附件格式无效
+src/renderer/cloud-sync.js:75	本机会话记录格式无效
+src/renderer/cloud-sync.js:80	本机有重复的会话 ID，请检查导入记录
+src/renderer/cloud-sync.js:95	正在读取云端更新…
+src/renderer/cloud-sync.js:97	云端版本记录无效
+src/renderer/cloud-sync.js:114	云端会话格式无效
+src/renderer/cloud-sync.js:133	新对话
+src/renderer/cloud-sync.js:133	（冲突副本）
+src/renderer/cloud-sync.js:143	正在同步会话目录…
+src/renderer/cloud-sync.js:159	云端会话 ·
+src/renderer/cloud-sync.js:221	云端会话目录缺少数据分块
+src/renderer/cloud-sync.js:224	新对话
+src/renderer/cloud-sync.js:272	正在同步附件…
+src/renderer/cloud-sync.js:283	找不到某条会话的
+src/renderer/cloud-sync.js:283	图片
+src/renderer/cloud-sync.js:283	语音
+src/renderer/cloud-sync.js:283	工具结果
+src/renderer/cloud-sync.js:283	附件。
+src/renderer/cloud-sync.js:372	正在检查附件…
+src/renderer/cloud-sync.js:374	正在保存本机更新…
+src/renderer/cloud-sync.js:391	正在上传云端记录…
+src/renderer/cloud-sync.js:401	正在提交云端更新…
+src/renderer/cloud-sync.js:441	会话
+src/renderer/cloud-sync.js:441	用户记忆
+src/renderer/cloud-sync.js:441	图片
+src/renderer/cloud-sync.js:441	语音
+src/renderer/cloud-sync.js:441	工具结果
+src/renderer/cloud-sync.js:450	条
+src/renderer/cloud-sync.js:452	上传
+src/renderer/cloud-sync.js:452	云端删除
+src/renderer/cloud-sync.js:452	下载
+src/renderer/cloud-sync.js:452	本机删除
+src/renderer/cloud-sync.js:476	同步时本机或云端记录仍在更新，请稍后重试。
+src/renderer/cloud-sync.js:480	没有记录变更
+src/renderer/cloud-sync.js:485	云端同步成功
+src/renderer/cloud-sync.js:505	无法保存同步历史
+src/renderer/cloud-sync.js:508	云端同步失败，点击会话云图标或打开账号查看详情
+src/renderer/cloud-sync.js:534	正在检查同步记录…
+src/renderer/cloud-sync.js:548	请在当前任务结束后打开云端会话
+src/renderer/cloud-sync.js:553	会话目录正在更新，请稍后重试
+src/renderer/cloud-sync.js:556	正在加载云端会话…
+src/renderer/cloud-sync.js:561	正在加载会话附件…
+src/renderer/cloud-sync.js:569	云端会话缺少附件
+src/renderer/cloud-sync.js:574	正在保存会话…
+src/renderer/cloud-sync.js:590	请登录此会话所属的溶液云账号后再打开
+src/renderer/cloud-sync.js:601	无法加载云端会话：
+src/renderer/cloud-sync.js:616	请在当前会话任务和存档操作结束后删除本机记录
+src/renderer/cloud-sync.js:652	请在当前会话任务结束后同步
+src/renderer/cloud-sync.js:655	请在当前会话任务结束后清除记录
+src/renderer/cloud-sync.js:659	请在当前会话任务结束后清除记录
+src/renderer/cloud-sync.js:689	未登录
+src/renderer/cloud-sync.js:705	无法读取同步历史
+src/renderer/cloud-sync.js:720	已同步到云端
+src/renderer/cloud-sync.js:720	仅在云端，点击加载会话
+src/renderer/cloud-sync.js:720	正在同步
+src/renderer/cloud-sync.js:720	同步失败，查看原因
+src/renderer/cloud-sync.js:721	属于其他账号，不在当前同步范围内
+src/renderer/cloud-sync.js:774	无法初始化账号与同步：
+src/renderer/context-estimator.js:7	系统工具
+src/renderer/context-estimator.js:8	系统提示
+src/renderer/context-estimator.js:9	消息
+src/renderer/context-estimator.js:10	工具结果
+src/renderer/context-estimator.js:11	附件
+src/renderer/context-estimator.js:12	图片
+src/renderer/context-estimator.js:13	Reasoning 项
+src/renderer/context-estimator.js:180	消息格式开销
+src/renderer/context-estimator.js:181	自动压缩预留
+src/renderer/context-estimator.js:182	可用空间
+src/renderer/context-estimator.js:198	本地字符估算
+src/renderer/gateway-console.html:7	AIUI · Agent 网关
+src/renderer/gateway-console.html:15	Agent 网关
+src/renderer/gateway-console.html:15	让局域网设备，接入电脑上的当前任务。
+src/renderer/gateway-console.html:16	已关闭
+src/renderer/gateway-console.html:20	服务状态
+src/renderer/gateway-console.html:20	随时准备连接
+src/renderer/gateway-console.html:20	启动网关后，在同一局域网的浏览器输入下方地址。
+src/renderer/gateway-console.html:21	启动网关
+src/renderer/gateway-console.html:23	关闭此控制台后网关继续运行。退出 AIUI 会关闭网关并断开全部设备。
+src/renderer/gateway-console.html:27	01 / 网络
+src/renderer/gateway-console.html:27	监听地址
+src/renderer/gateway-console.html:27	HTTP · 局域网
+src/renderer/gateway-console.html:29	网络接口
+src/renderer/gateway-console.html:30	优先显示真实网卡。VPN、虚拟网卡位于后方；仅共享所选接口。
+src/renderer/gateway-console.html:31	端口号
+src/renderer/gateway-console.html:32	修改地址和端口前需关闭网关。
+src/renderer/gateway-console.html:32	保存网络设置
+src/renderer/gateway-console.html:36	02 / 安全
+src/renderer/gateway-console.html:36	访问与权限
+src/renderer/gateway-console.html:36	必须验证
+src/renderer/gateway-console.html:37	只读访问码
+src/renderer/gateway-console.html:37	监看任务与简略活动
+src/renderer/gateway-console.html:37	显示
+src/renderer/gateway-console.html:37	复制
+src/renderer/gateway-console.html:38	可写访问码
+src/renderer/gateway-console.html:38	追加消息与继续任务
+src/renderer/gateway-console.html:38	显示
+src/renderer/gateway-console.html:38	复制
+src/renderer/gateway-console.html:39	允许远程追加消息
+src/renderer/gateway-console.html:39	关闭后，所有设备仅能监看。
+src/renderer/gateway-console.html:40	访问码仅授予当前会话权限。HTTP 不加密，请在可信局域网使用；命令授权仍须在电脑端完成。
+src/renderer/gateway-console.html:41	重新生成会断开已认证设备。
+src/renderer/gateway-console.html:41	重新生成访问码
+src/renderer/gateway-console.html:45	03 / 连接管理
+src/renderer/gateway-console.html:45	接入设备
+src/renderer/gateway-console.html:45	刷新状态 ↻
+src/renderer/gateway-console.html:46	暂时没有设备接入。启动网关后，分享地址和对应权限的访问码。
+src/renderer/gateway-console.html:47	强制下线会撤销该设备会话并阻止其重新登录，直至在此解除。浏览器清除站点数据后将被识别为新设备。
+src/renderer/gateway-console.html:50	04 / 高级
+src/renderer/gateway-console.html:50	连接参数
+src/renderer/gateway-console.html:52	轮询间隔
+src/renderer/gateway-console.html:52	毫秒
+src/renderer/gateway-console.html:52	500–2000 ms，默认 1000 ms。
+src/renderer/gateway-console.html:53	登录有效期
+src/renderer/gateway-console.html:53	分钟
+src/renderer/gateway-console.html:53	到期后需重新验证访问码。
+src/renderer/gateway-console.html:54	最多接入设备
+src/renderer/gateway-console.html:54	限制同时认证的设备数量。
+src/renderer/gateway-console.html:55	使用普通 HTTP 轮询，兼容手机、平板和桌面浏览器。
+src/renderer/gateway-console.html:55	保存连接参数
+src/renderer/gateway-console.html:58	仅共享桌面端当前活动的 Agent 会话
+src/renderer/gateway-console.js:49	已复制。
+src/renderer/gateway-console.js:59	已复制。
+src/renderer/gateway-console.js:59	复制失败，请手动复制。
+src/renderer/gateway-console.js:69	尚未同步
+src/renderer/gateway-console.js:71	刚刚在线
+src/renderer/gateway-console.js:72	${seconds} 秒前在线
+src/renderer/gateway-console.js:73	${Math.floor(seconds / 60)} 分钟前在线
+src/renderer/gateway-console.js:74	${Math.floor(seconds / 3600)} 小时前在线
+src/renderer/gateway-console.js:87	暂时没有设备接入。启动网关后，分享地址和对应权限的访问码。
+src/renderer/gateway-console.js:94	未命名设备
+src/renderer/gateway-console.js:96	${device.ip || '未知地址'} · ${device.blocked ? '已强制下线' : relativeTime(device.lastSeenAt || device.lastSeen)}
+src/renderer/gateway-console.js:99	${device.name || '设备'}的访问权限
+src/renderer/gateway-console.js:100	只读 · 监看
+src/renderer/gateway-console.js:100	可写 · 追加消息
+src/renderer/gateway-console.js:102	设备权限已更新。
+src/renderer/gateway-console.js:105	解除阻止
+src/renderer/gateway-console.js:105	已允许该设备重新登录。
+src/renderer/gateway-console.js:106	强制下线
+src/renderer/gateway-console.js:106	设备已下线并被阻止重新登录。
+src/renderer/gateway-console.js:115	运行中
+src/renderer/gateway-console.js:115	已关闭
+src/renderer/gateway-console.js:116	局域网网关已启动
+src/renderer/gateway-console.js:116	随时准备连接
+src/renderer/gateway-console.js:117	浏览器完成验证后，即可监看当前任务。你始终掌握每台设备的权限。
+src/renderer/gateway-console.js:117	启动网关后，在同一局域网的浏览器输入下方地址。
+src/renderer/gateway-console.js:118	关闭网关
+src/renderer/gateway-console.js:118	启动网关 ↗
+src/renderer/gateway-console.js:123	复制地址
+src/renderer/gateway-console.js:130	${iface.address} · ${iface.name}${iface.virtual ? '（虚拟网卡 / VPN）' : iface.internal ? '（仅本机）' : ''}
+src/renderer/gateway-console.js:133	0.0.0.0 · 所有 IPv4 接口（含虚拟网卡）
+src/renderer/gateway-console.js:134	${selection} · 已保存的监听地址
+src/renderer/gateway-console.js:144	当前会话：${snapshot.title || 'Agent 会话'} · ${snapshot.running ? '正在运行' : '等待下一轮'}
+src/renderer/gateway-console.js:144	仅共享桌面端当前活动的 Agent 会话
+src/renderer/gateway-console.js:152	网络设置已保存。
+src/renderer/gateway-console.js:156	连接参数已生效。
+src/renderer/gateway-console.js:158	远程写入权限已更新。
+src/renderer/gateway-console.js:174	重新生成访问码会使所有设备下线，旧访问码立即失效。是否继续？
+src/renderer/gateway-console.js:174	访问码已更新，请向设备分享新访问码。
+src/renderer/gateway-console.js:178	显示
+src/renderer/gateway-console.js:178	隐藏
+src/renderer/gateway-console.js:179	此控制台仅可从 Electron 桌面端打开。
+src/renderer/gateway-renderer.js:9	读取文件
+src/renderer/gateway-renderer.js:9	写入文件
+src/renderer/gateway-renderer.js:9	编辑文件
+src/renderer/gateway-renderer.js:10	编辑文件
+src/renderer/gateway-renderer.js:10	运行指令
+src/renderer/gateway-renderer.js:10	启动进程
+src/renderer/gateway-renderer.js:11	检查进程
+src/renderer/gateway-renderer.js:11	停止进程
+src/renderer/gateway-renderer.js:11	检查进程
+src/renderer/gateway-renderer.js:11	等待
+src/renderer/gateway-renderer.js:12	查看目录
+src/renderer/gateway-renderer.js:12	查找文件
+src/renderer/gateway-renderer.js:12	搜索文件
+src/renderer/gateway-renderer.js:13	删除文件
+src/renderer/gateway-renderer.js:13	移动文件
+src/renderer/gateway-renderer.js:13	复制文件
+src/renderer/gateway-renderer.js:14	查看图片
+src/renderer/gateway-renderer.js:14	更新任务计划
+src/renderer/gateway-renderer.js:14	搜索网页
+src/renderer/gateway-renderer.js:15	浏览网页
+src/renderer/gateway-renderer.js:15	编辑文件
+src/renderer/gateway-renderer.js:15	撤销编辑
+src/renderer/gateway-renderer.js:16	编辑文件
+src/renderer/gateway-renderer.js:40	${plan.length} 个步骤${current?.step ? ` · 正在进行：${current.step}` : ""}
+src/renderer/gateway-renderer.js:57	…省略 ${omittedLines} 行…
+src/renderer/gateway-renderer.js:65	正在思考…
+src/renderer/gateway-renderer.js:77	等待桌面端激活 Agent 会话
+src/renderer/gateway-renderer.js:78	仅共享桌面当前的 Agent 会话
+src/renderer/gateway-renderer.js:114	使用工具
+src/renderer/gateway-renderer.js:142	正在整理上下文
+src/renderer/gateway-renderer.js:142	等待电脑端确认操作权限
+src/renderer/gateway-renderer.js:143	正在重试模型请求
+src/renderer/gateway-renderer.js:144	正在思考
+src/renderer/gateway-renderer.js:145	Agent 正在运行
+src/renderer/gateway-renderer.js:145	等待下一轮任务
+src/renderer/gateway-renderer.js:146	Agent 会话
+src/renderer/gateway-renderer.js:161	[AgentGateway] 无法同步会话摘要
+src/renderer/gateway-renderer.js:172	桌面 Agent 尚未就绪
+src/renderer/gateway-renderer.js:175	桌面端未能接收消息，请稍后重试
+src/renderer/gateway-renderer.js:196	无法打开 Agent 网关：${error.message}
+src/renderer/gateway-renderer.js:204	桌面端正在重新加载
+src/renderer/gateway-renderer.js:205	桌面端暂不可用
+src/renderer/request-metrics.js:98	无法保存用量统计
+src/renderer/text-speech.js:133	无法播放合成的语音
+src/renderer/text-speech.js:162	Fish Audio 返回了空音频
+src/renderer/tool-call-normalizer.js:717	${evidence.slice(0, maxLength)}\n…(已截断)
+src/renderer/ui-enhancements.js:59	选择模型 · ${model}
+src/renderer/ui-enhancements.js:59	选择模型
+src/renderer/ui-enhancements.js:118	选择模型
+src/renderer/ui-enhancements.js:121	选择模型
+src/renderer/ui-enhancements.js:156	自定义推理 Token 上限
+src/renderer/ui-enhancements.js:159	应用
+src/renderer/ui-enhancements.js:173	指令运行审批
+src/renderer/ui-enhancements.js:176	指令运行审批
+src/renderer/ui-enhancements.js:206	指令核准：${label}
+src/renderer/ui-enhancements.js:222	${Number(chat.agentCompletedRounds || 0)} 轮 ${Number(chat.modelRequestSteps || 0)} 步
+src/renderer/ui-enhancements.js:223	缓存命中 ${(task.cached/task.input*100).toFixed(1)}%
+src/renderer/ui-enhancements.js:249	探索文件
+src/renderer/ui-enhancements.js:250	运行指令
+src/renderer/ui-enhancements.js:251	浏览网页
+src/renderer/ui-enhancements.js:252	文件变更
+src/renderer/ui-enhancements.js:349	代码变更
+src/renderer/ui-enhancements.js:394	终止
+src/renderer/ui-enhancements.js:400	Agent 侧栏
+src/renderer/ui-enhancements.js:400	切换 Agent 侧栏
+src/renderer/ui-enhancements.js:403	<div class="agent-info-sidebar-content"><section><h3>上下文详细用量</h3><div id="agent-sidebar-context"></div></section><section id="agent-sidebar-diff-section" hidden><h3>统计信息</h3><div id="agent-sidebar-diff"></div></section><section id="agent-sidebar-process-section" hidden><h3>正在运行</h3><div id="agent-sidebar-processes"></div></section><section id="agent-sidebar-plan-section" hidden><h3>任务计划</h3><div id="agent-sidebar-plan"></div></section></div>
+src/renderer/ui-enhancements.js:407	新建对话
+src/renderer/ui-enhancements.js:407	新建对话
+src/renderer/ui-enhancements.js:408	收起历史会话
+src/renderer/ui-enhancements.js:411	展开历史会话
+src/renderer/ui-enhancements.js:412	展开历史会话
+src/renderer/ui-enhancements.js:440	${direction < 0 ? '减少':'增加'}${label}
+src/renderer/ui-enhancements.js:507	输入框最大行数
+src/renderer/ui-enhancements.js:507	超过此行数后在输入框内滚动。
+src/renderer/ui-enhancements.js:509	任务完成或需要回答时发送系统通知
+src/renderer/ui-enhancements.js:509	仅在主窗口未激活时通知，并播放系统通知音效。
+src/renderer/ui-enhancements.js:510	运行时使系统保持唤醒
+src/renderer/ui-enhancements.js:512	AIUI 打开时防止电脑因闲置而休眠，让计划任务可以继续运行。显示器仍可关闭，合上笔记本电脑屏幕仍会使电脑休眠。
+src/renderer/ui-enhancements.js:514	增强的工具调用解析
+src/renderer/ui-enhancements.js:514	兼容 Dot / Liquid 平台的特殊工具标记，默认关闭。
+src/renderer/ui-enhancements.js:565	获取可用模型
+src/renderer/ui-enhancements.js:568	正在获取…
+src/renderer/ui-enhancements.js:581	模型列表为空或格式不支持
+src/renderer/ui-enhancements.js:586	后端服务器未返回模型列表：${reason.message}
+src/renderer/ui-enhancements.js:587	获取可用模型
+src/renderer/ui-enhancements.js:591	API 配置已修改但尚未保存，是否保存更改？
+src/renderer/ui-enhancements.js:645	当前任务已完成
+src/renderer/usage-settings.js:17	普通对话
+src/renderer/usage-settings.js:18	语音与桌面协作
+src/renderer/usage-settings.js:22	输入（未缓存）
+src/renderer/usage-settings.js:22	输出
+src/renderer/usage-settings.js:22	缓存读取
+src/renderer/usage-settings.js:30	最近 ${renderedDays} 天
+src/renderer/usage-settings.js:30	累计
+src/renderer/usage-settings.js:42	输入与输出 Token
+src/renderer/usage-settings.js:53	网页搜索
+src/renderer/usage-settings.js:53	次
+src/renderer/usage-settings.js:63	每日用量表格
+src/renderer/usage-settings.js:66	日期
+src/renderer/usage-settings.js:93	用量堆叠柱状图
+src/renderer/usage-settings.js:186	分段 Token 用量
+src/renderer/usage-settings.js:186	每日 Token 用量
+src/renderer/usage-settings.js:187	${periodLabel()}各模式的输入与输出 Token，含缓存
+src/renderer/usage-settings.js:188	。每柱最多汇总 ${groupSize} 天。
+src/renderer/usage-settings.js:214	暂时无法读取本机统计。
+src/renderer/usage-settings.js:215	暂时无法读取每日用量。
+src/renderer/voicechat-api.js:412	模型返回了无效的响应格式
+src/renderer/voicechat-api.js:434	LLM API 错误 (${response.status})${detail && !options.privateProtocol ? `: ${detail.slice(0, 300)}` : ''}
+src/renderer/voicechat-api.js:466	模型回复中断
+src/shared/cloud-records.js:42	会话记录格式无效
+src/shared/cloud-records.js:52	新对话
+src/shared/fish-audio.js:44	请先填写 Fish Audio API Key 和音色 ID
+src/shared/tokenizer-rules.js:18	OpenAI 自动
+src/shared/tokenizer-rules.js:18	gpt-3.5 / gpt-4 用 cl100k_base，其余用 o200k_base。
+src/shared/tokenizer-rules.js:19	GPT-4o 及之后的官方词表。
+src/shared/tokenizer-rules.js:20	GPT-3.5 / GPT-4 的官方词表。
+src/shared/tokenizer-rules.js:21	DeepSeek V4（本地）
+src/shared/tokenizer-rules.js:21	随应用打包的 DeepSeek V4 词表。
+src/shared/tokenizer-rules.js:22	DeepSeek V4.1（本地）
+src/shared/tokenizer-rules.js:22	deepseek-flash 也使用它。
+src/shared/tokenizer-rules.js:23	Claude 词表（本地）
+src/shared/tokenizer-rules.js:23	Anthropic 公布的分词器，本地精确计算。
+src/shared/tokenizer-rules.js:24	Qwen（本地）
+src/shared/tokenizer-rules.js:24	Qwen3 / Qwen2.5 官方词表，随应用打包。
+src/shared/tokenizer-rules.js:25	GLM（本地）
+src/shared/tokenizer-rules.js:25	GLM-4.5 系列官方词表，随应用打包。
+src/shared/tokenizer-rules.js:26	Llama（本地）
+src/shared/tokenizer-rules.js:26	Llama 3.x 官方词表，随应用打包。
+src/shared/tokenizer-rules.js:27	Mistral（本地）
+src/shared/tokenizer-rules.js:27	Mistral 7B 系列官方词表，随应用打包。
+src/shared/tokenizer-rules.js:28	Yi（本地）
+src/shared/tokenizer-rules.js:28	Yi 1.5 系列官方词表，随应用打包。
+src/shared/tokenizer-rules.js:29	InternLM（本地）
+src/shared/tokenizer-rules.js:29	InternLM2.5 官方词表，随应用打包。
+src/shared/tokenizer-rules.js:30	Gemma（本地）
+src/shared/tokenizer-rules.js:30	Gemma 3 官方词表，随应用打包。
+src/shared/tokenizer-rules.js:31	通用估算（o200k）
+src/shared/tokenizer-rules.js:31	复用 o200k_base，界面标注为通用预估。
+src/shared/tokenizer-rules.js:189	千
+src/shared/tokenizer-rules.js:191	万
+src/shared/tokenizer-rules.js:214	自定义词表：${id.slice(5)}
+src/shared/tokenizer-rules.js:215	未配置词表
+src/shared/tokenizer-rules.js:285	正则表达式为空
+src/shared/tokenizer-rules.js:286	正则表达式无效
+src/shared/tokenizer-rules.js:301	模型名匹配为空，会连未配置的模型一起匹配
+src/shared/tokenizer-rules.js:306	与第 ${seen.get(key) + 1} 条规则完全相同，永远不会命中
+src/shared/tokenizer-rules.js:321	被第 ${previous.index + 1} 条「匹配全部」规则永久遮蔽
+src/shared/tokenizer-rules.js:328	被第 ${previous.index + 1} 条规则「${earlierPattern}」覆盖，永远不会命中
+src/shared/tokenizer-rules.js:339	可能被第 ${previous.index + 1} 条正则规则「${earlierPattern}」抢先匹配
+src/shared/tokenizer-rules.js:344	可能与第 ${previous.index + 1} 条规则「${earlierPattern}」重叠
+src/shared/tokenizer-rules.js:357	第 ${index + 1} 条规则缺少模型名
+src/shared/tokenizer-rules.js:359	第 ${index + 1} 条规则${problem}

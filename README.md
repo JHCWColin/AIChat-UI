@@ -16,7 +16,7 @@
 
 <a id="english"></a>
 
-# English
+<h3 align="center">English</h3>
 
 A local Agent with an out-of-the-box experience. Built-in Python, FFmpeg, an Office suite, and dozens of callable Skills. An all-in-one AI desktop client that helps you every step of the way — in daily conversations, voice chat, screen sharing, and Agent workflows.
 
@@ -131,7 +131,7 @@ Developer: JHCWColin
 
 <a id="chinese"></a>
 
-# 中文
+<h3 align="center">English</h3>
 
 本地Agent，给你开箱即用的体验。内置Python,FFmpeg,Office套件以及数十个Skill可供调用。一个一体化的全能AI桌面客户端，在日常对话、语音聊天、共享屏幕、Agent工作流中帮到你的每一步。
 
