@@ -5,6 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
     <title>AI Chat</title>
+    <script src="renderer/i18n-translations.js"></script>
+    <script src="renderer/i18n.js"></script>
+    <script src="renderer/readme-content.js"></script>
     <script src="vendor/tailwindcss.js"></script>
     <script src="vendor/lucide.js"></script>
     <script src="vendor/marked.js"></script>
@@ -3124,7 +3127,35 @@
                 border-radius: 0 !important;
             }
         }
-    </style>
+    
+        /* ---- README（使用指导）渲染样式 ---- */
+        #readme-container { color: #d1d5db; font-size: 0.9rem; line-height: 1.7; }
+        #readme-container .readme-details { border: 1px solid #374151; border-radius: 0.75rem; background: #1a1a1a; overflow: hidden; }
+        #readme-container .readme-details + .readme-details { margin-top: 0.75rem; }
+        #readme-container .readme-summary { cursor: pointer; padding: 0.75rem 1rem; font-weight: 600; color: #e5e7eb; user-select: none; }
+        #readme-container .readme-summary:hover { color: #10b981; }
+        #readme-container .readme-body { padding: 1rem 1.25rem 1.25rem; }
+        #readme-container h1, #readme-container h2, #readme-container h3 { color: #f3f4f6; margin: 1.1em 0 0.5em; font-weight: 700; line-height: 1.3; }
+        #readme-container h1 { font-size: 1.5rem; border-bottom: 1px solid #374151; padding-bottom: 0.35em; }
+        #readme-container h2 { font-size: 1.25rem; }
+        #readme-container h3 { font-size: 1.05rem; }
+        #readme-container p { margin: 0.6em 0; }
+        #readme-container a { color: #34d399; text-decoration: none; }
+        #readme-container a:hover { text-decoration: underline; }
+        #readme-container img { max-width: 100%; border-radius: 0.5rem; border: 1px solid #374151; margin: 0.5rem 0; }
+        #readme-container blockquote { border-left: 3px solid #10b981; margin: 0.8em 0; padding: 0.3em 0 0.3em 1em; color: #9ca3af; background: rgba(16,185,129,0.05); border-radius: 0 0.4rem 0.4rem 0; }
+        #readme-container blockquote p { margin: 0.3em 0; }
+        #readme-container code { background: #27272a; padding: 0.15em 0.4em; border-radius: 0.3rem; font-size: 0.85em; color: #fbbf24; }
+        #readme-container pre { background: #111111; border: 1px solid #374151; border-radius: 0.5rem; padding: 0.8em 1em; overflow-x: auto; }
+        #readme-container pre code { background: transparent; padding: 0; color: #e5e7eb; }
+        #readme-container ul, #readme-container ol { padding-left: 1.5em; margin: 0.6em 0; }
+        #readme-container li { margin: 0.3em 0; }
+        #readme-container table { border-collapse: collapse; margin: 0.8em 0; width: 100%; }
+        #readme-container th, #readme-container td { border: 1px solid #374151; padding: 0.4em 0.7em; text-align: left; }
+        #readme-container th { background: #27272a; }
+        #readme-container hr { border: none; border-top: 1px solid #374151; margin: 1.2em 0; }
+        #readme-container strong { color: #f3f4f6; }
+</style>
     <link rel="stylesheet" href="renderer/ui-enhancements.css">
     <script src="renderer/model-catalog.js"></script>
     <script src="renderer/model-capabilities.js"></script>
@@ -3187,7 +3218,7 @@
                                 class="text-[11px] text-gray-400 font-medium whitespace-nowrap select-none">图片精细度</span>
                             <select id="image-detail-select" onchange="onImageDetailChange()">
                                 <option value="low">低精细度 (快速)</option>
-                                <option value="medium" selected>中等精细度 (均衡)</option>
+                                <option value="medium" selected>中精细度 (均衡)</option>
                                 <option value="high">高精细度 (详细)</option>
                                 <option value="original">原图质量 (无损)</option>
                             </select>
@@ -3268,14 +3299,14 @@
                             <div class="model-selector-container flex items-center gap-2">
                                 <select id="model-select" onchange="onModelSelectionChange()">
                                     <option value="gpt-6.2-astra">gpt-6.2-astra</option>
-                                    <option value="gpt-6.2-sol" selected>gpt-6.2-sol（默认）</option>
+                                    <option value="gpt-6.2-sol" selected>gpt-6.2-sol</option>
                                     <option value="gpt-6.1-sol">gpt-6.1-sol</option>
                                     <option value="gpt-6.1-terra">gpt-6.1-terra</option>
                                     <option value="gpt-6-luna">gpt-6-luna</option>
                                     <option value="gpt-6-astra">gpt-6-astra</option>
                                     <option value="gpt-5.6-sol">gpt-5.6-sol</option>
                                     <option value="gpt-5.6-terra">gpt-5.6-terra</option>
-                                    <option value="gpt-5.6-luna">gpt-5.6-luna（建议直接去官网使用）</option>
+                                    <option value="gpt-5.6-luna">gpt-5.6-luna</option>
 
                                     <option value="gpt-5.5-2026-04-24">gpt-5.5-2026-04-24</option>
                                     <option value="gpt-5.5">gpt-5.5</option>
@@ -3482,7 +3513,7 @@
                         <div class="flex items-center justify-between gap-4">
                             <div class="min-w-0">
                                 <label class="block text-sm font-medium text-gray-200" for="memory-enabled-toggle">记忆</label>
-                                <p class="text-xs text-gray-500 mt-1 leading-relaxed">在文字对话、Agent、语音聊天和桌面协作中使用并更新本机保存的记忆。新会话会读取最新记忆。</p>
+                                <p class="text-xs text-gray-500 mt-1 leading-relaxed">在文字对话、Agent、语音聊天和桌面协作中使用本机保存的记忆。</p>
                             </div>
                             <label class="cloud-toggle shrink-0">
                                 <input type="checkbox" id="memory-enabled-toggle" aria-label="记忆" checked onchange="setMemoryEnabled(this.checked)">
@@ -3520,7 +3551,7 @@
                                     class="flex items-start gap-3 p-3 rounded-xl border border-gray-700 bg-[#1a1a1a] cursor-pointer hover:border-emerald-500 transition-colors">
                                     <input type="radio" name="auto-summary-interval" value="0"
                                         class="mt-1 accent-emerald-500">
-                                    <span><strong class="block text-sm text-gray-200">关闭按轮数自动摘要（默认）</strong><small
+                                    <span><strong class="block text-sm text-gray-200">关闭按轮数的自动摘要（默认）</strong><small
                                             class="block mt-1 text-xs text-gray-500">Agent 使用超过 90% 的可用上下文时会自动压缩。</small></span>
                                 </label>
                                 <label
@@ -3551,7 +3582,7 @@
                             <label class="block text-sm font-medium mb-2 text-gray-300">上下文压缩模型</label>
                             <select id="context-compaction-model-select" onchange="onContextSettingChange()"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"></select>
-                            <p class="text-[11px] text-gray-500 mt-2">建议选择价格较低、响应较快的模型；摘要助手越便宜，整体使用体验通常越好，成本也越低。</p>
+                            <p class="text-[11px] text-gray-500 mt-2">建议选择价格较低、响应较快的模型。</p>
                         </div>
                     </div>
                     <div id="clear-chat-history-card" class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
@@ -3563,6 +3594,19 @@
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="palette" class="w-[18px] h-[18px]" aria-hidden="true"></i>外观设置
                     </h3>
+                    <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div>
+                            <label class="block text-sm font-medium mb-3 text-gray-300" for="language-select">语言 / Language</label>
+                            <select id="language-select" class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm text-gray-200 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+                                <option value="en">English</option>
+                                <option value="zh-CN">简体中文</option>
+                                <option value="zh-TW">繁體中文</option>
+                                <option value="ja">日本語</option>
+                                <option value="ko">한국어</option>
+                                <option value="ru">Русский</option>
+                            </select>
+                        </div>
+                    </div>
                     <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                     <div>
                         <label class="block text-sm font-medium mb-3 text-gray-300">视觉主题</label>
@@ -3706,7 +3750,7 @@
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="key-round" class="w-[18px] h-[18px]" aria-hidden="true"></i>API 配置
                     </h3>
-                    <p class="text-xs text-gray-400 mb-3">选择配置后会立即载入并生效；修改下方内容后，点击「保存修改」。</p>
+                    <p class="text-xs text-gray-400 mb-3">选择配置后会立即载入并生效；若修改了配置，需要点击「保存修改」。</p>
                     <div class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex items-center justify-between gap-3 mb-3">
                             <label for="api-profile-select" class="block text-sm font-medium text-gray-200">配置档案</label>
@@ -3783,7 +3827,7 @@
                                     <input type="radio" name="request-endpoint" value="/chat/completions"
                                         class="mt-1 accent-emerald-500">
                                     <span><strong class="block text-sm text-gray-200">/chat/completions</strong><small
-                                            class="block mt-1 text-xs text-gray-500">兼容当前聊天接口，适用于大多数 OpenAI
+                                            class="block mt-1 text-xs text-gray-500">兼容聊天接口，适用于大多数 OpenAI
                                             风格服务端。</small></span>
                                 </label>
                                 <label
@@ -3791,7 +3835,7 @@
                                     <input type="radio" name="request-endpoint" value="/responses"
                                         class="mt-1 accent-emerald-500">
                                     <span><strong class="block text-sm text-gray-200">/responses</strong><small
-                                            class="block mt-1 text-xs text-gray-500">使用响应式接口，适合支持 Responses API
+                                            class="block mt-1 text-xs text-gray-500">响应式接口，适合支持 Responses API
                                             的服务端。</small></span>
                                 </label>
                                 <label
@@ -3800,7 +3844,7 @@
                                         class="mt-1 accent-emerald-500">
                                     <span><strong class="block text-sm text-gray-200">/v1/messages（Claude 原生）</strong><small
                                             class="block mt-1 text-xs text-gray-500">Anthropic Messages API
-                                            格式，适用于 Claude 官方与 Claude 原生中转。使用 Claude 模型时优先尝试此接口，失败时回到所选接口。</small></span>
+                                            接口，使用 Claude 模型时优先尝试此接口。</small></span>
                                 </label>
                                 <label
                                     class="flex items-start gap-3 p-3 rounded-xl border border-gray-700 bg-[#1a1a1a] cursor-pointer hover:border-emerald-500 transition-colors">
@@ -3808,7 +3852,7 @@
                                         class="mt-1 accent-emerald-500">
                                     <span><strong class="block text-sm text-gray-200">/v1beta/models/{model}:generateContent（Gemini原生）</strong><small
                                             class="block mt-1 text-xs text-gray-500">Google Gemini 官方
-                                            <code>models/{model}:generateContent</code> 协议。密钥以
+                                            <code>models/{model}:generateContent</code> 接口，密钥以
                                             x-goog-api-key 发送。</small></span>
                                 </label>
                                 <label
@@ -3816,11 +3860,11 @@
                                     <input type="radio" name="request-endpoint" value="/ollama"
                                         class="mt-1 accent-emerald-500">
                                     <span><strong class="block text-sm text-gray-200">/api/chat （Ollama原生）</strong><small
-                                            class="block mt-1 text-xs text-gray-500">本地或远程 Ollama 的
-                                            支持流式输出、图片输入与 thinking 字段，API Key 可留空。</small></span>
+                                            class="block mt-1 text-xs text-gray-500">本地或远程 Ollama 的接口，API Key 可留空。
+                                            </small></span>
                                 </label>
                             </div>
-                            <p class="text-[11px] text-gray-500 mt-2">选择要使用的兼容接口路径；修改后会在后续请求中生效。前三种端点返回 501 时会自动依次尝试其余端点，Gemini 原生与 Ollama 原生不参与自动转接。</p>
+                            <p class="text-[11px] text-gray-500 mt-2">选择要使用的接口端点；修改后会在后续请求中生效。端点返回 501 时会自动依次尝试其余端点，Gemini 原生与 Ollama 原生不参与自动转接。</p>
                         </div>
                         <div class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                             <div class="flex items-center justify-between gap-3 mb-2">
@@ -3831,8 +3875,8 @@
                             <textarea id="model-list-input" rows="10"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm font-mono outline-none focus:border-emerald-500 transition-colors resize-y"
                                 placeholder="每行填写一个模型名称"></textarea>
-                            <p class="text-[11px] text-gray-500 mt-2">每行一个模型；可直接增加、删除或调整顺序。保存后会同步更新主模型选择器和重试模型选择器，并存储在本机
-                                LocalStorage 中。</p>
+                            <p class="text-[11px] text-gray-500 mt-2">每行一个模型；可增加、删除或调整顺序。
+                                </p>
                         </div>
                     </div>
                     <div id="api-settings-actions" class="flex justify-end gap-3 pt-4 border-t border-gray-700 mt-5">
@@ -3861,7 +3905,7 @@
                     <div class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="min-w-0">
                             <label class="block text-sm font-medium text-gray-200" for="voice-tts-ignore-parentheses">语音合成时忽略括号内的文字</label>
-                            <p class="text-[11px] text-gray-500 mt-1 leading-relaxed">默认开启。语音聊天与桌面协作中，送给语音合成的内容会先去掉中文括号（）和英文括号 () 里的文字，例如旁白、动作说明与语气标注；屏幕显示与模型上下文仍然保留原文。</p>
+                            <p class="text-[11px] text-gray-500 mt-1 leading-relaxed">语音聊天与桌面协作中，送给语音合成的内容会先去掉括号里的文字，适用于角色扮演等场景。</p>
                         </div>
                         <label class="cloud-toggle shrink-0">
                             <input type="checkbox" id="voice-tts-ignore-parentheses">
@@ -3876,7 +3920,7 @@
                         </div>
                         <select id="voice-fish-profile-select" onchange="switchVoiceFishProfile(this.value)"
                             class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"></select>
-                        <p class="text-[11px] text-gray-500 mt-2">切换立即生效，编辑自动保存。每个档案的国内和国际端点分别保存。</p>
+                        <p class="text-[11px] text-gray-500 mt-2">切换立即生效，编辑自动保存。</p>
                         <div class="flex items-center gap-2 mt-3">
                             <label for="voice-fish-profile-name" class="text-xs text-gray-300 shrink-0">配置名称</label>
                             <input id="voice-fish-profile-name" type="text" maxlength="48" placeholder="例如 Fish Audio 国际"
@@ -3896,8 +3940,8 @@
                             <label for="voice-fish-endpoint-select" class="block text-sm font-medium mb-2 text-gray-300">请求端点</label>
                             <select id="voice-fish-endpoint-select" onchange="changeVoiceFishEndpoint()"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
-                                <option value="domestic">国内 · fishaudio.org</option>
-                                <option value="international">国际 · fish.audio</option>
+                                <option value="domestic">国内 fishaudio.org</option>
+                                <option value="international">国际 fish.audio</option>
                             </select>
                         </div>
                         <div>
@@ -3960,7 +4004,7 @@
                     <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex flex-col pr-3">
                             <span class="text-sm font-medium text-gray-200">清除语音记录</span>
-                            <span class="text-[11px] text-gray-500 mt-0.5">删除所有语音聊天生成的语音记录，预制语音不受影响。</span>
+                            <span class="text-[11px] text-gray-500 mt-0.5">删除所有语音聊天生成的语音记录，预制语音除外。</span>
                         </div>
                         <button type="button" onclick="requestClearVoiceRecords()"
                             class="px-4 py-2 rounded-xl border border-gray-700 text-sm text-gray-200 bg-[#171717] hover:border-emerald-500 hover:text-emerald-400 transition-colors">
@@ -3986,7 +4030,7 @@
                     </div>
                     <div class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <p class="text-sm font-semibold text-gray-300">自定义词表</p>
-                        <p class="text-xs text-gray-500 leading-relaxed">HuggingFace 的 tokenizer.json（Qwen、Llama、GLM、Kimi 等），文件会复制到应用数据目录。</p>
+                        <p class="text-xs text-gray-500 leading-relaxed">HuggingFace 的 tokenizer.json，文件会复制到应用数据目录。</p>
                         <div id="tokenizer-file-list" class="space-y-2"></div>
                         <label
                             class="flex items-center justify-center gap-2.5 px-4 py-3.5 rounded-xl border border-dashed border-gray-600 bg-[#171717] text-sm text-gray-300 cursor-pointer hover:border-emerald-500 hover:text-emerald-400 transition-colors">
@@ -4003,7 +4047,7 @@
                             <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                                 <i data-lucide="gauge" class="w-[18px] h-[18px]"></i>上下文容量
                             </h3>
-                            <p class="text-sm text-gray-400 mt-1">优先使用自定义规则，其次使用模型目录和预置规则。支持 512K、1M、256000。</p>
+                            <p class="text-sm text-gray-400 mt-1">优先使用自定义规则，回退使用模型目录和预置规则。支持任意单位。</p>
                         </div>
                         <button type="button" onclick="resetContextRules()"
                             class="shrink-0 px-3.5 py-2 rounded-xl border border-gray-700 bg-[#171717] text-xs text-gray-300 hover:border-emerald-500 hover:text-emerald-400 transition-colors">恢复默认</button>
@@ -4024,7 +4068,7 @@
                             <input type="text" id="desktop-shortcut-input"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"
                                 placeholder="Ctrl+A">
-                            <p class="text-[11px] text-gray-500 mt-2">仅在桌面协作期间注册为全局快捷键；格式遵循 Electron 快捷键写法。</p>
+                            <p class="text-[11px] text-gray-500 mt-2">仅在桌面协作期间注册为全局快捷键。</p>
                         </div>
                         <div class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                             <label class="block text-sm font-medium mb-2 text-gray-300">传图精细度</label>
@@ -4071,7 +4115,7 @@
                     <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex flex-col">
                             <span class="text-sm font-medium text-gray-200">开发者模式</span>
-                            <span class="text-[11px] text-gray-500 mt-0.5">启用后会显示调试日志和日志记录功能。</span>
+                            <span class="text-[11px] text-gray-500 mt-0.5">显示调试日志和日志记录。</span>
                         </div>
                         <label class="cloud-toggle">
                             <input type="checkbox" id="developer-mode-toggle" onchange="onDeveloperModeToggleChange()">
@@ -4116,7 +4160,7 @@
                             <div class="flex items-center justify-between">
                                 <div>
                                     <span class="block text-sm font-medium text-gray-200">记录日志</span>
-                                    <span class="text-[11px] text-gray-500">启用后会记录当前模式产生的日志。</span>
+                                    <span class="text-[11px] text-gray-500">启用记录当前模式产生的日志。</span>
                                 </div>
                                 <label class="cloud-toggle">
                                     <input type="checkbox" id="record-logs-toggle"
@@ -4135,7 +4179,7 @@
                     <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex flex-col">
                             <span class="text-sm font-medium text-gray-200">LATEX 渲染</span>
-                            <span class="text-[11px] text-gray-500 mt-0.5">关闭后所有 KaTeX、数学公式、化学方程式将以原始标记显示。</span>
+                            <span class="text-[11px] text-gray-500 mt-0.5">启用KaTeX、数学公式、化学方程式渲染，可能会在代码场景中出现误判。</span>
                         </div>
                         <label class="cloud-toggle">
                             <input type="checkbox" id="math-render-toggle" onchange="onMathRenderToggleChange()"
@@ -4146,8 +4190,8 @@
                     <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex flex-col pr-3">
                             <span class="text-sm font-medium text-gray-200">自动探测更新</span>
-                            <span class="text-[11px] text-gray-500 mt-0.5">默认开启；仅 Setup 安装版会在每次启动时检查 GitHub
-                                Release，Portable 版本不会检查。</span>
+                            <span class="text-[11px] text-gray-500 mt-0.5">每次启动时检查 GitHub Release。
+                                </span>
                         </div>
                         <label class="cloud-toggle shrink-0">
                             <input type="checkbox" id="auto-update-toggle" onchange="onAutoUpdateToggleChange()"
@@ -4170,115 +4214,7 @@
                         <i data-lucide="book-open" class="w-[18px] h-[18px]" aria-hidden="true"></i>使用指导
                     </h3>
                     <div>
-                        <button id="open-setup-guide" type="button" onclick="openSetupGuide()" class="settings-guide-entry">
-                            <i data-lucide="book-open" aria-hidden="true"></i><span>配置指引</span>
-                            <i data-lucide="chevron-right" aria-hidden="true"></i>
-                        </button>
-                        <p style="font-size:1.8em; font-weight:bold; margin:1em 0 0.5em;">欢迎使用 AIChatUI</p>
-                        <p style="margin:0.5em 0; line-height:1.6;">本则使用引导将指导你使用这个全功能的AI对话前端框架，充分发挥生产力，减少遇到的实际体验问题。</p>
-
-                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">必要配置</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            在开始使用AIUI之前，你需要将自己的<strong>apikey</strong>，以及对应的<strong>服务器url</strong>填入“设置 -
-                            API配置”中，你同样可以在这里调整<strong>最大Token限制</strong>，以防止单词使用超过预算金额。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• “设置 - API配置 -
-                            模型列表”支持每行填写一个模型名称。你可以增加、删除或调整顺序；保存后主模型选择器与重试选择器会立即同步。模型列表保存在本机 LocalStorage
-                            中，“恢复默认”只会先恢复编辑框内容，仍需点击保存设置。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 当前版本已移除云端同步与云端记忆入口，所有聊天与记忆仅保存在本地。
-                        </p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            在设置的其他位置选择你喜欢的背景图片、亮暗模式以及文字大小。</p>
-
-                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">文字对话</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 在模型列表里选择模型（前提是AI后端要支持）进行文字对话。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            对于AI发出的所有消息，可以使用“复制”功能。对于AI发出的<strong>最后一条</strong>消息，可以使用“重试”功能。</p>
-
-                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">上下文压缩</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 在“设置 - 对话设置”中可关闭自动摘要，或选择每 10、15、20
-                            个完整对话轮次生成一份独立摘要。摘要只影响发送给模型的上下文，界面中的原始聊天记录不会被删除或隐藏。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 在输入框开头输入
-                            <strong>/compact</strong>，或使用“+ - 压缩上下文”，可以手动压缩自上次压缩结束后至今的完整轮次。/compact 后面的文字会作为本次摘要的额外要求。
-                        </p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 图片、附件和 AI 生成图片不会发送给上下文压缩助手。摘要模型沿用全局
-                            API Key 与 Base URL，可在对话设置中单独指定。</p>
-
-                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">Agent 模式</p>
-                        <ul class="list-disc pl-6 space-y-1">
-                            <li>新建对话后，从输入框左侧的“+”菜单选择 Agent。绑定任务所在的工作区，并在模型选择器中选用支持工具调用的模型。</li>
-                            <li>描述要完成的任务、相关文件和验收条件。Agent 可以读取和修改工作区文件、搜索网页，并按权限设置运行命令。</li>
-                            <li>默认的命令模式只自动运行已加入「用户始终允许的命令前缀」的命令。需要逐条确认时，可在输入框下方切换命令权限。</li>
-                            <li>点击活动摘要可查看每次工具调用，再点击单条记录可查看详情。运行期间可以停止任务，或从输入框追加消息。</li>
-                        </ul>
-
-                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">语音聊天</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 首次使用前，在“设置 - 语音聊天”填写对话模型、Fish Audio
-                            API、音色 ID 与科大讯飞流式听写凭据。Fish Audio 固定使用 HTTP TTS，语音识别固定使用科大讯飞。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 可在语音聊天设置中生成 A/B/C
-                            三组预制语音。桌面协作请求附带截图时，A 组播放后必定随机播放一条 C 组语音。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            从输入框左侧“+”菜单进入语音聊天。当前文字上下文会自动带入；结束通话后，本次完整的人类/AI轮次会自动拼接回当前对话，随后可继续文字聊天。</p>
-                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">桌面协作</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            从输入框左侧“+”菜单或托盘进入桌面协作。主窗口会自动最小化，透明字幕窗口停靠在当前显示器底部。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            按偏好设置中的全局传图快捷键截取鼠标所在显示器；连续截图只保留最后一张，并在下一次语音输入时发送。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 语音窗口仅显示当前 AI
-                            回复和当前用户发言；深浅主题跟随主窗口。用户持续沉默时不会主动触发模型。</p>
-
-                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">画布编写</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            在对话框左侧的“+”中选择“Canvas”或者手动在输入框的开头处输入指令/canvas以启动画布。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 若仅发送/canvas则不会调用AI，只会创建空画布。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            在启用的canvas的会话中，每一次调用AI都会附带上canvas中的<strong>全部内容</strong>，AI可通过<strong>replace指令修改或增添</strong>canvas中的内容。
-                        </p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            canvas内容<strong>实时本地更新</strong>，<strong>不需要手动保存</strong>。</p>
-
-                        <p style="margin:0.8em 0 0.3em;">示例输入：</p>
-                        <p style="margin-left:2em; font-style:italic; color:#555;">/canvas 用html配合第三方库写一个日语转罗马音工具</p>
-                        <p style="margin:0.3em 0;">AI回复会被解析为：</p>
-                        <p style="margin-left:2em; font-style:italic; color:#555;">修改了画布代码：canvas[replace]with[253行]。
-                        </p>
-                        <p style="margin:0.3em 0;">再次输入：</p>
-                        <p style="margin-left:2em; font-style:italic; color:#555;">再加入反向转化的功能</p>
-                        <p style="margin:0.3em 0;">AI可以精准修改canvas中的特定部分代码。</p>
-
-                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">绘画工具</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            在对话框左侧的“+”中选择“图像生成”以进入图像生成模式，你会发现<strong>模型列表</strong>中的模型变成了图像有关的模型。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 在提示词中加入宽高比关键词即可指定比例，例如“海边日落
-                            16:9”或“人物头像 4：3”。前面的数字是宽，后面的数字是高；不填写比例时继续使用默认的 1:1。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            若会话中存在AI生成的图片或你上传的图片，可以通过在“+”中选择“图像编辑”以进入图像编辑模式，调用AI时会走向图像编辑端点，对最近的一张AI生成的图片或你上传的图片进行编辑。</p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">•
-                            在“图像生成”或“图像编辑”模式可以在“+”中选择“退出图像生成模式”以回到正常的对话模式。<strong>此时为了减少上下文负载，每次调用AI仅会附带最后一张图片作为附件！</strong>
-                        </p>
-
-                        <p style="margin:0.8em 0 0.3em;">示例输入：</p>
-                        <p style="margin-left:2em; font-style:italic; color:#555;">（选择图像生成，进入图像生成模式）画一张海滩图片</p>
-                        <p style="margin:0.3em 0;">AI回复示例：</p>
-                        <p style="margin-left:2em; font-style:italic; color:#555;">生成完成 【图片1】</p>
-                        <p style="margin:0.3em 0;">第二次输入：</p>
-                        <p style="margin-left:2em; font-style:italic; color:#555;">（选择图像编辑，进入图像编辑模式）把太阳改成月亮</p>
-                        <p style="margin:0.3em 0;">AI回复示例：</p>
-                        <p style="margin-left:2em; font-style:italic; color:#555;">生成完成 【图片2】</p>
-                        <p style="margin:0.3em 0;">第三次输入：（此时只有【图片2】会被发送）</p>
-                        <p style="margin-left:2em; font-style:italic; color:#555;">（选择退出图像生成模式）你看到的是太阳还是月亮？</p>
-                        <p style="margin:0.3em 0;">AI回复示例：</p>
-                        <p style="margin-left:2em; font-style:italic; color:#555;">我只能看到月亮在一片沙滩上空。</p>
-
-                        <p style="font-size:1.4em; font-weight:bold; margin:1.2em 0 0.3em;">提供反馈</p>
-                        <p style="margin:0.3em 0;"><a href="https://github.com/JHCWColin/AIChat-UI"
-                                style="color:#1a0dab;">https://github.com/JHCWColin/AIChat-UI</a></p>
-                        <p style="margin:0.3em 0 0.2em 1.5em; text-indent:-1.5em;">• 欢迎在这里为我提出issue，关注最新更新！</p>
-
-                        <p style="border-bottom:1px solid #ddd; margin:1.5em 0 1em;"></p>
-
-                        <p style="font-weight:bold; margin:0.5em 0;"><strong>感谢你的使用和支持！</strong></p>
-
-                        <p style="margin:0.3em 0;">2026年6月18日<br>开发者JHCWColin</p>
+                        <div id="readme-container" class="readme-content"></div>
                     </div>
                 </div>
                 <div id="section-agent" class="settings-content-section space-y-4">
@@ -4292,16 +4228,16 @@
                                 class="block text-sm font-medium mb-2 text-gray-300">消息插入时的行为</label>
                             <select id="agent-message-insertion" aria-describedby="agent-message-insertion-help"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
-                                <option value="queue" selected>排队发送（默认）</option>
+                                <option value="queue" selected>排队发送</option>
                                 <option value="interrupt">打断发送</option>
                             </select>
-                            <p id="agent-message-insertion-help" class="text-[11px] text-gray-500 mt-2">排队发送会等待当前回复结束。打断发送会立即取消当前请求。下一次请求会带上插入的消息。</p>
+                            <p id="agent-message-insertion-help" class="text-[11px] text-gray-500 mt-2">排队发送会等待当前回复结束。打断发送会立即取消当前请求。</p>
                         </div>
                     </div>
                     <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div>
                             <label for="agent-search-engine"
-                                class="block text-sm font-medium mb-2 text-gray-300">联网搜索默认引擎</label>
+                                class="block text-sm font-medium mb-2 text-gray-300">联网搜索引擎</label>
                             <select id="agent-search-engine"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
                                 <option value="bing" selected>Bing</option>
@@ -4310,7 +4246,7 @@
                             <p class="text-[11px] text-gray-500 mt-2">模型调用 web_search 时未指定引擎则使用此选项。所选引擎无结果时会自动尝试另一个引擎。</p>
                         </div>
                         <div>
-                            <label for="agent-tool-prompt-default" class="block text-sm font-medium mb-2 text-gray-300">工具调用提示的默认行为</label>
+                            <label for="agent-tool-prompt-default" class="block text-sm font-medium mb-2 text-gray-300">工具调用提示的行为</label>
                             <select id="agent-tool-prompt-default"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
                                 <option value="collapsed" selected>折叠</option>
@@ -4323,7 +4259,7 @@
                             <select id="agent-detail-default-behavior"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
                                 <option value="expanded">展开</option>
-                                <option value="collapsed" selected>折叠（默认）</option>
+                                <option value="collapsed" selected>折叠</option>
                             </select>
                         </div>
                         <div>
@@ -4364,7 +4300,7 @@
                             <br>Your Next Gen Vibe Coding Toolkit.<br>
                             享受乐趣。<br>
                             改头换面，消除了之前的一切瓶颈，带来的是全新的专业又美观的体验。<br>
-                            一切都在AIUI NEXT V10
+                            一切都在AIUI NEXT V11
 
                         </p>
                         <p class="leading-relaxed">
@@ -4422,7 +4358,7 @@
             <h3 id="agent-workspace-trust-title" class="text-base font-semibold text-red-400 text-center">信任此 Agent 工作区？
             </h3>
             <p class="mt-3 text-sm leading-relaxed">继续即表示你信任此工作区。Agent 可能将其中的 Markdown 和纯文本内容作为指令发送给
-                API，并执行有风险的操作；来源不明请取消。</p>
+                AI，并执行有风险的操作；来源不明请取消。</p>
             <p id="agent-workspace-trust-path" title=""></p>
             <ul id="agent-workspace-trust-files" aria-label="工作区文档提醒"></ul>
             <div class="flex justify-end gap-2 mt-5">
@@ -11656,6 +11592,48 @@
     <script src="shared/cloud-records.js"></script>
     <script src="renderer/cloud-local.js"></script>
     <script src="renderer/cloud-sync.js"></script>
+    <script>
+        (function () {
+            if (!window.I18N) return;
+            // 语言选择器
+            const sel = document.getElementById('language-select');
+            if (sel) {
+                sel.value = I18N.getLocale();
+                sel.addEventListener('change', () => I18N.setLocale(sel.value));
+            }
+            // 初始化 i18n（含 DOM 翻译与动态监听）
+            I18N.init();
+            // 使用指导：渲染 README
+            renderReadme();
+        })();
+
+        function renderReadme() {
+            const container = document.getElementById('readme-container');
+            if (!container || !window.README_MARKDOWN || container.dataset.rendered) return;
+            container.dataset.rendered = '1';
+            const md = window.README_MARKDOWN;
+            const zhMarker = '<a id="chinese"></a>';
+            const idx = md.indexOf(zhMarker);
+            const enPart = idx >= 0 ? md.slice(0, idx) : md;
+            const zhPart = idx >= 0 ? md.slice(idx) : '';
+            const toHtml = (src) => {
+                let html = '';
+                try {
+                    const mdInst = (window.marked && window.marked.Marked) ? new window.marked.Marked({ gfm: true, breaks: false }) : window.marked;
+                    if (mdInst && typeof mdInst.parse === 'function') html = mdInst.parse(src);
+                } catch (e) { html = ''; }
+                if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                    try { html = window.DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, ALLOW_UNKNOWN_PROTOCOLS: false }); } catch (e) { /* ignore */ }
+                }
+                return html;
+            };
+            const enHtml = toHtml(enPart);
+            const zhHtml = toHtml(zhPart);
+            container.innerHTML =
+                '<details open class="readme-details"><summary class="readme-summary">English</summary><div class="readme-body">' + enHtml + '</div></details>' +
+                '<details class="readme-details"><summary class="readme-summary">中文</summary><div class="readme-body">' + zhHtml + '</div></details>';
+        }
+    </script>
 </body>
 
 </html>

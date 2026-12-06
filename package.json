@@ -1,6 +1,6 @@
 {
   "name": "aiui",
-  "version": "11.1.1",
+  "version": "11.2.0",
   "description": "AIUI Desktop Application",
   "author": "JHCWColin",
   "main": "src/main/main.js",
@@ -51,6 +51,9 @@
       "!dist/**",
       "!release/**",
       "!.workbuddy-ai/**",
+      "!.workbuddy/**",
+      "!i18n/**",
+      "!node_modules/**/*.map",
       "!docs/**",
       "!scripts/**",
       "!supabase/**",
@@ -95,16 +98,32 @@
     },
     "mac": {
       "target": [
-        { "target": "dmg", "arch": ["arm64"] },
-        { "target": "zip", "arch": ["arm64"] }
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
       ],
       "extraResources": [
-        { "from": ".agent-runtime/darwin-arm64", "to": "agent-runtime" }
+        {
+          "from": ".agent-runtime/darwin-arm64",
+          "to": "agent-runtime"
+        }
       ]
     },
     "linux": {
       "extraResources": [
-        { "from": ".agent-runtime/linux-x64", "to": "agent-runtime" }
+        {
+          "from": ".agent-runtime/linux-x64",
+          "to": "agent-runtime"
+        }
       ],
       "target": [
         {
