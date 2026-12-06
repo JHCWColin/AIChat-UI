@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
+const testLocale = process.env.AIUI_SMOKE_LOCALE === 'zh-CN' ? 'zh-CN' : 'en';
 const userData = path.join(os.tmpdir(), `aiui-api-profiles-${process.pid}`);
 app.setPath('userData', userData);
 app.commandLine.appendSwitch('disable-gpu');
@@ -82,6 +83,39 @@ app.whenReady().then(async () => {
             })); toggleSettings();`);
         const prefs = await until(() => BrowserWindow.getAllWindows().find(win => /preferences=1/.test(win.webContents.getURL())), 'preferences window');
         await until(() => evaluate(prefs, "Boolean(document.getElementById('input-max-lines') && document.getElementById('settings-modal').classList.contains('modal-active'))"), 'preferences ready');
+        assert.equal(await evaluate(prefs, 'I18N.getLocale()'), 'en');
+        await evaluate(main, `{
+            const text = '缓存命中 41%';
+            appendMessageToUI('user', text);
+            appendMessageToUI('assistant', text + '\\n\\n\\x60创建配置\\x60');
+        }`);
+        await evaluate(prefs, `{
+            const fixture = document.createElement('div');
+            fixture.id = 'i18n-fixture';
+            fixture.innerHTML = '<span>缓存命中 41%</span><textarea placeholder="创建配置">创建配置</textarea><select><option>创建配置</option></select><style>/* 创建配置 */</style>';
+            document.body.append(fixture);
+        }`);
+        await until(() => evaluate(prefs, "document.querySelector('#i18n-fixture span').textContent === 'Cache hit 41%'"), 'dynamic label translated');
+        assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture textarea').placeholder"), 'Create profile');
+        assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture textarea').value"), '创建配置');
+        assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture select').value"), '创建配置');
+        assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture style').textContent"), '/* 创建配置 */');
+        for (const locale of ['ja', 'ko', 'ru', 'zh-TW', 'zh-CN']) {
+            await evaluate(prefs, `{
+                const select = document.getElementById('language-select');
+                select.value = '${locale}';
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            }`);
+            assert.equal(await evaluate(prefs, 'document.documentElement.lang'), locale);
+            await until(() => evaluate(main, `document.documentElement.lang === '${locale}'`), 'main language synchronized');
+            assert.equal(await evaluate(main, "document.querySelector('.plain-text-content').textContent"), '缓存命中 41%');
+            assert.equal(await evaluate(main, "document.querySelector('.ai-content-area p').textContent"), '缓存命中 41%');
+            assert.equal(await evaluate(main, "document.querySelector('.ai-content-area code').textContent"), '创建配置');
+        }
+        assert.equal(await evaluate(prefs, "document.querySelector('#i18n-fixture span').textContent"), '缓存命中 41%');
+        await evaluate(prefs, "document.getElementById('i18n-fixture').remove()");
+        await evaluate(prefs, `I18N.setLocale('${testLocale}')`);
+        await until(() => evaluate(main, `document.documentElement.lang === '${testLocale}'`), 'test language synchronized');
         await evaluate(prefs, "window.confirm = () => true; switchSettingsSection('api', document.querySelector('[data-section=api]'));");
         const animations = await evaluate(prefs, `['settings-modal'].flatMap(id => [document.getElementById(id), document.getElementById(id).firstElementChild]).map(el => {
             const s = getComputedStyle(el); return [s.opacity, s.transform, s.transitionDuration, s.animationName, s.pointerEvents];
@@ -93,7 +127,12 @@ app.whenReady().then(async () => {
             await evaluate(prefs, `document.getElementById('api-profile-select').value = '${name}';
                 document.getElementById('api-profile-select').dispatchEvent(new Event('change', { bubbles: true }));`);
             assert.deepEqual(await evaluate(prefs, state), fixtures[name]);
-            await until(() => evaluate(main, `document.getElementById('model-select').value === '${fixtures[name].selected_model}' && maxTokensLimit === ${fixtures[name].max_tokens_limit}`), 'main settings synchronized');
+            await until(() => evaluate(main, `document.getElementById('model-select').value === '${fixtures[name].selected_model}' && maxTokensLimit === ${fixtures[name].max_tokens_limit}`), `main settings synchronized for ${name}`).catch(async error => {
+                const settings = await evaluate(main, `({ model: document.getElementById('model-select').value, maxTokensLimit,
+                    storedModel: localStorage.getItem('selected_model'), storedLimit: localStorage.getItem('max_tokens_limit'),
+                    generating: isGenerating, compacting: contextCompactionRunning, audio: window._audioChatRunning, desktop: window._desktopWorkRunning })`);
+                throw new Error(`${error.message}: ${JSON.stringify(settings)}`, { cause: error });
+            });
         }
         // Dirty edits must neither overwrite the source profile nor escape to another profile.
         await evaluate(prefs, `document.getElementById('api-key-input').value = 'unsaved'; markApiSettingsDirty();
@@ -122,7 +161,8 @@ app.whenReady().then(async () => {
         });
         // New configuration is a draft until explicitly created; duplicate names cannot overwrite.
         await evaluate(prefs, "createApiProfile();");
-        assert.equal(await evaluate(prefs, "document.getElementById('api-profile-save').textContent"), '创建配置');
+        const createLabel = testLocale === 'en' ? 'Create profile' : '创建配置';
+        await until(() => evaluate(prefs, `document.getElementById('api-profile-save').textContent === ${JSON.stringify(createLabel)}`), 'profile creation label');
         assert.equal(await evaluate(prefs, "document.getElementById('api-key-input').value"), '');
         assert.equal(await evaluate(prefs, 'saveSettings(true)'), false);
         await evaluate(prefs, "document.getElementById('api-profile-name').value = 'B';");
@@ -140,6 +180,7 @@ app.whenReady().then(async () => {
             prefs.webContents.reload();
         });
         await until(() => evaluate(prefs, "Boolean(document.getElementById('input-max-lines') && document.getElementById('settings-modal').classList.contains('modal-active'))"), 'reloaded preferences');
+        assert.equal(await evaluate(prefs, 'I18N.getLocale()'), testLocale);
         await evaluate(prefs, "window.confirm = () => true; switchSettingsSection('api', document.querySelector('[data-section=api]'));");
         assert.equal((await evaluate(prefs, state)).api_key, 'test-key-c');
         assert.equal(await evaluate(prefs, "document.getElementById('api-profile-name').value"), 'Created C');

@@ -24,6 +24,9 @@
     ];
 
     const ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
+    const ATTR_SELECTOR = '[' + ATTRS.join('],[') + ']';
+    const SKIP_SELECTOR = 'script, style, noscript, template, pre, code, [translate="no"]';
+    const SKIP_TEXT_SELECTOR = `${SKIP_SELECTOR}, textarea, option:not([value]), [contenteditable]:not([contenteditable="false"])`;
 
     let currentLocale = loadLocale();
 
@@ -59,15 +62,37 @@
     // —— 占位符 key（含 {}）——
     const phRules = Object.keys(RAW)
         .filter(k => k.indexOf('{}') !== -1)
-        .map(key => {
-            const parts = key.split('{}');
-            const re = new RegExp(parts.map(escapeRegex).join('([\\s\\S]*?)'), 'g');
-            const hint = parts.find(p => p !== '') || '';
-            return { key, re, count: parts.length - 1, hint };
-        })
+        .map(key => ({ key, parts: key.split('{}') }))
+        .filter(({ parts }) => parts.some(Boolean))
         .sort((a, b) => b.key.length - a.key.length);
 
     function hasHan(s) { return /[\u3400-\u9FFF\uF900-\uFAFF]/.test(s); }
+
+    // 动态文案按整段匹配，用字面分隔符提取参数，避免通配符回溯。
+    function matchTemplate(text, parts) {
+        const prefix = parts[0];
+        const suffix = parts[parts.length - 1];
+        if (!text.startsWith(prefix) || !text.endsWith(suffix)) return null;
+        const end = text.length - suffix.length;
+        let start = prefix.length;
+        if (start > end) return null;
+
+        const values = [];
+        for (let index = 1; index < parts.length - 1; index++) {
+            const delimiter = parts[index];
+            const next = text.indexOf(delimiter, start);
+            if (next === -1 || next + delimiter.length > end) return null;
+            values.push(text.slice(start, next));
+            start = next + delimiter.length;
+        }
+        values.push(text.slice(start, end));
+        return values;
+    }
+
+    function fillTemplate(template, values) {
+        let index = 0;
+        return template.replace(/\{\}/g, () => index < values.length ? String(values[index++]) : '{}');
+    }
 
     // 把一段文本从简体中文源翻译为当前语言
     function translateText(text) {
@@ -80,42 +105,31 @@
         const trimmed = text.trim();
         if (trimmed) {
             const exact = map.get(trimmed);
-            if (exact !== undefined) return text.replace(trimmed, exact);
+            if (exact !== undefined) return text.replace(trimmed, () => exact);
         }
 
-        let out = text;
-
-        // 1) 简单 key 子串替换
-        if (simpleRegex && hasHan(out)) {
-            out = out.replace(simpleRegex, m => {
-                const t = map.get(m);
-                return t !== undefined ? t : m;
-            });
-        }
-
-        // 2) 占位符 key（处理插值字符串）
-        for (const rule of phRules) {
-            const target = map.get(rule.key);
+        // 1) 先匹配完整动态文案，保留原始参数。
+        for (const { key, parts } of phRules) {
+            const target = map.get(key);
             if (target === undefined) continue;
-            if (rule.hint && out.indexOf(rule.hint) === -1) continue;
-            out = out.replace(rule.re, (...args) => {
-                let idx = 0;
-                return target.replace(/\{\}/g, () => args[1 + idx++]);
-            });
+            const values = matchTemplate(text, parts);
+            if (values) return fillTemplate(target, values);
+            if (trimmed && trimmed !== text) {
+                const trimmedValues = matchTemplate(trimmed, parts);
+                if (trimmedValues) return text.replace(trimmed, () => fillTemplate(target, trimmedValues));
+            }
         }
 
-        return out;
+        // 2) 简单 key 子串替换
+        if (simpleRegex && hasHan(text)) return text.replace(simpleRegex, key => map.get(key) ?? key);
+        return text;
     }
 
     // 供代码直接调用：t("原文") / t("原文：{}", arg)
-    function t(text) {
+    function t(text, ...args) {
         if (typeof text !== 'string') return text;
-        let out = translateText(text);
-        const args = Array.prototype.slice.call(arguments, 1);
-        if (args.length) {
-            for (const a of args) out = out.replace('{}', String(a));
-        }
-        return out;
+        if (!args.length) return translateText(text);
+        return fillTemplate(maps[currentLocale]?.get(text) ?? translateText(text), args);
     }
 
     // —— DOM 翻译 ——
@@ -145,14 +159,26 @@
     }
 
     function translateDOM(root) {
-        if (observer) observer.disconnect();
+        if (!root || (root.nodeType === Node.ELEMENT_NODE && root.closest(SKIP_SELECTOR))) return;
+        if (observer) {
+            invalidateSources(observer.takeRecords());
+            observer.disconnect();
+        }
         try {
             // 元素属性
-            if (root.nodeType === 1) translateAttributes(root);
-            root.querySelectorAll('[' + ATTRS.join('],[') + ']').forEach(el => translateAttributes(el));
+            if (root.nodeType === Node.ELEMENT_NODE) translateAttributes(root);
+            for (const element of root.querySelectorAll(ATTR_SELECTOR)) {
+                if (!element.closest(SKIP_SELECTOR)) translateAttributes(element);
+            }
 
             // 文本节点
-            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+            if (root.nodeType === Node.ELEMENT_NODE && root.closest(SKIP_TEXT_SELECTOR)) return;
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+                acceptNode(node) {
+                    if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+                    return node.matches(SKIP_TEXT_SELECTOR) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+                }
+            });
             let n;
             while ((n = walker.nextNode())) {
                 if (n.data && n.data.trim()) translateTextNode(n);
@@ -181,25 +207,29 @@
         }, 120);
     }
 
-    function onMutation(mutations) {
-        let needs = false;
+    function invalidateSources(mutations) {
         for (const m of mutations) {
             if (m.type === 'characterData') {
                 delete m.target.__i18nSrc;
-                needs = true;
-            } else if (m.type === 'childList') {
-                needs = true;
             } else if (m.type === 'attributes') {
                 if (m.target && m.target.__i18nAttrSrc) delete m.target.__i18nAttrSrc[m.attributeName];
-                needs = true;
             }
         }
-        if (needs) scheduleTranslate();
+    }
+
+    function onMutation(mutations) {
+        invalidateSources(mutations);
+        scheduleTranslate();
     }
 
     function init() {
         if (observer) return;
         observer = new MutationObserver(onMutation);
+        window.addEventListener('storage', event => {
+            if (event.storageArea === localStorage && (event.key === LS_KEY || event.key === null)) {
+                applyLocale(loadLocale());
+            }
+        });
         const apply = () => {
             document.documentElement.lang = currentLocale;
             translateDOM(document.body);
@@ -215,8 +245,13 @@
 
     function setLocale(locale) {
         if (locale !== SOURCE_LOCALE && !ORDER.includes(locale)) return;
-        currentLocale = locale;
         try { localStorage.setItem(LS_KEY, locale); } catch (e) { /* ignore */ }
+        applyLocale(locale);
+    }
+
+    function applyLocale(locale) {
+        if (currentLocale === locale) return;
+        currentLocale = locale;
         document.documentElement.lang = locale;
         translateDOM(document.body);
         document.dispatchEvent(new CustomEvent('aiui:localechange', { detail: { locale } }));

@@ -4214,7 +4214,7 @@
                         <i data-lucide="book-open" class="w-[18px] h-[18px]" aria-hidden="true"></i>使用指导
                     </h3>
                     <div>
-                        <div id="readme-container" class="readme-content"></div>
+                        <div id="readme-container" class="readme-content" translate="no"></div>
                     </div>
                 </div>
                 <div id="section-agent" class="settings-content-section space-y-4">
@@ -6616,6 +6616,7 @@
             models.forEach(model => {
                 const option = document.createElement('option');
                 option.value = model;
+                option.translate = model === DEFAULT_CHAT_MODEL;
                 option.textContent = model === DEFAULT_CHAT_MODEL ? `${model}（默认）` : model;
                 fragment.appendChild(option);
             });
@@ -6941,6 +6942,7 @@
 
         function renderThinkingText(element, text) {
             if (!element) return;
+            element.translate = false;
             element.replaceChildren();
             const source = window.ToolCallNormalizer && typeof window.ToolCallNormalizer.stripReasoningSections === 'function'
                 ? window.ToolCallNormalizer.stripReasoningSections(text)
@@ -7546,7 +7548,7 @@
                     thumbHtml =
                         `<div class="attachment-file-icon"><i data-lucide="${iconName}" class="w-8 h-8 text-gray-400"></i></div>`;
                 }
-                return `<div class="attachment-card"><button class="attachment-remove" onclick="removeAttachment(${idx})" title="移除">×</button>${thumbHtml}<span class="attachment-name" title="${escapeHtml(att.name)}">${escapeHtml(att.name)}</span></div>`;
+                return `<div class="attachment-card"><button class="attachment-remove" onclick="removeAttachment(${idx})" title="移除">×</button>${thumbHtml}<span class="attachment-name" translate="no" title="${escapeHtml(att.name)}">${escapeHtml(att.name)}</span></div>`;
             }).join('');
             lucide.createIcons();
         }
@@ -7659,6 +7661,7 @@
             clip.className = 'user-message-clip';
             const text = document.createElement('div');
             text.className = 'plain-text-content';
+            text.translate = false;
             text.id = `user-message-text-${++userMessageTextId}`;
             text.textContent = content;
             const toggle = document.createElement('button');
@@ -7831,7 +7834,7 @@
             let userMessageText;
             if (displayContent) {
                 if (isAI) {
-                    bubble.innerHTML = `<div class="prose prose-invert prose-sm ai-content-area">${renderAssistantMarkdown(displayContent)}</div>`;
+                    bubble.innerHTML = `<div class="prose prose-invert prose-sm ai-content-area" translate="no">${renderAssistantMarkdown(displayContent)}</div>`;
                     const contentArea = bubble.querySelector('.ai-content-area');
                     renderMathFormulas(contentArea);
                     prepareAssistantCode(contentArea);
@@ -7839,11 +7842,12 @@
                     userMessageText = appendUserMessageText(bubble, displayContent, messageOptions.userExpanded);
                 }
             } else if (isAI) {
-                bubble.innerHTML = '<div class="prose prose-invert prose-sm ai-content-area"></div>';
+                bubble.innerHTML = '<div class="prose prose-invert prose-sm ai-content-area" translate="no"></div>';
             }
             if (!isAI && attachments && attachments.length > 0) {
                 const attContainer = document.createElement('div');
                 attContainer.className = 'msg-attachments';
+                attContainer.translate = false;
                 attachments.forEach((att) => {
                     if (att.isImage && att.fullDataUrl) {
                         const thumb = document.createElement('img');
@@ -9341,6 +9345,7 @@
             for (const name of names) {
                 const option = document.createElement('option');
                 option.value = name;
+                option.translate = false;
                 option.textContent = name;
                 select.appendChild(option);
             }
@@ -11600,6 +11605,7 @@
             if (sel) {
                 sel.value = I18N.getLocale();
                 sel.addEventListener('change', () => I18N.setLocale(sel.value));
+                document.addEventListener('aiui:localechange', ({ detail }) => { sel.value = detail.locale; });
             }
             // 初始化 i18n（含 DOM 翻译与动态监听）
             I18N.init();

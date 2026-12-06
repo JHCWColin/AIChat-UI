@@ -882,6 +882,7 @@
         const makeOutput = items => {
             const output = document.createElement("div");
             output.className = "agent-preview-output agent-shell-output";
+            output.translate = false;
             let previous;
             for (const { type, text } of items) {
                 if (previous && previous.classList.contains(type)) {
@@ -974,6 +975,7 @@
         if (command) {
             const commandText = document.createElement("div");
             commandText.className = "agent-command-preview";
+            commandText.translate = false;
             commandText.textContent = "$ " + command;
             previewContent.append(commandText);
         }
@@ -988,6 +990,7 @@
         function makeOutput(items) {
             const output = document.createElement("div");
             output.className = "agent-preview-output";
+            output.translate = false;
             for (const line of items) {
                 const element = document.createElement("div");
                 element.className = `agent-tool-preview-line ${line.type || "output"}`;
