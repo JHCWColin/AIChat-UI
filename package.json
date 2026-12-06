@@ -21,7 +21,7 @@
     "@anthropic-ai/tokenizer": "^0.0.4",
     "@huggingface/tokenizers": "^0.2.0",
     "electron": "^36.9.5",
-    "electron-builder": "^26.8.1",
+    "electron-builder": "^26.12.0",
     "esbuild": "^0.27.7",
     "gpt-tokenizer": "^4.1.0"
   },
