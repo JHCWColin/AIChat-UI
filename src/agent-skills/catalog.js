@@ -24,6 +24,7 @@
         "learn": "Teach a concept through examples, hints, and guided practice.",
         "make-a-deck": "Plan a slide narrative, visuals, and speaker notes when requested.",
         "make-tweakable": "Add on-page controls for changing and resetting a prototype's design settings.",
+        "mcp-builder": "Build and verify a Model Context Protocol server that exposes an API or local workflow.",
         "meeting-notes": "Turn a transcript into decisions, action items, and open questions.",
         "paint": "Create an editable watercolor-style illustration with drawing code.",
         "pdf": "Create, merge, split, edit, or fill PDF files.",
@@ -36,6 +37,7 @@
         "theme-factory": "Apply coherent typography and color themes to an artifact.",
         "video-making": "Plan, encode, and verify a finished video export.",
         "web-artifacts-builder": "Build and package a browser-ready web artifact from workspace files.",
+        "webapp-testing": "Reproduce browser bugs and verify local web interactions with browser automation.",
         "xlsx": "Read, create, edit, recalculate, or validate spreadsheets and tabular data files."
     });
 });

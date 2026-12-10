@@ -21,7 +21,7 @@ test("the Agent catalog maps each short description to a bundled guide loaded on
 });
 
 test("skill loading accepts only catalog IDs and cannot read arbitrary files", async () => {
-    for (const name of [undefined, { toString: () => "docx" }, "toString", "../main/main", "docx.md", "C:\\foo", "fix-lint", "mcp-builder"]) {
+    for (const name of [undefined, { toString: () => "docx" }, "toString", "../main/main", "docx.md", "C:\\foo", "fix-lint", "mcp-builder.md"]) {
         const result = await loadAgentSkill(name);
         assert.equal(result.success, false);
         assert.equal(result.content, undefined);
