@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -10,10 +12,12 @@ internal sealed class DesktopOverlay : IDisposable
     private sealed class OverlayWindow : Form
     {
         private readonly bool clickThrough;
+        private readonly bool rounded;
 
-        internal OverlayWindow(Rectangle bounds, Color color, double opacity, bool clickThrough)
+        internal OverlayWindow(Rectangle bounds, Color color, double opacity, bool clickThrough, bool rounded = false)
         {
             this.clickThrough = clickThrough;
+            this.rounded = rounded;
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -23,6 +27,7 @@ internal sealed class DesktopOverlay : IDisposable
             BackColor = color;
             ForeColor = Color.White;
             Opacity = opacity;
+            if (rounded) UpdateRoundedRegion();
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -38,10 +43,43 @@ internal sealed class DesktopOverlay : IDisposable
             }
         }
 
-        protected override void WndProc(ref Message message)
+        protected override void OnResize(EventArgs e)
         {
-            if (message.Msg == 0x0021) { message.Result = new IntPtr(3); return; } // MA_NOACTIVATE
-            base.WndProc(ref message);
+            base.OnResize(e);
+            if (rounded) UpdateRoundedRegion();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (!rounded) return;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = RoundedPath(new Rectangle(1, 1, Width - 3, Height - 3), Height / 2))
+            using (var pen = new Pen(Color.FromArgb(255, 61, 132, 255), 2))
+                e.Graphics.DrawPath(pen, path);
+        }
+
+        private void UpdateRoundedRegion()
+        {
+            if (Width <= 0 || Height <= 0) return;
+            using (var path = RoundedPath(new Rectangle(0, 0, Width, Height), Height / 2))
+            {
+                var previous = Region;
+                Region = new Region(path);
+                if (previous != null) previous.Dispose();
+            }
+        }
+
+        private static GraphicsPath RoundedPath(Rectangle bounds, int radius)
+        {
+            var path = new GraphicsPath();
+            int diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+            path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+            path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            return path;
         }
 
         internal void ShowProtected()
@@ -52,48 +90,69 @@ internal sealed class DesktopOverlay : IDisposable
             if (!Win32.SetWindowDisplayAffinity(Handle, 0x11))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows could not exclude the Computer Use indicator from capture.");
         }
+
+        internal void SetClickThrough(bool enabled) { Win32.ClickThrough(Handle, enabled); }
     }
 
-    private static readonly Color Border = Color.FromArgb(0, 190, 164);
-    private static readonly Color Background = Color.FromArgb(20, 34, 38);
-    private readonly List<OverlayWindow> windows = new List<OverlayWindow>();
-    private readonly OverlayWindow banner;
-    private readonly Label description;
-    private readonly Button stop, approve, skip;
-    private readonly float scale;
-    private OverlayWindow marker;
-
-    internal DesktopOverlay(Rectangle screen, Action onStop, Action<bool> onDecision)
+    private sealed class GlowLayer
     {
-        var bannerPosition = new Rectangle(screen.Left + screen.Width / 2 - 200, screen.Top + 12, 400, 50);
-        banner = Add(bannerPosition, Background, 0.98, false);
+        internal OverlayWindow Window;
+        internal double Strength;
+        internal Rectangle Screen;
+        internal bool LeadingEdge;
+        internal bool Vertical;
+        internal bool Island;
+        internal int BaseWidth;
+        internal int BaseOffset;
+        internal int Inset;
+    }
+
+    private static readonly Color Blue = Color.FromArgb(62, 132, 255);
+    private static readonly Color IslandBackground = Color.FromArgb(18, 48, 98);
+    private readonly List<OverlayWindow> windows = new List<OverlayWindow>();
+    private readonly List<GlowLayer> glowLayers = new List<GlowLayer>();
+    private readonly OverlayWindow banner;
+    private readonly float scale;
+    private readonly Stopwatch animationClock = Stopwatch.StartNew();
+    private Timer glowTimer;
+    private double fadeOutStarted = -1;
+
+    internal DesktopOverlay(Rectangle screen, Action onStop)
+    {
+        banner = Add(new Rectangle(screen.Left + screen.Width / 2 - 306, screen.Top + 24, 612, 76),
+            IslandBackground, 0.01, false, true);
         try
         {
-            banner.Text = "AIUI 正在操控你的电脑";
             scale = Math.Max(1, Win32.GetDpiForWindow(banner.Handle) / 96f);
-            int width = Math.Min(screen.Width - 2 * Px(16), Px(720));
-            banner.Bounds = new Rectangle(screen.Left + (screen.Width - width) / 2, screen.Top + Px(12), width, Px(48));
-            var heading = new Label {
-                Text = "AIUI 正在操控你的电脑", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
-                Font = new Font("Segoe UI", 11, FontStyle.Bold), ForeColor = Color.White,
-                Bounds = new Rectangle(Px(14), Px(8), width - Px(110), Px(32))
+            int width = Math.Min(screen.Width - Px(24), Px(612));
+            banner.Bounds = new Rectangle(screen.Left + (screen.Width - width) / 2, screen.Top + Px(24), width, Px(76));
+            banner.Controls.Add(new Label {
+                Text = "●", TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 12, FontStyle.Bold),
+                ForeColor = Color.FromArgb(83, 177, 255), Bounds = new Rectangle(Px(25), 0, Px(26), Px(76))
+            });
+            banner.Controls.Add(new Label {
+                Text = "AIUI is using your computer", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI", 17, FontStyle.Regular), ForeColor = Color.FromArgb(247, 250, 255),
+                Bounds = new Rectangle(Px(62), 0, Math.Max(Px(180), width - Px(230)), Px(76))
+            });
+            var stop = new Label {
+                Text = "Esc to stop", TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI", 14, FontStyle.Regular), ForeColor = Color.FromArgb(190, 216, 255),
+                Cursor = Cursors.Hand, Bounds = new Rectangle(width - Px(145), 0, Px(128), Px(76))
             };
-            banner.Controls.Add(heading);
-            description = new Label {
-                AutoEllipsis = true, ForeColor = Color.White, TextAlign = ContentAlignment.MiddleLeft,
-                Bounds = new Rectangle(Px(14), Px(47), width - Px(28), Px(40)), Visible = false
-            };
-            banner.Controls.Add(description);
-            stop = AddButton("停止", width - Px(78), 8, 68, Color.FromArgb(157, 38, 53), onStop);
-            approve = AddButton("允许此操作", width - Px(184), 88, 100, Color.FromArgb(15, 108, 91), () => onDecision(true));
-            skip = AddButton("跳过", width - Px(78), 88, 68, Color.FromArgb(56, 73, 78), () => onDecision(false));
-            approve.Visible = skip.Visible = false;
+            stop.Click += (sender, args) => onStop();
+            banner.Controls.Add(stop);
 
-            int edge = Px(6);
-            Add(new Rectangle(screen.Left, screen.Top, screen.Width, edge), Border, 0.70, true);
-            Add(new Rectangle(screen.Left, screen.Bottom - edge, screen.Width, edge), Border, 0.70, true);
-            Add(new Rectangle(screen.Left, screen.Top + edge, edge, screen.Height - 2 * edge), Border, 0.70, true);
-            Add(new Rectangle(screen.Right - edge, screen.Top + edge, edge, screen.Height - 2 * edge), Border, 0.70, true);
+            AddIslandGlow(Px(8), 0.19);
+            AddIslandGlow(Px(18), 0.08);
+            AddGlow(screen, true);
+            AddGlow(screen, false);
+            AddGlow(screen, true, vertical: true);
+            AddGlow(screen, false, vertical: true);
+            banner.BringToFront();
+            glowTimer = new Timer { Interval = 32 };
+            glowTimer.Tick += (sender, args) => UpdateGlow();
+            glowTimer.Start();
         }
         catch
         {
@@ -104,63 +163,96 @@ internal sealed class DesktopOverlay : IDisposable
 
     private int Px(int value) { return (int)Math.Round(value * scale); }
 
-    private OverlayWindow Add(Rectangle bounds, Color color, double opacity, bool clickThrough)
+    private OverlayWindow Add(Rectangle bounds, Color color, double opacity, bool clickThrough, bool rounded = false)
     {
-        var window = new OverlayWindow(bounds, color, opacity, clickThrough);
+        var window = new OverlayWindow(bounds, color, opacity, clickThrough, rounded);
         try { window.ShowProtected(); }
         catch { window.Dispose(); throw; }
         windows.Add(window);
         return window;
     }
 
-    private Button AddButton(string text, int x, int y, int width, Color color, Action click)
+    private void AddGlow(Rectangle screen, bool leadingEdge, bool vertical = false)
     {
-        var button = new Button {
-            Text = text, BackColor = color, ForeColor = Color.White, FlatStyle = FlatStyle.Flat,
-            UseVisualStyleBackColor = false, TabStop = false,
-            Bounds = new Rectangle(x, Px(y), Px(width), Px(32))
-        };
-        button.FlatAppearance.BorderSize = 0;
-        button.Click += (sender, args) => click();
-        banner.Controls.Add(button);
-        return button;
-    }
-
-    internal void Prompt(string text, Point? target)
-    {
-        description.Text = text ?? "";
-        description.Visible = approve.Visible = skip.Visible = text != null;
-        banner.Height = Px(text == null ? 48 : 128);
-        if (marker != null)
+        int[] widths = { Px(3), Px(5), Px(8), Px(13), Px(20) };
+        double[] strengths = { 1, 0.46, 0.25, 0.13, 0.065 };
+        int offset = 0;
+        for (int index = 0; index < widths.Length; index++)
         {
-            windows.Remove(marker);
-            marker.Dispose();
-            marker = null;
-        }
-        if (target.HasValue)
-        {
-            var point = target.Value;
-            int size = Px(22);
-            marker = Add(new Rectangle(point.X - size / 2, point.Y - size / 2, size, size),
-                Color.FromArgb(251, 179, 48), 0.72, true);
+            int width = widths[index];
+            Rectangle bounds = EdgeBounds(screen, leadingEdge, vertical, offset, width);
+            glowLayers.Add(new GlowLayer {
+                Window = Add(bounds, Blue, 0.02, true), Strength = strengths[index], Screen = screen,
+                LeadingEdge = leadingEdge, Vertical = vertical, BaseWidth = width, BaseOffset = offset
+            });
+            offset += width;
         }
     }
 
-    internal bool IsButtonAt(Point point)
+    private static Rectangle EdgeBounds(Rectangle screen, bool leadingEdge, bool vertical, int offset, int width)
     {
-        return ButtonBounds(stop, point) || ButtonBounds(approve, point) || ButtonBounds(skip, point);
+        if (!vertical)
+        {
+            int y = leadingEdge ? screen.Top + offset : screen.Bottom - offset - width;
+            return new Rectangle(screen.Left, y, screen.Width, width);
+        }
+        int x = leadingEdge ? screen.Left + offset : screen.Right - offset - width;
+        return new Rectangle(x, screen.Top, width, screen.Height);
     }
 
-    private static bool ButtonBounds(Button button, Point point)
+    private void AddIslandGlow(int inset, double strength)
     {
-        return button.Visible && button.RectangleToScreen(button.ClientRectangle).Contains(point);
+        var bounds = new Rectangle(banner.Left - inset, banner.Top - inset,
+            banner.Width + inset * 2, banner.Height + inset * 2);
+        glowLayers.Add(new GlowLayer { Window = Add(bounds, Blue, 0.02, true, true), Strength = strength, Island = true, Inset = inset });
     }
 
-    internal void SetClickThrough(bool enabled) { Win32.ClickThrough(banner.Handle, enabled); }
+    private void UpdateGlow()
+    {
+        double elapsed = animationClock.Elapsed.TotalSeconds;
+        double fade = Math.Min(1, elapsed / 0.85);
+        fade = fade * fade * (3 - 2 * fade);
+        double fadeOut = fadeOutStarted < 0 ? 1 : Math.Max(0, 1 - (elapsed - fadeOutStarted) / 0.32);
+        double breath = 0.5 + 0.5 * Math.Sin(elapsed * (Math.PI * 2 / 4.2));
+        double spread = 0.78 + 0.22 * breath;
+        banner.Opacity = Math.Max(0.01, fade * fadeOut);
+        foreach (var layer in glowLayers)
+        {
+            if (layer.Island)
+            {
+                int inset = (int)Math.Round(layer.Inset * spread);
+                layer.Window.Bounds = new Rectangle(banner.Left - inset, banner.Top - inset,
+                    banner.Width + inset * 2, banner.Height + inset * 2);
+            }
+            else
+            {
+                int width = Math.Max(1, (int)Math.Round(layer.BaseWidth * spread));
+                int offset = (int)Math.Round(layer.BaseOffset * spread);
+                layer.Window.Bounds = EdgeBounds(layer.Screen, layer.LeadingEdge, layer.Vertical, offset, width);
+            }
+            layer.Window.Opacity = Math.Max(0.01, fade * fadeOut * (0.035 + layer.Strength * (0.025 + 0.57 * breath)));
+        }
+    }
+
+    internal void FadeOut()
+    {
+        fadeOutStarted = animationClock.Elapsed.TotalSeconds;
+    }
+
+    internal void SetClickThrough(bool enabled)
+    {
+        foreach (var window in windows) window.SetClickThrough(enabled);
+    }
 
     public void Dispose()
     {
+        if (glowTimer != null)
+        {
+            glowTimer.Stop();
+            glowTimer.Dispose();
+        }
         foreach (var window in windows) window.Dispose();
         windows.Clear();
+        glowLayers.Clear();
     }
 }

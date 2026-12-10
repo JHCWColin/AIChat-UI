@@ -755,6 +755,7 @@
         #compact-confirm-modal,
         #danger-confirm-modal,
         #agent-yolo-warning-modal,
+        #agent-computer-use-modal,
         #agent-workspace-trust-modal,
         #agent-auto-compaction-modal {
             opacity: 0;
@@ -767,6 +768,7 @@
         #compact-confirm-modal>div,
         #danger-confirm-modal>div,
         #agent-yolo-warning-modal>div,
+        #agent-computer-use-modal>div,
         #agent-workspace-trust-modal>div,
         #agent-auto-compaction-modal>div {
             opacity: 0;
@@ -779,6 +781,7 @@
         #compact-confirm-modal.modal-active,
         #danger-confirm-modal.modal-active,
         #agent-yolo-warning-modal.modal-active,
+        #agent-computer-use-modal.modal-active,
         #agent-workspace-trust-modal.modal-active,
         #agent-auto-compaction-modal.modal-active {
             opacity: 1;
@@ -790,6 +793,7 @@
         #compact-confirm-modal.modal-active>div,
         #danger-confirm-modal.modal-active>div,
         #agent-yolo-warning-modal.modal-active>div,
+        #agent-computer-use-modal.modal-active>div,
         #agent-workspace-trust-modal.modal-active>div,
         #agent-auto-compaction-modal.modal-active>div {
             opacity: 1;
@@ -801,6 +805,7 @@
         #compact-confirm-modal.modal-closing,
         #danger-confirm-modal.modal-closing,
         #agent-yolo-warning-modal.modal-closing,
+        #agent-computer-use-modal.modal-closing,
         #agent-workspace-trust-modal.modal-closing,
         #agent-auto-compaction-modal.modal-closing {
             opacity: 0;
@@ -2871,6 +2876,7 @@
         }
 
         #agent-yolo-warning-modal,
+        #agent-computer-use-modal,
         #agent-workspace-trust-modal,
         #agent-auto-compaction-modal {
             position: fixed;
@@ -2886,12 +2892,14 @@
         }
 
         #agent-yolo-warning-modal.visible,
+        #agent-computer-use-modal.visible,
         #agent-workspace-trust-modal.visible,
         #agent-auto-compaction-modal.visible {
             display: flex;
         }
 
         #agent-yolo-warning-modal>div,
+        #agent-computer-use-modal>div,
         #agent-workspace-trust-modal>div,
         #agent-auto-compaction-modal>div {
             width: min(440px, 100%);
@@ -2908,6 +2916,25 @@
 
         #agent-auto-compaction-modal>div {
             width: min(500px, 100%);
+        }
+
+        #agent-computer-use-modal>div {
+            border-color: rgba(59, 130, 246, 0.62);
+            box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45), 0 0 38px rgba(59, 130, 246, 0.14);
+        }
+
+        #agent-computer-use-modal h3 {
+            color: #60a5fa;
+        }
+
+        #agent-computer-use-modal .agent-computer-use-allow {
+            border: 1px solid rgba(96, 165, 250, 0.55);
+            background: #2563eb;
+            color: white;
+        }
+
+        #agent-computer-use-modal .agent-computer-use-allow:hover {
+            background: #1d4ed8;
         }
 
         #agent-auto-compaction-modal .agent-compaction-option {
@@ -2961,6 +2988,7 @@
         }
 
         body.theme-light #agent-yolo-warning-modal>div,
+        body.theme-light #agent-computer-use-modal>div,
         body.theme-light #agent-workspace-trust-modal>div,
         body.theme-light #agent-auto-compaction-modal>div {
             background: rgba(255, 255, 255, 0.94);
@@ -4384,6 +4412,19 @@
                     onclick="resolveAgentYoloWarning(false)" data-i18n="取消"></button>
                 <button type="button" class="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white text-sm"
                     onclick="resolveAgentYoloWarning(true)" data-i18n="仍然启用"></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="agent-computer-use-modal" role="dialog" aria-modal="true" aria-labelledby="agent-computer-use-title">
+        <div>
+            <h3 id="agent-computer-use-title" class="text-base font-semibold text-center" data-i18n="允许 Agent 操控电脑？"></h3>
+            <p class="mt-3 text-sm leading-relaxed text-gray-300" data-i18n="本次会话的屏幕截图会发送给所选模型。Agent 可以直接点击、输入和操作应用，无需逐步确认。可随时按 Esc 或点击停止来结束操控。"></p>
+            <div class="flex justify-end gap-2 mt-5">
+                <button type="button" class="px-4 py-2 rounded-md border border-gray-600 text-sm"
+                    onclick="resolveAgentComputerUseConfirm(false)" data-i18n="取消"></button>
+                <button type="button" class="agent-computer-use-allow px-4 py-2 rounded-md text-sm"
+                    onclick="resolveAgentComputerUseConfirm(true)" data-i18n="允许本次会话"></button>
             </div>
         </div>
     </div>
@@ -10822,9 +10863,11 @@
                     const dangerModal = document.getElementById('danger-confirm-modal');
                     const workspaceTrustModal = document.getElementById('agent-workspace-trust-modal');
                     const agentAutoCompactionModal = document.getElementById('agent-auto-compaction-modal');
+                    const computerUseModal = document.getElementById('agent-computer-use-modal');
                     const yoloModal = document.getElementById('agent-yolo-warning-modal');
                     if (agentAutoCompactionModal?.classList.contains('modal-active')) resolveAgentAutoCompactionConfirm(null);
                     else if (workspaceTrustModal?.classList.contains('modal-active')) resolveAgentWorkspaceTrust(false);
+                    else if (computerUseModal?.classList.contains('modal-active')) resolveAgentComputerUseConfirm(false);
                     else if (yoloModal?.classList.contains('modal-active')) resolveAgentYoloWarning(false);
                     else if (dangerModal?.classList.contains('modal-active')) resolveDangerConfirm(false);
                     else if (compactModal?.classList.contains('visible')) resolveCompactionConfirm(false);

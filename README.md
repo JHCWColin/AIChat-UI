@@ -54,9 +54,9 @@ If the model sends plain text mid-task and is mistaken for having finished, clic
 
 ### Computer Use
 
-On Windows 10 version 2004 or later, choose a model that accepts images. Open **+ → Computer Use** in an Agent chat and grant access for the next local task. The model receives the current desktop screenshot when it uses the tool. The banner asks you to confirm clicks, drags, keystrokes, and typing.
+On Windows 10 version 2004 or later, choose a model and API endpoint that accept images. Open **+ → Computer Use** in an Agent chat and allow access for that conversation once. The model receives a screenshot at the start of each task and an updated view after desktop input. It can click, type, and control apps without per-action prompts. The on-screen indicator stays visible while access is enabled.
 
-Press **Esc**, click **Stop (停止)** in the desktop banner, or turn off **Computer Use** in the menu to revoke desktop access. Screenshots are sent to the configured model and kept in memory during the task. Running `npm run test:computer-use` on an interactive Windows desktop exercises the real controller against a local test window.
+Press **Esc**, click **Esc to stop** in the desktop indicator, turn off **Computer Use**, or switch chats to revoke desktop access. Screenshots are sent to the configured model and kept in memory during the session. Running `npm run test:computer-use` on an interactive Windows desktop exercises the real controller against a local test window.
 
 ## 2. Aqueous Cloud Storage
 
@@ -173,9 +173,9 @@ Developer: JHCWColin
 
 ### 操控电脑
 
-在 Windows 10 2004 或更新版本上，选择支持图片输入的模型，在 Agent 对话的「**+ → 操控电脑**」中授权下一次本地任务。模型调用工具时会收到当前屏幕截图。点击、拖拽、按键和文字输入需要在桌面通知条上确认。
+在 Windows 10 2004 或更新版本上，选择支持图片输入的模型和 API 接口，在 Agent 对话的「**+ → 操控电脑**」中为整个会话授权一次。任务开始时模型会收到截图，执行桌面操作后会看到更新的画面。Agent 可以直接点击、输入和操作应用，无需逐步确认。授权期间，屏幕顶部会持续显示操控状态。
 
-按 **Esc**、点击通知条的「**停止**」或关闭菜单中的「**操控电脑**」，都可以撤销本次任务的桌面权限。截图会发送给所选模型，在 AIUI 中仅保留在本次任务的内存里。在交互式 Windows 桌面上运行 `npm run test:computer-use` 可用本地测试窗口验证实际操作。
+按 **Esc**、点击顶部提示中的「**Esc to stop**」、关闭菜单中的「**操控电脑**」或切换会话，都可以撤销桌面权限。截图会发送给所选模型，并仅在本次会话的内存中保留。在交互式 Windows 桌面上运行 `npm run test:computer-use` 可用本地测试窗口验证实际操作。
 
 # 二、Aqueous Cloud（溶液云）云端存储
 

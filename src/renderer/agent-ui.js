@@ -1504,7 +1504,8 @@
     async function requestAgentModel(chat, model, signal, options) {
         const requestMetrics = window.AIUIRequestMetrics?.create();
         const { memoryAllowed, onText, onReasoning, onBackendProgress, onToolStream, claudeRoute } = options;
-        const computerUse = window.AgentComputerUse?.active(chat.id);
+        const desktopRequest = window.AgentComputerUse?.prepareRequest(options.messages, chat.id);
+        const computerUse = desktopRequest?.computerUse;
         const transport = window.AIUIMemoryTransport;
         const memoryEnabled = memoryAllowed && window.AIUIMemory?.isEnabled();
         const memoryTool = memoryEnabled && transport && window.AIUIMemory.getTool();
@@ -1516,7 +1517,7 @@
         const basePayload = {
             model,
             temperature: currentTemp,
-            messages: window.AgentComputerUse?.decorateMessages(options.messages, chat.id) ?? options.messages,
+            messages: desktopRequest?.messages ?? options.messages,
             stream: true,
             __aiuiStructuredResponsesInput: true,
             __aiuiAgentPromptSuffix: true,
@@ -1696,7 +1697,8 @@
             responsesReasoning: AgentProtocol.createResponsesReasoningState(responsePayloads, { endpoint, model, baseURL: getBaseURL() }),
             completion,
             memoryCalls,
-            toolCalls
+            toolCalls,
+            desktopFrameId: desktopRequest?.frameId
         };
     }
 
@@ -2202,7 +2204,7 @@
         return message;
     }
 
-    async function resolveAgentToolResult(chat, call, message) {
+    async function resolveAgentToolResult(chat, call, message, desktopFrameId) {
         if (call.name === "ask_user_question") {
             const questions = getAgentQuestions(message.arguments);
             if (!questions.length) return { success: false, error: "Each question must contain question text in the question field." };
@@ -2214,8 +2216,8 @@
         activeToolMessages.add(message);
         updateAgentToolMessageUI(message);
         if (call.name === "computer_use") {
-            return window.AgentComputerUse?.execute(chat.id, call.arguments) ??
-                { success: false, error: "Computer Use is disabled for this task." };
+            return window.AgentComputerUse?.execute(chat.id, call.arguments, desktopFrameId) ??
+                { success: false, error: "Computer Use is disabled for this session." };
         }
         if (call.name === "update_plan") {
             return handleUpdatePlan(chat, call.arguments || {});
@@ -2483,12 +2485,20 @@
      * other; any mutating call runs alone, in order, and drains the pending read
      * batch first so "later calls see earlier effects" still holds.
      */
-    async function executeAgentToolBatch(chat, items) {
+    async function executeAgentToolBatch(chat, items, desktopFrameId) {
+        if (window.AgentComputerUse?.active(chat.id) &&
+            items.length > 1 && items.some(item => item.call.name === "computer_use")) {
+            for (const { call, message } of items) {
+                await finalizeAgentToolResult(chat, call, message, { success: false, input_status: "not_sent",
+                    error: "A reply with computer_use must contain exactly one tool call. Inspect the screenshot and send one next action." });
+            }
+            return !agentStopRequested;
+        }
         const execute = async item => {
             if (agentStopRequested) return false;
             let result;
             try {
-                result = await resolveAgentToolResult(chat, item.call, item.message);
+                result = await resolveAgentToolResult(chat, item.call, item.message, desktopFrameId);
             } catch (error) {
                 if (agentStopRequested) return false;
                 result = { success: false, error: String(error?.message || error),
@@ -2695,6 +2705,7 @@
 
     async function requestAgentLoop(model, chat, options = {}) {
         if (!chat?.agentEnabled) return requestAI("", model, chat);
+        if (!options.computerUseId) options.computerUseId = window.AgentComputerUse?.selection(chat.id);
         if (isAgentTaskRunning()) {
             options.onReady?.(false);
             return;
@@ -2781,7 +2792,10 @@
         const claudeRoute = { nativeUnavailable: false };
         const preview = createAgentTextPreview(model, retainedPlanProgress);
         try {
-            if (options.computerUseId) await window.AgentComputerUse?.begin(chat.id, options.computerUseId);
+            if (options.computerUseId && !await window.AgentComputerUse?.begin(chat.id, options.computerUseId)) {
+                if (!agentStopRequested) appendAgentFailure(chat, I18N.t("无法开启电脑操控"), model);
+                return;
+            }
             while (!agentStopRequested) {
                 preview.clear();
                 const queued = consumeAgentMessages(chat);
@@ -2874,7 +2888,7 @@
                     if (segment.type === "text") appendSpokenAgentText(getAgentVisibleContent(segment.text), false, segment.commentary);
                     else pendingToolItems.push({ call: segment.call, message: prepareAgentToolMessage(chat, segment.call) });
                 }
-                if (!(await executeAgentToolBatch(chat, pendingToolItems)) || agentStopRequested) {
+                if (!(await executeAgentToolBatch(chat, pendingToolItems, result.desktopFrameId)) || agentStopRequested) {
                     for (const { message } of pendingToolItems) {
                         if (message.toolName !== "computer_use" || message.status !== "running") continue;
                         message.status = "interrupted";
@@ -2894,7 +2908,7 @@
                 persistAgentChats();
             }
         } finally {
-            if (options.computerUseId) await window.AgentComputerUse?.release(chat.id);
+            window.AgentComputerUse?.finish(chat.id, options.computerUseId);
             if (agentStopRequested) preview.clear();
             autoRead?.finish(agentStopRequested);
             hideVoiceNotification();
@@ -2954,7 +2968,6 @@
         }
         const queueText = () => {
             if (window.AgentComputerUse?.active(chat.id)) window.interruptAgentComputerRequest();
-            void window.AgentComputerUse?.release(chat.id);
             queueAgentMessage(chat, text, [], true);
             if (!chat.messages.length) {
                 chat.title = text.slice(0, 20);
@@ -2985,7 +2998,9 @@
 
     function stopAgentTask() {
         agentStopRequested = true;
-        if (agentTaskChatId) void window.AgentComputerUse?.release(agentTaskChatId);
+        if (agentTaskChatId && window.AgentComputerUse?.active(agentTaskChatId)) {
+            void window.AgentComputerUse.release(agentTaskChatId);
+        }
         cancelAgentWait?.();
         agentQuestionResolver?.({ success:true,cancelled:true,answers:{} });
         if (Array.isArray(window.queuedAgentMessages)) {
@@ -3118,7 +3133,7 @@
     };
     window.buildAgentMessagesForContextEstimate = async (chat, model) => {
         const messages = await buildAgentMessages(chat, { model, estimateOnly: true });
-        return window.AgentComputerUse?.decorateMessages(messages, chat.id) ?? messages;
+        return window.AgentComputerUse?.prepareRequest(messages, chat.id, { includeImage: false }).messages ?? messages;
     };
     window.submitGatewayAgentMessage = submitGatewayAgentMessage;
     window.getAgentStoredResult = key => agentResultStore.get(key);

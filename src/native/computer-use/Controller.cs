@@ -14,22 +14,20 @@ using Microsoft.Win32;
 
 internal sealed class Controller : IDisposable
 {
-    private const int KeyboardHook = 13, MouseHook = 14;
+    private const int KeyboardHook = 13;
     private const int MaxJsonLength = 8 * 1024 * 1024;
     private readonly uint ownerProcess, helperProcess;
     private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = MaxJsonLength };
     private readonly object output = new object();
     private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
     private readonly Control dispatcher = new Control();
-    private readonly Win32.InputHook keyboardCallback, mouseCallback;
+    private readonly Win32.InputHook keyboardCallback;
     private readonly Screen[] screens;
     private readonly List<DesktopOverlay> overlays = new List<DesktopOverlay>();
-    private IntPtr keyboardHook, mouseHook;
+    private IntPtr keyboardHook;
     private string stopReason;
-    private TaskCompletionSource<bool> decision;
     private DesktopFrame frame;
     private bool busy, holdingMouse;
-    private Point lastPointer;
 
     [STAThread]
     private static void Main(string[] args)
@@ -58,7 +56,6 @@ internal sealed class Controller : IDisposable
         screens = Screen.AllScreens.OrderByDescending(screen => screen.Primary)
             .ThenBy(screen => screen.DeviceName, StringComparer.Ordinal).ToArray();
         keyboardCallback = OnKeyboard;
-        mouseCallback = OnMouse;
     }
 
     private void Run()
@@ -67,12 +64,10 @@ internal sealed class Controller : IDisposable
         // Create the marshaling handle and WinForms synchronization context on the hook thread.
         var handle = dispatcher.Handle;
         foreach (var screen in screens)
-            overlays.Add(new DesktopOverlay(screen.Bounds, () => Stop("stop_button"), Approve));
-        lastPointer = Cursor.Position;
+            overlays.Add(new DesktopOverlay(screen.Bounds, () => Stop("stop_button")));
         var module = Win32.GetModuleHandle(null);
         keyboardHook = Win32.SetWindowsHookEx(KeyboardHook, keyboardCallback, module, 0);
-        mouseHook = Win32.SetWindowsHookEx(MouseHook, mouseCallback, module, 0);
-        if (keyboardHook == IntPtr.Zero || mouseHook == IntPtr.Zero)
+        if (keyboardHook == IntPtr.Zero)
             throw new InvalidOperationException("Windows input monitoring is unavailable.");
         SystemEvents.DisplaySettingsChanged += OnDisplayChange;
         SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -126,11 +121,6 @@ internal sealed class Controller : IDisposable
         catch (IOException) { Stop("revoked"); }
     }
 
-    private void Approve(bool allowed)
-    {
-        if (Volatile.Read(ref stopReason) == null && decision != null) decision.TrySetResult(allowed);
-    }
-
     private void Stop(string reason)
     {
         // The hook and the pipe-reader both revoke immediately. UI cleanup is
@@ -139,6 +129,8 @@ internal sealed class Controller : IDisposable
         try
         {
             dispatcher.BeginInvoke(new Action(async () => {
+                foreach (var overlay in overlays) overlay.FadeOut();
+                await Task.Delay(320);
                 lifetime.Cancel();
                 ReleaseMouse();
                 foreach (var overlay in overlays) overlay.Dispose();
@@ -164,29 +156,10 @@ internal sealed class Controller : IDisposable
         if (code >= 0 && (message.ToInt64() == 0x100 || message.ToInt64() == 0x104))
         {
             var value = Marshal.PtrToStructure<Win32.KeyboardEvent>(data);
-            if ((value.Flags & 0x10) == 0 || value.Tag != Win32.InputTag)
-                Stop(value.Key == 0x1B ? "escape" : "human_input");
+            if (value.Key == 0x1B && ((value.Flags & 0x10) == 0 || value.Tag != Win32.InputTag))
+                Stop("escape");
         }
         return Win32.CallNextHookEx(keyboardHook, code, message, data);
-    }
-
-    private IntPtr OnMouse(int code, IntPtr message, IntPtr data)
-    {
-        if (code >= 0)
-        {
-            var value = Marshal.PtrToStructure<Win32.MouseEvent>(data);
-            var point = value.Point.Point;
-            bool own = (value.Flags & 1) != 0 && value.Tag == Win32.InputTag;
-            if (own) lastPointer = point;
-            else if (message.ToInt64() == 0x200)
-            {
-                if (decision != null) lastPointer = point;
-                else if (Math.Abs(point.X - lastPointer.X) > 4 || Math.Abs(point.Y - lastPointer.Y) > 4) Stop("human_input");
-            }
-            else if ((message.ToInt64() != 0x201 && message.ToInt64() != 0x202) ||
-                !overlays.Any(overlay => overlay.IsButtonAt(point))) Stop("human_input");
-        }
-        return Win32.CallNextHookEx(mouseHook, code, message, data);
     }
 
     private void CheckActive()
@@ -238,9 +211,11 @@ internal sealed class Controller : IDisposable
         frame = null;
     }
 
-    private async Task<object> Observe(int display, string error = null, int? timeout = null)
+    private async Task<object> Observe(int display, string error = null, int? timeout = null,
+        string inputStatus = null, Rectangle? region = null)
     {
-        var bounds = screens[display - 1].Bounds;
+        var screenBounds = screens[display - 1].Bounds;
+        var bounds = region ?? screenBounds;
         var timer = Stopwatch.StartNew();
         bool changed = false;
         try
@@ -256,18 +231,21 @@ internal sealed class Controller : IDisposable
                     {
                         string image = await Task.Run(() => observed.Encode());
                         CheckActive();
+                        uint foregroundProcess;
+                        Win32.GetWindowThreadProcessId(observed.Foreground, out foregroundProcess);
                         var metadata = new {
                             frame_id = observed.Id, display_id = display, width = observed.Width, height = observed.Height,
-                            physical_width = bounds.Width, physical_height = bounds.Height
+                            view = bounds == screenBounds ? "display" : "region",
+                            foreground_is_aiui = foregroundProcess == ownerProcess || foregroundProcess == helperProcess
                         };
                         // Retain a small comparison sample and the coordinate map only.
                         InvalidateFrame();
                         frame = observed;
                         return new {
-                            success = error == null, error, changed = timeout.HasValue ? (bool?)changed : null,
+                            success = error == null, error, input_status = inputStatus,
+                            changed = timeout.HasValue ? (bool?)changed : null,
                             observation = metadata, dataUrl = image, displays = screens.Select((screen, index) => new {
-                                display_id = index + 1, primary = screen.Primary, x = screen.Bounds.X, y = screen.Bounds.Y,
-                                width = screen.Bounds.Width, height = screen.Bounds.Height
+                                display_id = index + 1, primary = screen.Primary
                             }).ToArray()
                         };
                     }
@@ -279,7 +257,7 @@ internal sealed class Controller : IDisposable
         catch (Exception exception)
         {
             InvalidateFrame();
-            return new { success = false, needs_observation = true,
+            return new { success = false, needs_observation = true, input_status = inputStatus,
                 error = (error == null ? "" : error + " ") + "Desktop capture failed. Call observe to refresh. " + exception.Message };
         }
     }
@@ -303,37 +281,6 @@ internal sealed class Controller : IDisposable
         ClickThrough(true);
         try { return Win32.RootAt(point); }
         finally { ClickThrough(false); }
-    }
-
-    private static string WindowTitle(IntPtr window)
-    {
-        var text = new StringBuilder(90);
-        Win32.GetWindowText(window, text, text.Capacity);
-        return text.Length == 0 ? "Windows 桌面" : new string(text.ToString().Where(c => !char.IsControl(c)).ToArray());
-    }
-
-    private async Task<bool> Confirm(string action, IntPtr target, Point? point)
-    {
-        decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var overlay = overlays[frame.Display - 1];
-        try
-        {
-            overlay.Prompt(action + "\n目标窗口  " + WindowTitle(target), point);
-            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
-            {
-                var respond = decision.Task;
-                var expired = Task.Delay(60000, timeout.Token);
-                await Task.WhenAny(respond, expired);
-                timeout.Cancel();
-                CheckActive();
-                return respond.IsCompleted && await respond;
-            }
-        }
-        finally
-        {
-            decision = null;
-            if (Volatile.Read(ref stopReason) == null) overlay.Prompt(null, null);
-        }
     }
 
     private static readonly Dictionary<string, ushort> NamedKeys = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase) {
@@ -414,13 +361,23 @@ internal sealed class Controller : IDisposable
         string action = StringArg(args, "action");
         if (action == "observe") return await Observe(IntArg(args, "display_id", 1, screens.Length, Math.Max(1, CurrentDisplay())));
         if (frame == null || StringArg(args, "frame_id") != frame.Id)
-            return new { success = false, error = "A current frame_id is required. Use the most recent observation or call observe." };
+            return new { success = false, needs_observation = true, input_status = "not_sent",
+                error = "The desktop frame expired. Call observe to refresh it." };
+        int display = frame.Display;
+        var region = frame.Bounds;
+        if (action == "zoom")
+        {
+            Point start = FramePoint(args, "x", "y");
+            Point end = FramePoint(args, "to_x", "to_y");
+            if (start.X >= end.X || start.Y >= end.Y)
+                throw new ArgumentException("The zoom rectangle needs a top-left and a bottom-right corner.");
+            return await Observe(display, region: Rectangle.FromLTRB(start.X, start.Y, end.X + 1, end.Y + 1));
+        }
         if (action == "wait_for_change")
-            return await Observe(frame.Display, timeout: IntArg(args, "timeout_ms", 200, 10000, 3000));
+            return await Observe(display, timeout: IntArg(args, "timeout_ms", 200, 10000, 3000), region: region);
 
         Point? point = null;
         Point destination = Point.Empty;
-        string label;
         string text = null;
         Win32.Input[] inputs = null;
         switch (action)
@@ -438,7 +395,7 @@ internal sealed class Controller : IDisposable
         }
         switch (action)
         {
-            case "move": label = null; inputs = new[] { Win32.Move(point.Value) }; break;
+            case "move": inputs = new[] { Win32.Move(point.Value) }; break;
             case "scroll":
                 int vertical = IntArg(args, "delta_y", -12, 12, 0);
                 int horizontal = IntArg(args, "delta_x", -12, 12, 0);
@@ -447,41 +404,26 @@ internal sealed class Controller : IDisposable
                 if (horizontal != 0) scroll.Add(Win32.Mouse(Win32.HorizontalWheel, 120 * horizontal));
                 if (scroll.Count == 1) throw new ArgumentException("Provide a nonzero delta_x or delta_y.");
                 inputs = scroll.ToArray();
-                label = null;
                 break;
-            case "click": label = "单击标记位置"; break;
-            case "double_click": label = "双击标记位置"; break;
-            case "right_click": label = "右键单击标记位置"; break;
-            case "drag": label = "从标记位置拖动鼠标"; break;
+            case "click": case "double_click": case "right_click": case "drag": break;
             case "press_key":
                 string keys = StringArg(args, "keys");
                 inputs = Shortcut(keys);
-                label = "按键 " + keys;
                 break;
             default:
                 text = (StringArg(args, "text") ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
                 if (text.Length == 0 || text.Length > 2000 || text.Any(c => char.IsControl(c) && c != '\n' && c != '\t'))
                     throw new ArgumentException("Provide 1–2000 characters of plain text.");
-                var preview = text.Replace("\n", " ↵ ").Replace("\t", " ⇥ ");
-                label = "输入 " + text.Length + " 字符 · " + (preview.Length > 100 ? preview.Substring(0, 100) + "…" : preview);
                 break;
         }
         IntPtr target = point.HasValue ? TargetAt(point.Value) : Win32.GetForegroundWindow();
-        ValidateTarget(target);
         if (!point.HasValue && target != frame.Foreground)
-            throw new InvalidOperationException("The focused window changed since the screenshot. Call observe first.");
-        if (label != null && !await Confirm(label, target, point))
-            return new { success = false, rejected = true, error = "The user skipped this action or the confirmation expired. Do not retry it without their instruction." };
+            return await Observe(display, "The focused window changed since the screenshot.", inputStatus: "not_sent", region: region);
+        ValidateTarget(target);
         CheckActive();
         if (target != (point.HasValue ? TargetAt(point.Value) : Win32.GetForegroundWindow()))
-            return await Observe(frame.Display, "The target window changed before input. No input was sent.");
+            return await Observe(display, "The target window changed before input.", inputStatus: "not_sent", region: region);
         if (action == "drag") ValidateTarget(TargetAt(destination));
-        if (new[] { 1, 2, 4, 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(key => Win32.GetAsyncKeyState(key) < 0))
-        {
-            Stop("human_input");
-            CheckActive();
-        }
-
         string failure = null;
         ClickThrough(true);
         try
@@ -507,7 +449,7 @@ internal sealed class Controller : IDisposable
         catch (InvalidOperationException error) { failure = error.Message; }
         finally { ClickThrough(false); }
         await Pause(action == "move" ? 90 : 250);
-        return await Observe(frame.Display, failure);
+        return await Observe(display, failure, inputStatus: failure == null ? "sent" : "uncertain", region: region);
     }
 
     public void Dispose()
@@ -515,7 +457,6 @@ internal sealed class Controller : IDisposable
         SystemEvents.DisplaySettingsChanged -= OnDisplayChange;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         if (keyboardHook != IntPtr.Zero) Win32.UnhookWindowsHookEx(keyboardHook);
-        if (mouseHook != IntPtr.Zero) Win32.UnhookWindowsHookEx(mouseHook);
         ReleaseMouse();
         foreach (var overlay in overlays) overlay.Dispose();
         InvalidateFrame();

@@ -22,14 +22,6 @@ internal static class Win32
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal struct MouseEvent
-    {
-        internal NativePoint Point;
-        internal uint Data, Flags, Time;
-        internal UIntPtr Tag;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     internal struct KeyboardEvent
     {
         internal uint Key, Scan, Flags, Time;
@@ -86,8 +78,6 @@ internal static class Win32
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(NativePoint point);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int length);
-    [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, Input[] inputs, int size);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr window, int index);

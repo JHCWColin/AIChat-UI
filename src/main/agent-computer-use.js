@@ -5,11 +5,11 @@ const os = require("node:os");
 const path = require("node:path");
 const { createInterface } = require("node:readline");
 const { pathToFileURL } = require("node:url");
-const { translate } = require("../renderer/i18n");
 
 const rejected = error => ({ success: false, error });
 const ACTION_FIELDS = {
     observe: ["display_id"],
+    zoom: ["x", "y", "to_x", "to_y"],
     move: ["x", "y"],
     click: ["x", "y"],
     double_click: ["x", "y"],
@@ -76,7 +76,7 @@ class DesktopController {
             this.#closed = true;
             this.#pending?.finish(rejected("Computer Use authorization has been revoked."));
             // EOF is read on a dedicated thread in the native process. It cancels
-            // pending approvals, observations, or input independently of its UI.
+            // pending observations or input independently of its UI.
             this.#child.stdin.end();
             const timer = setTimeout(() => this.#child.kill(), 2000);
             timer.unref();
@@ -86,7 +86,7 @@ class DesktopController {
     }
 }
 
-function registerAgentComputerUse({ app, dialog, ipcMain, getMainWindow, getWorkspace, getLocale }) {
+function registerAgentComputerUse({ app, ipcMain, getMainWindow, getWorkspace }) {
     const supported = process.platform === "win32" && process.arch === "x64" && Number(os.release().split(".")[2]) >= 19041;
     const executable = app.isPackaged
         ? path.join(process.resourcesPath, "computer-use", "AIUIComputerUse.exe")
@@ -103,10 +103,7 @@ function registerAgentComputerUse({ app, dialog, ipcMain, getMainWindow, getWork
     }
 
     function revoke(chatId, reason) {
-        if (pending && (chatId === undefined || pending.chatId === chatId)) {
-            pending.abort.abort();
-            pending = undefined;
-        }
+        if (pending && (chatId === undefined || pending.chatId === chatId)) pending = undefined;
         if (!grant || (chatId !== undefined && grant.chatId !== chatId)) return;
         const old = grant;
         grant = undefined;
@@ -121,19 +118,12 @@ function registerAgentComputerUse({ app, dialog, ipcMain, getMainWindow, getWork
     ipcMain.handle("computer-use:authorize", async (event, chatId) => {
         if (!trusted(event) || !available() || typeof chatId !== "string" || !chatId || chatId.length > 200 ||
             !getMainWindow().isFocused() || grant || pending) return null;
-        const prompt = { chatId, abort: new AbortController() };
+        const prompt = { chatId };
         pending = prompt;
         try {
             const binding = await getWorkspace(chatId);
             if (pending !== prompt || !trusted(event) || !binding.bound || !binding.exists) return null;
-            const t = key => translate(getLocale(), key);
-            const { response } = await dialog.showMessageBox(getMainWindow(), {
-                type: "warning", title: "AIUI", message: t("允许 Agent 操控电脑？"),
-                detail: t("本次任务的屏幕截图会发送给所选模型。点击、拖拽、按键和输入文字前需要确认。可随时按 Esc 停止。"),
-                buttons: [t("允许本次任务"), t("取消")], defaultId: 1, cancelId: 1, noLink: true,
-                signal: prompt.abort.signal
-            });
-            if (response !== 0 || pending !== prompt || !trusted(event)) return null;
+            if (!getMainWindow().isFocused()) return null;
             grant = { id: randomUUID(), chatId, sender: event.sender, running: false, busy: false };
             return grant.id;
         } finally {
@@ -141,7 +131,7 @@ function registerAgentComputerUse({ app, dialog, ipcMain, getMainWindow, getWork
         }
     });
     ipcMain.handle("computer-use:begin", (event, chatId, id) => {
-        if (!trusted(event) || !grant || grant.chatId !== chatId || grant.id !== id || grant.running) return false;
+        if (!trusted(event) || !grant || grant.chatId !== chatId || grant.id !== id) return false;
         grant.running = true;
         return true;
     });
@@ -162,7 +152,7 @@ function registerAgentComputerUse({ app, dialog, ipcMain, getMainWindow, getWork
         async execute(event, request) {
             const current = grant;
             if (!trusted(event) || !current?.running || request.chatId !== current.chatId || request.computerUseId !== current.id) {
-                return rejected("Computer Use is disabled for this task.");
+                return rejected("Computer Use is disabled for this session.");
             }
             if (current.busy) return rejected("One Computer Use operation at a time is permitted.");
             const args = request.arguments;

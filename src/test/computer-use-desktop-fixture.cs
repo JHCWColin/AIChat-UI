@@ -113,7 +113,9 @@ internal sealed class DesktopFixture : Form, IMessageFilter
                 if (!IsWindowVisible(child)) return true;
                 var className = new StringBuilder(128);
                 GetClassName(child, className, className.Capacity);
-                if (className.ToString().IndexOf("button", StringComparison.OrdinalIgnoreCase) < 0) return true;
+                string controlClass = className.ToString();
+                if (controlClass.IndexOf("button", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    controlClass.IndexOf("static", StringComparison.OrdinalIgnoreCase) < 0) return true;
                 var title = new StringBuilder(128);
                 IntPtr result;
                 SendMessageTimeout(child, 0x000D, new UIntPtr(128), title, 2, 150, out result); // WM_GETTEXT

@@ -90,9 +90,8 @@ const desktopEnhancements = require('./desktop-enhancements').registerDesktopEnh
     getRuntimeState: () => ({ ...rendererRuntimeState, audio: Boolean(audioSession), desktop: Boolean(audioSession?.mode === 'desktop') })
 });
 const agentComputerUse = require("./agent-computer-use").registerAgentComputerUse({
-    app, dialog, ipcMain, getMainWindow: () => mainWindow,
-    getWorkspace: chatId => getAgentWorkspaceStore().get(chatId),
-    getLocale: desktopEnhancements.getLocale
+    app, ipcMain, getMainWindow: () => mainWindow,
+    getWorkspace: chatId => getAgentWorkspaceStore().get(chatId)
 });
 const cloudAccount = registerCloudAccount({
     getMainWindow: () => mainWindow,
