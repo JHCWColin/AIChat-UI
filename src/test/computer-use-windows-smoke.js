@@ -31,11 +31,16 @@ if (process.platform !== "win32") {
         const buffers = [];
         for await (const chunk of request) buffers.push(chunk);
         const body = JSON.parse(Buffer.concat(buffers));
-        turns.push({ body, reply(text) {
+        function complete(output) {
             response.writeHead(200, { "content-type": "application/json" });
-            response.end(JSON.stringify({ status: "completed", output: [{
+            response.end(JSON.stringify({ status: "completed", output }));
+        }
+        turns.push({ body, reply(text) {
+            complete([{
                 type: "message", role: "assistant", content: [{ type: "output_text", text }]
-            }] }));
+            }]);
+        }, call(name, args) {
+            complete([{ type: "function_call", call_id: "fixture-call-" + turns.length, name, arguments: JSON.stringify(args) }]);
         } });
     });
     model.listen(0, "127.0.0.1");
@@ -171,6 +176,7 @@ if (process.platform !== "win32") {
             async function startDesktop() {
                 await authorize();
                 await fixture.send("show");
+                await fixture.send("focus_fixture");
                 await fixture.send("move");
                 await send("Operate the desktop test window");
                 const first = await next();
@@ -219,19 +225,40 @@ if (process.platform !== "win32") {
             const perform = async (action, args = () => ({})) => {
                 phase = "desktop action " + action;
                 const frame = observation(turn);
-                turn.reply(operation({ action, ...args(frame) }));
+                const parameters = args(frame);
+                if (action === "zoom") turn.call("zoom", parameters);
+                else if (action === "type_text") turn.call("tool_call", { name: "computer_use", arguments: { action, ...parameters } });
+                else turn.reply(operation({ action, ...parameters }));
                 turn = await next();
                 const result = observation(turn);
                 assert.equal(result.success, true, result.error);
                 assert.equal(result.action, action);
-                if (action !== "list_windows") assert.equal(result.screenshot_after, action);
+                assert.equal(result.screenshot_after, action);
                 if (!["observe", "zoom", "wait_for_change", "list_windows"].includes(action)) assert.equal(result.input_status, "sent");
                 return result;
             };
+            await fixture.send("focus_window", { handle: win.getNativeWindowHandle().readBigInt64LE().toString() });
+            await fixture.send("hide");
+            await until(async () => (await fixture.send("state")).foregroundPid === process.pid, "AIUI in front after the initial screenshot");
+            const aiui = await perform("list_windows");
+            assert.equal(aiui.foreground_is_aiui, true, "The fresh desktop capture identifies the foreground AIUI process");
+            await fixture.send("show");
+            await fixture.send("focus_fixture");
             const windows = await perform("list_windows");
             const target = windows.windows.find(window => window.title === "AIUI Computer Use test target");
             assert.ok(target, "the desktop fixture is discoverable");
-            assert.equal((await perform("activate_window", () => ({ window_id: target.window_id }))).view, "window");
+            assert.equal(windows.foreground_title, target.title);
+            assert.equal(windows.foreground_is_aiui, false);
+            assert.equal(target.foreground, true);
+            const activePixels = windows.image.toBitmap();
+            for (const [x, y] of [[4, 4], [Math.floor(windows.width / 2), 35]]) {
+                const offset = (y * windows.width + x) * 4;
+                assert.ok(Math.abs(activePixels[offset] - 122) < 12,
+                    "The indicator must expose the fixture pixels in active captures");
+            }
+            const activated = await perform("activate_window", () => ({ window_id: target.window_id }));
+            assert.equal(activated.view, "window");
+            assert.equal(activated.windows, undefined);
             assert.equal((await perform("observe")).view, "display");
             const zoomed = await perform("zoom", frame => {
                 const end = point(frame, 310, 360);
@@ -250,7 +277,9 @@ if (process.platform !== "win32") {
             assert.ok(Math.abs(cursor.cursorX - cursor.x - 150) <= 2 && Math.abs(cursor.cursorY - cursor.y - 180) <= 2);
             await perform("click", frame => point(frame, 150, 175));
             await perform("double_click", frame => point(frame, 200, 190));
-            await perform("right_click", frame => point(frame, 230, 200));
+            assert.equal((await perform("right_click", frame => point(frame, 230, 200))).native_menu_active, false);
+            assert.equal((await perform("right_click", frame => point(frame, 65, 90))).native_menu_active, true);
+            assert.equal((await perform("press_key", () => ({ keys: "Escape" }))).native_menu_active, false);
             await perform("drag", frame => {
                 const to = point(frame, 420, 210);
                 return { ...point(frame, 220, 210), to_x: to.x, to_y: to.y };

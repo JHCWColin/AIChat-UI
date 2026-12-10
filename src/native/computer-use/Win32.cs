@@ -148,6 +148,7 @@ internal static class Win32
     [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll", SetLastError = true)] internal static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
     [DllImport("dwmapi.dll")] internal static extern int DwmFlush();
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int length);
     [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int GetFrameBounds(IntPtr window, int attribute, out NativeRect bounds, int length);
     [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int GetWindowAttribute(IntPtr window, int attribute, out int value, int length);
     [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
@@ -204,13 +205,41 @@ internal static class Win32
         return Rectangle.Empty;
     }
 
+    internal static void Cloak(IntPtr window, bool enabled)
+    {
+        int value = enabled ? 1 : 0;
+        Marshal.ThrowExceptionForHR(DwmSetWindowAttribute(window, 13, ref value, sizeof(int)));
+    }
+
     internal static IntPtr RootOwner(IntPtr window) { return GetAncestor(window, 3); }
 
-    internal static IntPtr FocusedControl()
+    internal struct ForegroundState
     {
-        var info = new GuiThreadInfo { Size = Marshal.SizeOf(typeof(GuiThreadInfo)) };
-        return GetGUIThreadInfo(0, ref info) ? info.Focus : IntPtr.Zero;
+        internal IntPtr Window, Focus;
+        internal bool? NativeMenuActive;
+
+        internal bool Matches(ForegroundState other)
+        {
+            return Window == other.Window && Focus == other.Focus && NativeMenuActive == other.NativeMenuActive;
+        }
     }
+
+    internal static ForegroundState ReadForeground()
+    {
+        var state = new ForegroundState { Window = GetForegroundWindow() };
+        uint process;
+        uint thread = GetWindowThreadProcessId(state.Window, out process);
+        var info = new GuiThreadInfo { Size = Marshal.SizeOf(typeof(GuiThreadInfo)) };
+        if (thread != 0 && GetGUIThreadInfo(thread, ref info))
+        {
+            state.Focus = info.Focus;
+            // GUI_INMENUMODE, GUI_SYSTEMMENUMODE and GUI_POPUPMENUMODE.
+            state.NativeMenuActive = (info.Flags & (0x04 | 0x08 | 0x10)) != 0;
+        }
+        return state;
+    }
+
+    internal static IntPtr FocusedControl() { return ReadForeground().Focus; }
 
     internal static uint RequireElectronParent(string[] args)
     {

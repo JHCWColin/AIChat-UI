@@ -41,9 +41,11 @@ test("revoking a desktop tool adds a context notice and drops its screenshot whi
                     requests.push(request);
                     if (request.arguments.action === "click")
                         return new Promise(resolve => { completeInput = resolve; requestInput = request; });
-                    if (request.arguments.action === "list_windows")
-                        return { success: true, windows: [{ window_id: "window-1", title: "Test application" }] };
-                    return { success: true, observation: { frame_id: "frame", width: 100, height: 100 }, dataUrl: "data:image/png;base64,AA==" };
+                    const list = request.arguments.action === "list_windows";
+                    return { success: true, observation: { frame_id: list ? "listed" : "frame", width: 100, height: 100,
+                        foreground_title: list ? "Test application" : "AIUI", native_menu_active: false },
+                        windows: list ? [{ window_id: "window-1", title: "Test application" }] : null,
+                        dataUrl: "data:image/png;base64,AA==" };
                 }
             },
             interruptAgentComputerRequest() { interrupted++; },
@@ -71,7 +73,12 @@ test("revoking a desktop tool adds a context notice and drops its screenshot whi
         assert.match(JSON.stringify(initial.messages), /data:image\/png/);
         const toolResult = await controller.execute("chat", { action: "list_windows" });
         assert.equal(toolResult.windows, undefined, "window titles should stay out of persisted tool results");
-        assert.match(JSON.stringify(controller.prepareRequest(messages, "chat").messages), /Test application/);
+        const listed = controller.prepareRequest(messages, "chat");
+        assert.equal(listed.frameId, "listed");
+        assert.match(JSON.stringify(listed.messages), /Test application/);
+        assert.equal(controller.execute("chat", { action: "click", x: 10, y: 20 }, initial.frameId).input_status, "not_sent");
+        await controller.execute("chat", { action: "observe" });
+        assert.doesNotMatch(JSON.stringify(controller.prepareRequest(messages, "chat")), /Test application/);
         assert.doesNotMatch(JSON.stringify(controller.prepareRequest(messages, "chat", { includeImage: false })), /Test application|data:image/);
         const input = controller.execute("chat", { action: "click", x: 10, y: 20 }, initial.frameId);
         assert.equal(requestInput.arguments.frame_id, "frame");
@@ -84,7 +91,7 @@ test("revoking a desktop tool adds a context notice and drops its screenshot whi
         assert.match(next.messages[0].content, /original prompt[\s\S]+The user stopped Computer Use/);
         assert.doesNotMatch(JSON.stringify(next), /data:image\/png|Test application/);
         assert.equal(controller.execute("chat", { action: "observe" }).success, false);
-        assert.equal(requests.length, 3);
+        assert.equal(requests.length, 4);
         controller.finish("chat", "grant");
         assert.equal(controller.prepareRequest(messages, "chat").messages, messages);
     }

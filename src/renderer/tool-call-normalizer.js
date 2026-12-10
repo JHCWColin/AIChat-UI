@@ -986,6 +986,16 @@
         if (!call || typeof call !== "object") return call;
         const originalName = String(call.name || "").trim();
         const name = translateToolName(originalName);
+        // Some Responses relays turn the text protocol into a native function
+        // while leaving its JSON envelope inside the function arguments.
+        if (name === "computer_use" || name === "tool_call") {
+            const envelope = call.arguments;
+            const nested = name === "tool_call" ? envelope?.tool_call ?? envelope : envelope;
+            if ((name === "tool_call" ? nested?.name === "computer_use" : !nested?.action) &&
+                isRecord(nested?.arguments) && typeof nested.arguments.action === "string") {
+                return { ...call, name: "computer_use", arguments: nested.arguments };
+            }
+        }
         if (name === "ask_user_question") {
             return { ...call, name, arguments: { questions: normalizeUserQuestions(call.arguments) } };
         }

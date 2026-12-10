@@ -4,6 +4,17 @@ const { normalizeToolCalls, parseAgentResponse, getAgentStreamingText, previewTo
 
 const expected = { name: "read_file", arguments: { path: "test.txt" } };
 
+test("Responses desktop calls retain their id and unwrap the relay's JSON envelope", () => {
+    const { canonicalizeToolCalls } = require("../renderer/tool-call-normalizer");
+    const action = { action: "click", x: 242, y: 185 };
+    const desktop = { name: "computer_use", arguments: action };
+    for (const [name, args] of [["computer_use", action], ["computer_use", { arguments: action }],
+        ["tool_call", desktop], ["tool_call", { tool_call: desktop }]]) {
+        const calls = normalizeToolCalls({ output: [{ type: "function_call", call_id: "call1", name, arguments: JSON.stringify(args) }] });
+        assert.deepEqual(canonicalizeToolCalls(calls), [{ ...desktop, id: "call1" }]);
+    }
+});
+
 test("every prefix of Agent tool protocol remains private while surrounding prose streams", () => {
     const object = JSON.stringify({ tool_call: expected });
     const examples = [object, `\x60\x60\x60json\n${object}\n\x60\x60\x60`, JSON.stringify(object),

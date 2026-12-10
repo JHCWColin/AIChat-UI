@@ -55,6 +55,10 @@ internal sealed class DesktopFixture : Form, IMessageFilter
             Bounds = new Rectangle(250, 260, 500, 220), Text = "initial", Font = new Font("Segoe UI", 16)
         };
         Controls.Add(editor);
+        Controls.Add(new Label {
+            Text = "Native menu target", Bounds = new Rectangle(40, 70, 180, 48),
+            ContextMenu = new ContextMenu(new[] { new MenuItem("Fixture command") })
+        });
         MouseDown += (sender, args) => {
             if (args.Button == MouseButtons.Left) { left++; down = args.Location; }
             if (args.Button == MouseButtons.Right) right++;
@@ -143,6 +147,8 @@ internal sealed class DesktopFixture : Form, IMessageFilter
     private object Execute(string action, Dictionary<string, object> args)
     {
         if (action == "show") { Show(); Activate(); editor.Focus(); }
+        if (action == "focus_fixture") ClickAt(PointToScreen(new Point(65, 90)));
+        if (action == "focus_window") Win32.SetForegroundWindow(new IntPtr(long.Parse((string)args["handle"])));
         if (action == "hide") Hide();
         if (action == "color") BackColor = Color.FromArgb(154, 52, 40);
         if (action == "click_at")
@@ -161,7 +167,9 @@ internal sealed class DesktopFixture : Form, IMessageFilter
             Win32.Send(input);
         }
         var point = Cursor.Position;
-        return new { left, right, doubles, drag, scroll, text = editor.Text, cursorX = point.X, cursorY = point.Y,
+        uint foregroundPid;
+        Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out foregroundPid);
+        return new { left, right, doubles, drag, scroll, foregroundPid, text = editor.Text, cursorX = point.X, cursorY = point.Y,
             x = Left, y = Top, width = Width, height = Height };
     }
 }

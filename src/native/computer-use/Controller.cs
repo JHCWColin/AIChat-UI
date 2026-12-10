@@ -246,19 +246,23 @@ internal sealed class Controller : IDisposable
     }
 
     private async Task<object> Observe(int display, string error = null, int? timeout = null,
-        string inputStatus = null, Rectangle? region = null, IntPtr window = default(IntPtr))
+        string inputStatus = null, Rectangle? region = null, IntPtr window = default(IntPtr),
+        bool listWindows = false, bool initial = false)
     {
         var screenBounds = screens[display - 1].Bounds;
         var bounds = region ?? screenBounds;
         var windowBounds = window == IntPtr.Zero ? Rectangle.Empty : Win32.WindowBounds(window);
         var timer = Stopwatch.StartNew();
         bool changed = false;
+        int unstableCaptures = 0;
+        var indicators = overlays.SelectMany(overlay => overlay.CaptureWindows()).ToArray();
         try
         {
             while (true)
             {
                 CheckActive();
-                using (var observed = await Task.Run(() => new DesktopFrame(display, bounds, window, window != IntPtr.Zero || bounds != screenBounds)))
+                using (var observed = await Task.Run(() => new DesktopFrame(display, bounds, window,
+                    window != IntPtr.Zero || bounds != screenBounds, indicators)))
                 {
                     CheckActive();
                     if (window != IntPtr.Zero && (observed.Foreground != window || Win32.GetForegroundWindow() != window))
@@ -269,15 +273,25 @@ internal sealed class Controller : IDisposable
                     changed = timeout.HasValue && observed.ChangedFrom(frame);
                     if (!timeout.HasValue || changed || timer.ElapsedMilliseconds >= timeout.Value)
                     {
-                        string image = await Task.Run(() => observed.Encode());
-                        CheckActive();
                         uint foregroundProcess;
                         Win32.GetWindowThreadProcessId(observed.Foreground, out foregroundProcess);
+                        bool aiui = foregroundProcess == ownerProcess || foregroundProcess == helperProcess;
+                        var windows = listWindows || initial && aiui ? ListWindows(observed.Foreground) : null;
+                        string image = await Task.Run(() => observed.Encode());
+                        CheckActive();
+                        if (!observed.Stable || !observed.State.Matches(Win32.ReadForeground()))
+                        {
+                            if (++unstableCaptures >= 3)
+                                throw new InvalidOperationException("Window focus or menu state changed during capture.");
+                            continue;
+                        }
                         var metadata = new {
                             frame_id = observed.Id, display_id = display, width = observed.Width, height = observed.Height,
-                            view = window != IntPtr.Zero ? "window" : bounds == screenBounds ? "display" : "region",
+                            view = window != IntPtr.Zero && bounds == Rectangle.Intersect(screenBounds, observed.WindowBounds)
+                                ? "window" : bounds == screenBounds ? "display" : "region",
                             cursor = observed.Cursor.HasValue ? new { x = observed.Cursor.Value.X, y = observed.Cursor.Value.Y } : null,
-                            foreground_is_aiui = foregroundProcess == ownerProcess || foregroundProcess == helperProcess
+                            foreground_is_aiui = aiui, foreground_title = observed.ForegroundTitle,
+                            native_menu_active = observed.State.NativeMenuActive
                         };
                         // Retain a small comparison sample and the coordinate map only.
                         InvalidateFrame();
@@ -285,7 +299,7 @@ internal sealed class Controller : IDisposable
                         return new {
                             success = error == null, error, input_status = inputStatus,
                             changed = timeout.HasValue ? (bool?)changed : null,
-                            observation = metadata, dataUrl = image, displays = screens.Select((screen, index) => new {
+                            observation = metadata, dataUrl = image, windows, displays = screens.Select((screen, index) => new {
                                 display_id = index + 1, primary = screen.Primary
                             }).ToArray()
                         };
@@ -308,20 +322,21 @@ internal sealed class Controller : IDisposable
         foreach (var overlay in overlays) overlay.SetClickThrough(enabled);
     }
 
-    private void ValidateTarget(IntPtr window)
+    private string TargetError(IntPtr window)
     {
         uint process;
         if (Win32.GetWindowThreadProcessId(window, out process) == 0)
-            throw new InvalidOperationException("The target window is unavailable. Observe the desktop again.");
+            return "The target window is unavailable. Inspect the new screenshot.";
         if (process == ownerProcess || process == helperProcess)
-            throw new InvalidOperationException("AIUI windows and Computer Use controls require direct user interaction.");
+            return "AIUI windows and Computer Use controls require direct user interaction.";
+        return null;
     }
 
-    private object ListWindows()
+    private List<object> ListWindows(IntPtr foreground)
     {
         windowTargets.Clear();
         var windows = new List<object>();
-        IntPtr foreground = Win32.RootOwner(Win32.GetForegroundWindow());
+        IntPtr foregroundOwner = Win32.RootOwner(foreground);
         foreach (var handle in Win32.AppWindows())
         {
             uint process;
@@ -330,10 +345,10 @@ internal sealed class Controller : IDisposable
             if (title.Length == 0) continue;
             string id = Guid.NewGuid().ToString("N").Substring(0, 12);
             windowTargets.Add(id, new WindowTarget { Handle = handle, Title = title, Process = process });
-            windows.Add(new { window_id = id, title, minimized = Win32.IsIconic(handle), foreground = handle == foreground });
+            windows.Add(new { window_id = id, title, minimized = Win32.IsIconic(handle), foreground = handle == foregroundOwner });
             if (windows.Count == 40) break;
         }
-        return new { success = true, windows };
+        return windows;
     }
 
     private async Task<object> ActivateWindow(string id)
@@ -343,8 +358,10 @@ internal sealed class Controller : IDisposable
         if (id == null || !windowTargets.TryGetValue(id, out target) || !Win32.IsAppWindow(target.Handle) ||
             Win32.GetWindowThreadProcessId(target.Handle, out process) == 0 || process != target.Process ||
             Win32.WindowTitle(target.Handle) != target.Title)
-            return new { success = false, input_status = "not_sent", error = "The window list changed. Call list_windows to refresh it." };
-        ValidateTarget(target.Handle);
+            return await Observe(CurrentDisplay(true), "The window list changed. Use the refreshed list.",
+                inputStatus: "not_sent", listWindows: true);
+        var targetError = TargetError(target.Handle);
+        if (targetError != null) return await Observe(CurrentDisplay(true), targetError, inputStatus: "not_sent");
         CheckActive();
         if (Win32.IsIconic(target.Handle))
         {
@@ -472,9 +489,9 @@ internal sealed class Controller : IDisposable
             object passive;
             bool fresh = args.TryGetValue("passive", out passive) && object.Equals(passive, true);
             if (fresh) windowTargets.Clear();
-            return await Observe(IntArg(args, "display_id", 1, screens.Length, CurrentDisplay(fresh)));
+            return await Observe(IntArg(args, "display_id", 1, screens.Length, CurrentDisplay(fresh)), initial: fresh);
         }
-        if (action == "list_windows") return ListWindows();
+        if (action == "list_windows") return await Observe(CurrentDisplay(true), listWindows: true);
         if (action == "activate_window") return await ActivateWindow(StringArg(args, "window_id"));
         if (frame == null || StringArg(args, "frame_id") != frame.Id)
             return new { success = false, needs_observation = true, input_status = "not_sent",
@@ -510,7 +527,8 @@ internal sealed class Controller : IDisposable
                 {
                     destination = FramePoint(args, "to_x", "to_y");
                     var destinationWindow = TargetAt(destination);
-                    ValidateTarget(destinationWindow);
+                    var destinationError = TargetError(destinationWindow);
+                    if (destinationError != null) return await Observe(display, destinationError, inputStatus: "not_sent");
                     if (window != IntPtr.Zero && Win32.RootOwner(destinationWindow) != Win32.RootOwner(window))
                         return await Observe(display, "The drag destination is outside the presented window.", inputStatus: "not_sent");
                 }
@@ -543,15 +561,21 @@ internal sealed class Controller : IDisposable
                 break;
         }
         IntPtr target = point.HasValue ? TargetAt(point.Value) : Win32.GetForegroundWindow();
-        if (Win32.GetForegroundWindow() != frame.Foreground ||
-            !point.HasValue && !shellShortcut && frame.Focus != Win32.FocusedControl() ||
+        var current = Win32.ReadForeground();
+        if (current.Window != frame.Foreground || current.NativeMenuActive != frame.State.NativeMenuActive ||
+            !point.HasValue && !shellShortcut && frame.State.Focus != current.Focus ||
             window != IntPtr.Zero && Win32.RootOwner(target) != Win32.RootOwner(window))
             return await Observe(CurrentDisplay(true), "The target changed since the screenshot. Inspect the new desktop view.", inputStatus: "not_sent");
-        if (!shellShortcut) ValidateTarget(target);
+        string targetError = shellShortcut ? null : TargetError(target);
+        if (targetError != null) return await Observe(display, targetError, inputStatus: "not_sent");
         CheckActive();
         if (target != (point.HasValue ? TargetAt(point.Value) : Win32.GetForegroundWindow()))
             return await Observe(display, "The target window changed before input.", inputStatus: "not_sent");
-        if (action == "drag") ValidateTarget(TargetAt(destination));
+        if (action == "drag")
+        {
+            string destinationError = TargetError(TargetAt(destination));
+            if (destinationError != null) return await Observe(display, destinationError, inputStatus: "not_sent");
+        }
         string failure = null;
         ClickThrough(true);
         try
@@ -578,7 +602,8 @@ internal sealed class Controller : IDisposable
         finally { ClickThrough(false); }
         await Pause(action == "move" ? 90 : 250);
         string status = failure == null ? "sent" : "uncertain";
-        if (shellShortcut || Win32.GetForegroundWindow() != frame.Foreground)
+        var after = Win32.ReadForeground();
+        if (shellShortcut || after.Window != frame.Foreground || after.NativeMenuActive == true && region != screens[display - 1].Bounds)
             return await Observe(CurrentDisplay(true), failure, inputStatus: status);
         if (window != IntPtr.Zero && Win32.WindowBounds(window) != frame.WindowBounds)
             return await ObserveWindow(CurrentDisplay(true), window, failure, status);

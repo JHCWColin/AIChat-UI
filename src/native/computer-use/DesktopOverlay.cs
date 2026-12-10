@@ -90,6 +90,7 @@ internal sealed class DesktopOverlay : IDisposable
         }
 
         internal void Show() { window.Show(); }
+        internal IntPtr Handle { get { return window.Handle; } }
         internal void Hide() { window.Hide(); }
         internal void SetOpacity(byte opacity) { pixels.Present(window.Handle, opacity); }
         public void Dispose()
@@ -226,6 +227,13 @@ internal sealed class DesktopOverlay : IDisposable
     }
 
     internal bool Visible { get { return banner.Visible; } }
+
+    internal IEnumerable<IntPtr> CaptureWindows()
+    {
+        if (!Visible) yield break;
+        yield return banner.Handle;
+        foreach (var surface in surfaces) yield return surface.Handle;
+    }
 
     internal void BeginOperation()
     {

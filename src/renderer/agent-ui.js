@@ -1678,7 +1678,9 @@
         signal.throwIfAborted();
         publishText();
         const memoryCalls = memoryCollector?.finish() || [];
-        const toolCalls = ToolCallNormalizer.canonicalizeToolCalls(ToolCallNormalizer.normalizeToolCalls(responsePayloads));
+        const nativeCalls = ToolCallNormalizer.normalizeToolCalls(responsePayloads);
+        const toolCalls = ToolCallNormalizer.canonicalizeToolCalls(computerUse
+            ? nativeCalls.map(call => window.AgentComputerUse.normalizeNativeCall(call)) : nativeCalls);
         if (!sawCompletion && !sawDoneMarker && (!lastOutputComplete || ["in_progress", "queued"].includes(completion.status))) {
             throw new AgentBackendError("stream_interrupted", "回复流提前中断");
         }

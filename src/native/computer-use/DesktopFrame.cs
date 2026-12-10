@@ -12,8 +12,10 @@ internal sealed class DesktopFrame : IDisposable
     internal readonly Rectangle Bounds;
     internal readonly string Id = Guid.NewGuid().ToString("N");
     internal readonly int Display;
-    internal readonly IntPtr Foreground;
-    internal readonly IntPtr Focus;
+    internal readonly Win32.ForegroundState State;
+    internal IntPtr Foreground { get { return State.Window; } }
+    internal readonly string ForegroundTitle;
+    internal readonly bool Stable;
     internal readonly IntPtr Window;
     internal readonly Rectangle WindowBounds;
     internal readonly Point? Cursor;
@@ -21,18 +23,32 @@ internal sealed class DesktopFrame : IDisposable
     internal readonly int Width, Height;
     private readonly bool lossless;
 
-    internal DesktopFrame(int display, Rectangle bounds, IntPtr window, bool closeUp)
+    internal DesktopFrame(int display, Rectangle bounds, IntPtr window, bool closeUp, IntPtr[] overlays)
     {
         Display = display;
         Bounds = bounds;
         Window = window;
         if (window != IntPtr.Zero) WindowBounds = Win32.WindowBounds(window);
-        Foreground = Win32.GetForegroundWindow();
-        Focus = Win32.FocusedControl();
-        using (var full = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb))
+        State = Win32.ReadForeground();
+        ForegroundTitle = Win32.WindowTitle(Foreground);
+        var full = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb);
+        try
         {
-            using (var graphics = Graphics.FromImage(full))
-                graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+            // GDI can paint black rectangles in place of capture-excluded layered
+            // windows. Remove only our indicators from composition for the pixel copy.
+            int cloaked = 0;
+            try
+            {
+                for (; cloaked < overlays.Length; cloaked++) Win32.Cloak(overlays[cloaked], true);
+                if (cloaked > 0) Win32.DwmFlush();
+                using (var graphics = Graphics.FromImage(full))
+                    graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+            }
+            finally
+            {
+                while (cloaked > 0) Win32.Cloak(overlays[--cloaked], false);
+            }
+            Stable = State.Matches(Win32.ReadForeground());
             double scale = Math.Min(1, 1920.0 / Math.Max(bounds.Width, bounds.Height));
             Width = Math.Max(1, (int)Math.Round(bounds.Width * scale));
             Height = Math.Max(1, (int)Math.Round(bounds.Height * scale));
@@ -41,8 +57,14 @@ internal sealed class DesktopFrame : IDisposable
             if (bounds.Contains(position))
                 Cursor = new Point((int)((long)(position.X - bounds.Left) * Width / bounds.Width),
                     (int)((long)(position.Y - bounds.Top) * Height / bounds.Height));
-            bitmap = Resize(full, Width, Height);
+            if (full.Width == Width && full.Height == Height)
+            {
+                bitmap = full;
+                full = null;
+            }
+            else bitmap = Resize(full, Width, Height);
         }
+        finally { if (full != null) full.Dispose(); }
         using (var thumbnail = Resize(bitmap, 160, 90))
         {
             var data = thumbnail.LockBits(new Rectangle(Point.Empty, thumbnail.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
@@ -82,7 +104,7 @@ internal sealed class DesktopFrame : IDisposable
 
     internal bool ChangedFrom(DesktopFrame previous)
     {
-        if (Foreground != previous.Foreground || Focus != previous.Focus) return true;
+        if (!State.Matches(previous.State)) return true;
         int changed = 0;
         for (int i = 0; i < Sample.Length; i++)
         {
