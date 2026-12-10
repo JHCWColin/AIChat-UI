@@ -9,6 +9,8 @@ const { pathToFileURL } = require("node:url");
 const rejected = error => ({ success: false, error });
 const ACTION_FIELDS = {
     observe: ["display_id"],
+    list_windows: [],
+    activate_window: ["window_id"],
     zoom: ["x", "y", "to_x", "to_y"],
     move: ["x", "y"],
     click: ["x", "y"],
@@ -131,9 +133,18 @@ function registerAgentComputerUse({ app, ipcMain, getMainWindow, getWorkspace })
         }
     });
     ipcMain.handle("computer-use:begin", (event, chatId, id) => {
-        if (!trusted(event) || !grant || grant.chatId !== chatId || grant.id !== id) return false;
+        if (!trusted(event) || !grant || grant.chatId !== chatId || grant.id !== id || grant.running) return false;
         grant.running = true;
+        grant.initialObservation = true;
         return true;
+    });
+    ipcMain.handle("computer-use:finish", (event, chatId, id) => {
+        if (!trusted(event) || grant?.chatId !== chatId || grant.id !== id) return;
+        grant.running = false;
+        if (grant.controller) {
+            controllerExit = grant.controller.close();
+            grant.controller = null;
+        }
     });
     ipcMain.handle("computer-use:revoke", (event, chatId) => {
         if (trusted(event) && typeof chatId === "string") revoke(chatId);
@@ -158,6 +169,10 @@ function registerAgentComputerUse({ app, ipcMain, getMainWindow, getWorkspace })
             const args = request.arguments;
             if (!args || !Object.hasOwn(ACTION_FIELDS, args.action)) return rejected("Unknown Computer Use action.");
             const operation = { action: args.action };
+            if (args.action === "observe" && current.initialObservation) {
+                operation.passive = true;
+                current.initialObservation = false;
+            }
             for (const key of [...ACTION_FIELDS[args.action], "frame_id"]) {
                 if (!Object.hasOwn(args, key)) continue;
                 const value = args[key];

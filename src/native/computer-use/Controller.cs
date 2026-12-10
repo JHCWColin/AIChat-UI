@@ -24,10 +24,18 @@ internal sealed class Controller : IDisposable
     private readonly Win32.InputHook keyboardCallback;
     private readonly Screen[] screens;
     private readonly List<DesktopOverlay> overlays = new List<DesktopOverlay>();
+    private readonly Dictionary<string, WindowTarget> windowTargets = new Dictionary<string, WindowTarget>();
     private IntPtr keyboardHook;
     private string stopReason;
     private DesktopFrame frame;
     private bool busy, holdingMouse;
+
+    private sealed class WindowTarget
+    {
+        internal IntPtr Handle;
+        internal uint Process;
+        internal string Title;
+    }
 
     [STAThread]
     private static void Main(string[] args)
@@ -63,15 +71,12 @@ internal sealed class Controller : IDisposable
         if (screens.Length == 0) throw new InvalidOperationException("No Windows display is available.");
         // Create the marshaling handle and WinForms synchronization context on the hook thread.
         var handle = dispatcher.Handle;
-        foreach (var screen in screens)
-            overlays.Add(new DesktopOverlay(screen.Bounds, () => Stop("stop_button")));
         var module = Win32.GetModuleHandle(null);
         keyboardHook = Win32.SetWindowsHookEx(KeyboardHook, keyboardCallback, module, 0);
         if (keyboardHook == IntPtr.Zero)
             throw new InvalidOperationException("Windows input monitoring is unavailable.");
         SystemEvents.DisplaySettingsChanged += OnDisplayChange;
         SystemEvents.SessionSwitch += OnSessionSwitch;
-        Win32.DwmFlush();
         Task.Run((Action)ReadRequests);
         Application.Run();
     }
@@ -97,15 +102,40 @@ internal sealed class Controller : IDisposable
         if (Volatile.Read(ref stopReason) != null) return;
         if (busy) { Stop("helper_error"); return; }
         busy = true;
+        bool showActivity = false;
         object result;
         try
         {
             var args = json.Deserialize<Dictionary<string, object>>(request);
+            object passive;
+            showActivity = !args.TryGetValue("passive", out passive) || !object.Equals(passive, true);
+            if (showActivity)
+            {
+                if (overlays.Count == 0)
+                {
+                    try
+                    {
+                        foreach (var screen in screens) overlays.Add(new DesktopOverlay(screen.Bounds, () => Stop("stop_button")));
+                    }
+                    catch (Exception)
+                    {
+                        Stop("controller_unavailable");
+                        return;
+                    }
+                }
+                bool showing = !overlays[0].Visible;
+                foreach (var overlay in overlays) overlay.BeginOperation();
+                if (showing) Win32.DwmFlush();
+            }
             result = await Execute(args);
         }
         catch (OperationCanceledException) { return; }
         catch (Exception error) { result = new { success = false, error = error.Message }; }
-        finally { busy = false; }
+        finally
+        {
+            if (showActivity) foreach (var overlay in overlays) overlay.EndOperation();
+            busy = false;
+        }
         try { await Task.Run(() => Write(result)); }
         catch (Exception) { Stop("helper_error"); }
     }
@@ -129,13 +159,12 @@ internal sealed class Controller : IDisposable
         try
         {
             dispatcher.BeginInvoke(new Action(async () => {
-                foreach (var overlay in overlays) overlay.FadeOut();
-                await Task.Delay(320);
                 lifetime.Cancel();
                 ReleaseMouse();
-                foreach (var overlay in overlays) overlay.Dispose();
-                overlays.Clear();
+                foreach (var overlay in overlays) overlay.FadeOut();
                 await Task.Run(() => Write(new { @event = "stopped", reason }, true));
+                if (overlays.Any(overlay => overlay.Visible))
+                    await Task.Delay((int)(DesktopOverlay.FadeSeconds * 1000) + 50);
                 Application.ExitThread();
             }));
         }
@@ -198,11 +227,16 @@ internal sealed class Controller : IDisposable
         return frame.PointAt(IntArg(args, x, 0, frame.Width - 1), IntArg(args, y, 0, frame.Height - 1));
     }
 
-    private int CurrentDisplay()
+    private int DisplayFor(Screen selected)
     {
-        if (frame != null) return frame.Display;
-        var current = Screen.FromPoint(Cursor.Position);
-        return Array.FindIndex(screens, screen => screen.DeviceName == current.DeviceName) + 1;
+        return Math.Max(1, Array.FindIndex(screens, screen => screen.DeviceName == selected.DeviceName) + 1);
+    }
+
+    private int CurrentDisplay(bool fresh)
+    {
+        if (!fresh && frame != null) return frame.Display;
+        var foreground = Win32.GetForegroundWindow();
+        return DisplayFor(foreground != IntPtr.Zero ? Screen.FromHandle(foreground) : Screen.FromPoint(Cursor.Position));
     }
 
     private void InvalidateFrame()
@@ -212,10 +246,11 @@ internal sealed class Controller : IDisposable
     }
 
     private async Task<object> Observe(int display, string error = null, int? timeout = null,
-        string inputStatus = null, Rectangle? region = null)
+        string inputStatus = null, Rectangle? region = null, IntPtr window = default(IntPtr))
     {
         var screenBounds = screens[display - 1].Bounds;
         var bounds = region ?? screenBounds;
+        var windowBounds = window == IntPtr.Zero ? Rectangle.Empty : Win32.WindowBounds(window);
         var timer = Stopwatch.StartNew();
         bool changed = false;
         try
@@ -223,9 +258,14 @@ internal sealed class Controller : IDisposable
             while (true)
             {
                 CheckActive();
-                using (var observed = await Task.Run(() => new DesktopFrame(display, bounds)))
+                using (var observed = await Task.Run(() => new DesktopFrame(display, bounds, window, window != IntPtr.Zero || bounds != screenBounds)))
                 {
                     CheckActive();
+                    if (window != IntPtr.Zero && (observed.Foreground != window || Win32.GetForegroundWindow() != window))
+                        return await Observe(CurrentDisplay(true), error, inputStatus: inputStatus);
+                    if (window != IntPtr.Zero && (windowBounds != observed.WindowBounds || observed.WindowBounds != Win32.WindowBounds(window) ||
+                        timeout.HasValue && observed.WindowBounds != frame.WindowBounds))
+                        return await Observe(CurrentDisplay(true), error, inputStatus: inputStatus);
                     changed = timeout.HasValue && observed.ChangedFrom(frame);
                     if (!timeout.HasValue || changed || timer.ElapsedMilliseconds >= timeout.Value)
                     {
@@ -235,7 +275,8 @@ internal sealed class Controller : IDisposable
                         Win32.GetWindowThreadProcessId(observed.Foreground, out foregroundProcess);
                         var metadata = new {
                             frame_id = observed.Id, display_id = display, width = observed.Width, height = observed.Height,
-                            view = bounds == screenBounds ? "display" : "region",
+                            view = window != IntPtr.Zero ? "window" : bounds == screenBounds ? "display" : "region",
+                            cursor = observed.Cursor.HasValue ? new { x = observed.Cursor.Value.X, y = observed.Cursor.Value.Y } : null,
                             foreground_is_aiui = foregroundProcess == ownerProcess || foregroundProcess == helperProcess
                         };
                         // Retain a small comparison sample and the coordinate map only.
@@ -276,6 +317,72 @@ internal sealed class Controller : IDisposable
             throw new InvalidOperationException("AIUI windows and Computer Use controls require direct user interaction.");
     }
 
+    private object ListWindows()
+    {
+        windowTargets.Clear();
+        var windows = new List<object>();
+        IntPtr foreground = Win32.RootOwner(Win32.GetForegroundWindow());
+        foreach (var handle in Win32.AppWindows())
+        {
+            uint process;
+            if (Win32.GetWindowThreadProcessId(handle, out process) == 0 || process == ownerProcess || process == helperProcess) continue;
+            string title = Win32.WindowTitle(handle);
+            if (title.Length == 0) continue;
+            string id = Guid.NewGuid().ToString("N").Substring(0, 12);
+            windowTargets.Add(id, new WindowTarget { Handle = handle, Title = title, Process = process });
+            windows.Add(new { window_id = id, title, minimized = Win32.IsIconic(handle), foreground = handle == foreground });
+            if (windows.Count == 40) break;
+        }
+        return new { success = true, windows };
+    }
+
+    private async Task<object> ActivateWindow(string id)
+    {
+        WindowTarget target;
+        uint process;
+        if (id == null || !windowTargets.TryGetValue(id, out target) || !Win32.IsAppWindow(target.Handle) ||
+            Win32.GetWindowThreadProcessId(target.Handle, out process) == 0 || process != target.Process ||
+            Win32.WindowTitle(target.Handle) != target.Title)
+            return new { success = false, input_status = "not_sent", error = "The window list changed. Call list_windows to refresh it." };
+        ValidateTarget(target.Handle);
+        CheckActive();
+        if (Win32.IsIconic(target.Handle))
+        {
+            Win32.ShowWindowAsync(target.Handle, 9);
+            for (int i = 0; i < 8 && Win32.IsIconic(target.Handle); i++) await Pause(50);
+        }
+        Win32.SetForegroundWindow(target.Handle);
+        for (int i = 0; i < 8 && Win32.RootOwner(Win32.GetForegroundWindow()) != Win32.RootOwner(target.Handle); i++)
+            await Pause(50);
+        var foreground = Win32.GetForegroundWindow();
+        int display = CurrentDisplay(true);
+        if (foreground == IntPtr.Zero || Win32.RootOwner(foreground) != Win32.RootOwner(target.Handle) || Win32.IsIconic(target.Handle))
+            return await Observe(display, "Windows did not bring that window forward. Use the taskbar or Alt+Tab.",
+                inputStatus: "uncertain");
+        // Wait briefly for the restored window to paint before measuring its visible bounds.
+        await Pause(125);
+        if (foreground != Win32.GetForegroundWindow())
+            return await Observe(CurrentDisplay(true), "The foreground changed during window activation.", inputStatus: "uncertain");
+        return await ObserveWindow(display, foreground, inputStatus: "sent");
+    }
+
+    private async Task<object> ObserveWindow(int display, IntPtr window, string error = null, string inputStatus = null)
+    {
+        var visible = Rectangle.Intersect(screens[display - 1].Bounds, Win32.WindowBounds(window));
+        return visible.Width <= 0 || visible.Height <= 0
+            ? await Observe(display, error, inputStatus: inputStatus)
+            : await Observe(display, error, inputStatus: inputStatus, region: visible, window: window);
+    }
+
+    private static bool IsShellShortcut(string keys)
+    {
+        string shortcut = string.Join("+", keys.Split('+').Select(key => key.Trim().ToUpperInvariant()));
+        return shortcut == "ALT+TAB" || shortcut == "ALT+SHIFT+TAB" || shortcut == "SHIFT+ALT+TAB" ||
+            shortcut == "WIN" || shortcut == "WIN+TAB" || shortcut == "WIN+D" ||
+            shortcut == "WIN+R" || shortcut == "WIN+E" || shortcut.Length == 5 && shortcut.StartsWith("WIN+", StringComparison.Ordinal)
+                && shortcut[4] >= '0' && shortcut[4] <= '9';
+    }
+
     private IntPtr TargetAt(Point point)
     {
         ClickThrough(true);
@@ -314,6 +421,7 @@ internal sealed class Controller : IDisposable
 
     private async Task TypeText(string text, IntPtr target)
     {
+        var focusedControl = Win32.FocusedControl();
         var inputs = new List<Win32.Input>();
         for (int i = 0; i < text.Length; i++)
         {
@@ -323,8 +431,8 @@ internal sealed class Controller : IDisposable
             inputs.Add(Win32.Key(0, true, character));
             if (i == text.Length - 1 || inputs.Count >= 16 && !char.IsHighSurrogate(character))
             {
-                if (Win32.GetForegroundWindow() != target)
-                    throw new InvalidOperationException("The focused window changed during text input.");
+                if (Win32.GetForegroundWindow() != target || Win32.FocusedControl() != focusedControl)
+                    throw new InvalidOperationException("The focused control changed during text input.");
                 Inject(inputs.ToArray());
                 inputs.Clear();
                 if (i < text.Length - 1) await Pause(18);
@@ -359,27 +467,41 @@ internal sealed class Controller : IDisposable
     private async Task<object> Execute(Dictionary<string, object> args)
     {
         string action = StringArg(args, "action");
-        if (action == "observe") return await Observe(IntArg(args, "display_id", 1, screens.Length, Math.Max(1, CurrentDisplay())));
+        if (action == "observe")
+        {
+            object passive;
+            bool fresh = args.TryGetValue("passive", out passive) && object.Equals(passive, true);
+            if (fresh) windowTargets.Clear();
+            return await Observe(IntArg(args, "display_id", 1, screens.Length, CurrentDisplay(fresh)));
+        }
+        if (action == "list_windows") return ListWindows();
+        if (action == "activate_window") return await ActivateWindow(StringArg(args, "window_id"));
         if (frame == null || StringArg(args, "frame_id") != frame.Id)
             return new { success = false, needs_observation = true, input_status = "not_sent",
                 error = "The desktop frame expired. Call observe to refresh it." };
         int display = frame.Display;
         var region = frame.Bounds;
+        var window = frame.Window;
+        if (window != IntPtr.Zero && (Win32.GetForegroundWindow() != frame.Foreground ||
+            Win32.WindowBounds(window) != frame.WindowBounds))
+            return await Observe(CurrentDisplay(true), "The window moved or lost focus. Inspect the new desktop view.",
+                inputStatus: "not_sent");
         if (action == "zoom")
         {
             Point start = FramePoint(args, "x", "y");
             Point end = FramePoint(args, "to_x", "to_y");
             if (start.X >= end.X || start.Y >= end.Y)
                 throw new ArgumentException("The zoom rectangle needs a top-left and a bottom-right corner.");
-            return await Observe(display, region: Rectangle.FromLTRB(start.X, start.Y, end.X + 1, end.Y + 1));
+            return await Observe(display, region: Rectangle.FromLTRB(start.X, start.Y, end.X + 1, end.Y + 1), window: window);
         }
         if (action == "wait_for_change")
-            return await Observe(display, timeout: IntArg(args, "timeout_ms", 200, 10000, 3000), region: region);
+            return await Observe(display, timeout: IntArg(args, "timeout_ms", 200, 10000, 3000), region: region, window: window);
 
         Point? point = null;
         Point destination = Point.Empty;
         string text = null;
         Win32.Input[] inputs = null;
+        bool shellShortcut = false;
         switch (action)
         {
             case "move": case "click": case "double_click": case "right_click": case "drag": case "scroll":
@@ -387,7 +509,10 @@ internal sealed class Controller : IDisposable
                 if (action == "drag")
                 {
                     destination = FramePoint(args, "to_x", "to_y");
-                    ValidateTarget(TargetAt(destination));
+                    var destinationWindow = TargetAt(destination);
+                    ValidateTarget(destinationWindow);
+                    if (window != IntPtr.Zero && Win32.RootOwner(destinationWindow) != Win32.RootOwner(window))
+                        return await Observe(display, "The drag destination is outside the presented window.", inputStatus: "not_sent");
                 }
                 break;
             case "press_key": case "type_text": break;
@@ -409,6 +534,7 @@ internal sealed class Controller : IDisposable
             case "press_key":
                 string keys = StringArg(args, "keys");
                 inputs = Shortcut(keys);
+                shellShortcut = IsShellShortcut(keys);
                 break;
             default:
                 text = (StringArg(args, "text") ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
@@ -417,12 +543,14 @@ internal sealed class Controller : IDisposable
                 break;
         }
         IntPtr target = point.HasValue ? TargetAt(point.Value) : Win32.GetForegroundWindow();
-        if (!point.HasValue && target != frame.Foreground)
-            return await Observe(display, "The focused window changed since the screenshot.", inputStatus: "not_sent", region: region);
-        ValidateTarget(target);
+        if (Win32.GetForegroundWindow() != frame.Foreground ||
+            !point.HasValue && !shellShortcut && frame.Focus != Win32.FocusedControl() ||
+            window != IntPtr.Zero && Win32.RootOwner(target) != Win32.RootOwner(window))
+            return await Observe(CurrentDisplay(true), "The target changed since the screenshot. Inspect the new desktop view.", inputStatus: "not_sent");
+        if (!shellShortcut) ValidateTarget(target);
         CheckActive();
         if (target != (point.HasValue ? TargetAt(point.Value) : Win32.GetForegroundWindow()))
-            return await Observe(display, "The target window changed before input.", inputStatus: "not_sent", region: region);
+            return await Observe(display, "The target window changed before input.", inputStatus: "not_sent");
         if (action == "drag") ValidateTarget(TargetAt(destination));
         string failure = null;
         ClickThrough(true);
@@ -449,7 +577,12 @@ internal sealed class Controller : IDisposable
         catch (InvalidOperationException error) { failure = error.Message; }
         finally { ClickThrough(false); }
         await Pause(action == "move" ? 90 : 250);
-        return await Observe(display, failure, inputStatus: failure == null ? "sent" : "uncertain", region: region);
+        string status = failure == null ? "sent" : "uncertain";
+        if (shellShortcut || Win32.GetForegroundWindow() != frame.Foreground)
+            return await Observe(CurrentDisplay(true), failure, inputStatus: status);
+        if (window != IntPtr.Zero && Win32.WindowBounds(window) != frame.WindowBounds)
+            return await ObserveWindow(CurrentDisplay(true), window, failure, status);
+        return await Observe(display, failure, inputStatus: status, region: region, window: window);
     }
 
     public void Dispose()

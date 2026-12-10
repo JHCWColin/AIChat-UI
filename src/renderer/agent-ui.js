@@ -1986,6 +1986,7 @@
                             thinkingRow.updateReasoning(ToolCallNormalizer.stripReasoningSections(text));
                         }
                     }).finally(toolPreview.clear);
+                    if (signal.aborted) return null;
                     thinkingRow ||= appendAgentThinkingRow();
                     return { result, thinkingRow };
                 } catch (error) {
@@ -2908,7 +2909,7 @@
                 persistAgentChats();
             }
         } finally {
-            window.AgentComputerUse?.finish(chat.id, options.computerUseId);
+            await window.AgentComputerUse?.finish(chat.id, options.computerUseId);
             if (agentStopRequested) preview.clear();
             autoRead?.finish(agentStopRequested);
             hideVoiceNotification();

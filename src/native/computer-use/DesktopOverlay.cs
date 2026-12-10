@@ -11,23 +11,18 @@ internal sealed class DesktopOverlay : IDisposable
 {
     private sealed class OverlayWindow : Form
     {
-        private readonly bool clickThrough;
-        private readonly bool rounded;
+        private readonly bool glow;
 
-        internal OverlayWindow(Rectangle bounds, Color color, double opacity, bool clickThrough, bool rounded = false)
+        internal OverlayWindow(Rectangle bounds, bool glow)
         {
-            this.clickThrough = clickThrough;
-            this.rounded = rounded;
+            this.glow = glow;
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             Bounds = bounds;
-            BackColor = color;
-            ForeColor = Color.White;
-            Opacity = opacity;
-            if (rounded) UpdateRoundedRegion();
+            BackColor = Color.FromArgb(13, 58, 110);
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -38,221 +33,247 @@ internal sealed class DesktopOverlay : IDisposable
             {
                 var parameters = base.CreateParams;
                 parameters.ExStyle |= Win32.NoActivate | Win32.ToolWindow;
-                if (clickThrough) parameters.ExStyle |= Win32.Transparent;
+                if (glow) parameters.ExStyle |= Win32.Transparent;
                 return parameters;
             }
         }
 
-        protected override void OnResize(EventArgs e)
-        {
-            base.OnResize(e);
-            if (rounded) UpdateRoundedRegion();
-        }
-
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (glow) return;
             base.OnPaint(e);
-            if (!rounded) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var path = RoundedPath(new Rectangle(1, 1, Width - 3, Height - 3), Height / 2))
-            using (var pen = new Pen(Color.FromArgb(255, 61, 132, 255), 2))
+            using (var path = Pill(1, Width - 3, Height - 3))
+            using (var pen = new Pen(Color.FromArgb(113, 187, 255), 1))
                 e.Graphics.DrawPath(pen, path);
         }
 
-        private void UpdateRoundedRegion()
-        {
-            if (Width <= 0 || Height <= 0) return;
-            using (var path = RoundedPath(new Rectangle(0, 0, Width, Height), Height / 2))
-            {
-                var previous = Region;
-                Region = new Region(path);
-                if (previous != null) previous.Dispose();
-            }
-        }
-
-        private static GraphicsPath RoundedPath(Rectangle bounds, int radius)
+        private static GraphicsPath Pill(int inset, int width, int height)
         {
             var path = new GraphicsPath();
-            int diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
-            path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
-            path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
-            path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
-            path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+            path.AddArc(inset, inset, height, height, 90, 180);
+            path.AddArc(inset + width - height, inset, height, height, 270, 180);
             path.CloseFigure();
             return path;
         }
 
-        internal void ShowProtected()
+        internal void RoundBanner()
         {
-            Show();
-            // Starting with Windows 10 2004, the compositor exposes the desktop
-            // underneath this window to screen capture.
+            using (var path = Pill(0, Width, Height)) Region = new Region(path);
+        }
+
+        internal void ExcludeFromCapture()
+        {
             if (!Win32.SetWindowDisplayAffinity(Handle, 0x11))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows could not exclude the Computer Use indicator from capture.");
         }
-
-        internal void SetClickThrough(bool enabled) { Win32.ClickThrough(Handle, enabled); }
     }
 
-    private sealed class GlowLayer
+    private sealed class GlowSurface : IDisposable
     {
-        internal OverlayWindow Window;
-        internal double Strength;
-        internal Rectangle Screen;
-        internal bool LeadingEdge;
-        internal bool Vertical;
-        internal bool Island;
-        internal int BaseWidth;
-        internal int BaseOffset;
-        internal int Inset;
+        private readonly OverlayWindow window;
+        private readonly Win32.LayeredSurface pixels;
+
+        internal GlowSurface(Rectangle bounds, Rectangle screen, float scale)
+        {
+            window = new OverlayWindow(bounds, true);
+            try
+            {
+                pixels = new Win32.LayeredSurface(bounds, RenderGlow(bounds, screen, scale));
+                window.Opacity = 0;
+                window.ExcludeFromCapture();
+                // Windows accepts display affinity before switching from uniform to per-pixel alpha.
+                Win32.ResetLayeredStyle(window.Handle);
+                pixels.Present(window.Handle, 0);
+            }
+            catch { Dispose(); throw; }
+        }
+
+        internal void Show() { window.Show(); }
+        internal void Hide() { window.Hide(); }
+        internal void SetOpacity(byte opacity) { pixels.Present(window.Handle, opacity); }
+        public void Dispose()
+        {
+            window.Dispose();
+            if (pixels != null) pixels.Dispose();
+        }
     }
 
-    private static readonly Color Blue = Color.FromArgb(62, 132, 255);
-    private static readonly Color IslandBackground = Color.FromArgb(18, 48, 98);
-    private readonly List<OverlayWindow> windows = new List<OverlayWindow>();
-    private readonly List<GlowLayer> glowLayers = new List<GlowLayer>();
+    internal const double IdleSeconds = 6;
+    internal const double FadeSeconds = 0.42;
+    internal sealed class Activity
+    {
+        private double from, target, started, idleUntil;
+        private bool operating;
+
+        internal void Begin(double now)
+        {
+            operating = true;
+            Transition(now, 1);
+        }
+
+        internal void End(double now)
+        {
+            operating = false;
+            idleUntil = now + IdleSeconds;
+        }
+
+        internal void Fade(double now)
+        {
+            operating = false;
+            idleUntil = 0;
+            Transition(now, 0);
+        }
+
+        internal double OpacityAt(double now)
+        {
+            if (!operating && now >= idleUntil) Transition(Math.Min(now, idleUntil), 0);
+            return Interpolate(now);
+        }
+
+        private double Interpolate(double now)
+        {
+            return from + (target - from) * SmoothStep((now - started) / FadeSeconds);
+        }
+
+        private void Transition(double now, double next)
+        {
+            if (target == next) return;
+            from = Interpolate(now);
+            target = next;
+            started = now;
+        }
+    }
+
+    private readonly List<GlowSurface> surfaces = new List<GlowSurface>();
     private readonly OverlayWindow banner;
+    private readonly Timer timer;
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+    private readonly Activity activity = new Activity();
     private readonly float scale;
-    private readonly Stopwatch animationClock = Stopwatch.StartNew();
-    private Timer glowTimer;
-    private double fadeOutStarted = -1;
+    private byte glowOpacity;
 
     internal DesktopOverlay(Rectangle screen, Action onStop)
     {
-        banner = Add(new Rectangle(screen.Left + screen.Width / 2 - 306, screen.Top + 24, 612, 76),
-            IslandBackground, 0.01, false, true);
+        banner = new OverlayWindow(new Rectangle(screen.Left + screen.Width / 2, screen.Top, 1, 1), false);
+        timer = new Timer { Interval = 25 };
         try
         {
             scale = Math.Max(1, Win32.GetDpiForWindow(banner.Handle) / 96f);
-            int width = Math.Min(screen.Width - Px(24), Px(612));
-            banner.Bounds = new Rectangle(screen.Left + (screen.Width - width) / 2, screen.Top + Px(24), width, Px(76));
-            banner.Controls.Add(new Label {
-                Text = "●", TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 12, FontStyle.Bold),
-                ForeColor = Color.FromArgb(83, 177, 255), Bounds = new Rectangle(Px(25), 0, Px(26), Px(76))
-            });
+            int width = Math.Min(screen.Width - Px(24), Px(460));
+            int height = Px(48);
+            banner.Bounds = new Rectangle(screen.Left + (screen.Width - width) / 2, screen.Top + Px(20), width, height);
+            banner.RoundBanner();
+            banner.Opacity = 0;
             banner.Controls.Add(new Label {
                 Text = "AIUI is using your computer", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
-                Font = new Font("Segoe UI", 17, FontStyle.Regular), ForeColor = Color.FromArgb(247, 250, 255),
-                Bounds = new Rectangle(Px(62), 0, Math.Max(Px(180), width - Px(230)), Px(76))
+                Font = new Font("Segoe UI", 11), ForeColor = Color.White,
+                Bounds = new Rectangle(Px(21), 0, width - Px(141), height)
             });
             var stop = new Label {
                 Text = "Esc to stop", TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 14, FontStyle.Regular), ForeColor = Color.FromArgb(190, 216, 255),
-                Cursor = Cursors.Hand, Bounds = new Rectangle(width - Px(145), 0, Px(128), Px(76))
+                Font = new Font("Segoe UI", 10, FontStyle.Bold), ForeColor = Color.FromArgb(209, 233, 255),
+                Cursor = Cursors.Hand, Bounds = new Rectangle(width - Px(117), 0, Px(103), height)
             };
             stop.Click += (sender, args) => onStop();
             banner.Controls.Add(stop);
+            banner.ExcludeFromCapture();
 
-            AddIslandGlow(Px(8), 0.19);
-            AddIslandGlow(Px(18), 0.08);
-            AddGlow(screen, true);
-            AddGlow(screen, false);
-            AddGlow(screen, true, vertical: true);
-            AddGlow(screen, false, vertical: true);
-            banner.BringToFront();
-            glowTimer = new Timer { Interval = 32 };
-            glowTimer.Tick += (sender, args) => UpdateGlow();
-            glowTimer.Start();
+            int inset = Math.Max(1, Math.Min(Px(96), Math.Min(screen.Width, screen.Height) / 2));
+            surfaces.Add(new GlowSurface(new Rectangle(screen.Left, screen.Top, screen.Width, inset), screen, scale));
+            surfaces.Add(new GlowSurface(new Rectangle(screen.Left, screen.Bottom - inset, screen.Width, inset), screen, scale));
+            if (screen.Height > inset * 2)
+            {
+                surfaces.Add(new GlowSurface(new Rectangle(screen.Left, screen.Top + inset, inset, screen.Height - inset * 2), screen, scale));
+                surfaces.Add(new GlowSurface(new Rectangle(screen.Right - inset, screen.Top + inset, inset, screen.Height - inset * 2), screen, scale));
+            }
+            timer.Tick += (sender, args) => Update();
         }
-        catch
-        {
-            Dispose();
-            throw;
-        }
+        catch { Dispose(); throw; }
     }
 
     private int Px(int value) { return (int)Math.Round(value * scale); }
 
-    private OverlayWindow Add(Rectangle bounds, Color color, double opacity, bool clickThrough, bool rounded = false)
+    internal static int[] RenderGlow(Rectangle bounds, Rectangle screen, float scale)
     {
-        var window = new OverlayWindow(bounds, color, opacity, clickThrough, rounded);
-        try { window.ShowProtected(); }
-        catch { window.Dispose(); throw; }
-        windows.Add(window);
-        return window;
-    }
-
-    private void AddGlow(Rectangle screen, bool leadingEdge, bool vertical = false)
-    {
-        int[] widths = { Px(3), Px(5), Px(8), Px(13), Px(20) };
-        double[] strengths = { 1, 0.46, 0.25, 0.13, 0.065 };
-        int offset = 0;
-        for (int index = 0; index < widths.Length; index++)
+        var pixels = new int[bounds.Width * bounds.Height];
+        var ramp = new int[Math.Min(screen.Width, screen.Height) / 2 + 1];
+        for (int i = 0; i < ramp.Length; i++)
         {
-            int width = widths[index];
-            Rectangle bounds = EdgeBounds(screen, leadingEdge, vertical, offset, width);
-            glowLayers.Add(new GlowLayer {
-                Window = Add(bounds, Blue, 0.02, true), Strength = strengths[index], Screen = screen,
-                LeadingEdge = leadingEdge, Vertical = vertical, BaseWidth = width, BaseOffset = offset
-            });
-            offset += width;
+            double d = (i + 0.5) / scale;
+            // A broad continuous falloff and a soft highlight share the same surface.
+            double alpha = (0.46 * Math.Exp(-d * d / 1058) + 0.29 * Math.Exp(-d / 8))
+                * SmoothStep((96 - d) / 23);
+            int a = (int)Math.Round(255 * alpha);
+            ramp[i] = (a << 24) | ((37 * a / 255) << 16) | ((147 * a / 255) << 8) | a;
         }
-    }
-
-    private static Rectangle EdgeBounds(Rectangle screen, bool leadingEdge, bool vertical, int offset, int width)
-    {
-        if (!vertical)
+        for (int y = 0; y < bounds.Height; y++)
         {
-            int y = leadingEdge ? screen.Top + offset : screen.Bottom - offset - width;
-            return new Rectangle(screen.Left, y, screen.Width, width);
-        }
-        int x = leadingEdge ? screen.Left + offset : screen.Right - offset - width;
-        return new Rectangle(x, screen.Top, width, screen.Height);
-    }
-
-    private void AddIslandGlow(int inset, double strength)
-    {
-        var bounds = new Rectangle(banner.Left - inset, banner.Top - inset,
-            banner.Width + inset * 2, banner.Height + inset * 2);
-        glowLayers.Add(new GlowLayer { Window = Add(bounds, Blue, 0.02, true, true), Strength = strength, Island = true, Inset = inset });
-    }
-
-    private void UpdateGlow()
-    {
-        double elapsed = animationClock.Elapsed.TotalSeconds;
-        double fade = Math.Min(1, elapsed / 0.85);
-        fade = fade * fade * (3 - 2 * fade);
-        double fadeOut = fadeOutStarted < 0 ? 1 : Math.Max(0, 1 - (elapsed - fadeOutStarted) / 0.32);
-        double breath = 0.5 + 0.5 * Math.Sin(elapsed * (Math.PI * 2 / 4.2));
-        double spread = 0.78 + 0.22 * breath;
-        banner.Opacity = Math.Max(0.01, fade * fadeOut);
-        foreach (var layer in glowLayers)
-        {
-            if (layer.Island)
+            int dy = Math.Min(bounds.Top + y - screen.Top, screen.Bottom - bounds.Top - y - 1);
+            for (int x = 0; x < bounds.Width; x++)
             {
-                int inset = (int)Math.Round(layer.Inset * spread);
-                layer.Window.Bounds = new Rectangle(banner.Left - inset, banner.Top - inset,
-                    banner.Width + inset * 2, banner.Height + inset * 2);
+                int dx = Math.Min(bounds.Left + x - screen.Left, screen.Right - bounds.Left - x - 1);
+                pixels[y * bounds.Width + x] = ramp[Math.Min(dx, dy)];
             }
-            else
-            {
-                int width = Math.Max(1, (int)Math.Round(layer.BaseWidth * spread));
-                int offset = (int)Math.Round(layer.BaseOffset * spread);
-                layer.Window.Bounds = EdgeBounds(layer.Screen, layer.LeadingEdge, layer.Vertical, offset, width);
-            }
-            layer.Window.Opacity = Math.Max(0.01, fade * fadeOut * (0.035 + layer.Strength * (0.025 + 0.57 * breath)));
         }
+        return pixels;
+    }
+
+    internal static double SmoothStep(double fraction)
+    {
+        double t = Math.Max(0, Math.Min(1, fraction));
+        return t * t * (3 - 2 * t);
+    }
+
+    internal bool Visible { get { return banner.Visible; } }
+
+    internal void BeginOperation()
+    {
+        activity.Begin(clock.Elapsed.TotalSeconds);
+        if (!Visible)
+        {
+            foreach (var surface in surfaces) surface.Show();
+            banner.Show();
+        }
+        timer.Start();
+    }
+
+    internal void EndOperation()
+    {
+        activity.End(clock.Elapsed.TotalSeconds);
     }
 
     internal void FadeOut()
     {
-        fadeOutStarted = animationClock.Elapsed.TotalSeconds;
+        activity.Fade(clock.Elapsed.TotalSeconds);
     }
 
-    internal void SetClickThrough(bool enabled)
+    private void Update()
     {
-        foreach (var window in windows) window.SetClickThrough(enabled);
+        double now = clock.Elapsed.TotalSeconds;
+        double opacity = activity.OpacityAt(now);
+        double breath = 0.5 - 0.5 * Math.Cos(now * (Math.PI * 2 / 4.2));
+        byte next = (byte)Math.Round(255 * opacity * (0.66 + 0.34 * breath));
+        if (next != glowOpacity)
+        {
+            foreach (var surface in surfaces) surface.SetOpacity(next);
+            glowOpacity = next;
+        }
+        banner.Opacity = opacity;
+        if (opacity == 0)
+        {
+            timer.Stop();
+            banner.Hide();
+            foreach (var surface in surfaces) surface.Hide();
+        }
     }
+
+    internal void SetClickThrough(bool enabled) { Win32.ClickThrough(banner.Handle, enabled); }
 
     public void Dispose()
     {
-        if (glowTimer != null)
-        {
-            glowTimer.Stop();
-            glowTimer.Dispose();
-        }
-        foreach (var window in windows) window.Dispose();
-        windows.Clear();
-        glowLayers.Clear();
+        timer.Dispose();
+        banner.Dispose();
+        foreach (var surface in surfaces) surface.Dispose();
     }
 }

@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 internal static class Win32
 {
     internal static readonly UIntPtr InputTag = new UIntPtr(0x41495549u);
-    internal const int Transparent = 0x20, NoActivate = 0x08000000, ToolWindow = 0x80;
+    internal const int Transparent = 0x20, NoActivate = 0x08000000, ToolWindow = 0x80, Layered = 0x80000;
     internal const uint LeftDown = 0x02, LeftUp = 0x04, RightDown = 0x08, RightUp = 0x10;
     internal const uint Wheel = 0x0800, HorizontalWheel = 0x1000;
     private const uint KeyUp = 2, Unicode = 4;
@@ -19,6 +19,79 @@ internal static class Win32
     {
         internal int X, Y;
         internal Point Point { get { return new Point(X, Y); } }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        internal int Left, Top, Right, Bottom;
+        internal Rectangle Rectangle { get { return Rectangle.FromLTRB(Left, Top, Right, Bottom); } }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BitmapInfo
+    {
+        internal uint Size;
+        internal int Width, Height;
+        internal ushort Planes, Bits;
+        internal uint Compression, ImageSize;
+        internal int XPels, YPels;
+        internal uint ColorsUsed, ColorsImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Blend
+    {
+        internal byte Operation, Flags, Opacity, AlphaFormat;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        internal int Size, Flags;
+        internal IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        internal NativeRect CaretRect;
+    }
+
+    internal sealed class LayeredSurface : IDisposable
+    {
+        private readonly IntPtr dc, bitmap, previous;
+        private readonly Rectangle bounds;
+
+        internal LayeredSurface(Rectangle bounds, int[] pixels)
+        {
+            this.bounds = bounds;
+            dc = CreateCompatibleDC(IntPtr.Zero);
+            if (dc == IntPtr.Zero) throw new Win32Exception();
+            try
+            {
+                var info = new BitmapInfo { Size = 40, Width = bounds.Width, Height = -bounds.Height, Planes = 1, Bits = 32 };
+                IntPtr destination;
+                bitmap = CreateDIBSection(dc, ref info, 0, out destination, IntPtr.Zero, 0);
+                if (bitmap == IntPtr.Zero || destination == IntPtr.Zero) throw new Win32Exception();
+                previous = SelectObject(dc, bitmap);
+                if (previous == IntPtr.Zero || previous == new IntPtr(-1)) throw new Win32Exception();
+                Marshal.Copy(pixels, 0, destination, pixels.Length);
+            }
+            catch { Dispose(); throw; }
+        }
+
+        internal void Present(IntPtr window, byte opacity)
+        {
+            var location = new NativePoint { X = bounds.X, Y = bounds.Y };
+            var size = new NativePoint { X = bounds.Width, Y = bounds.Height };
+            var origin = new NativePoint();
+            var blend = new Blend { Opacity = opacity, AlphaFormat = 1 };
+            if (!UpdateLayeredWindow(window, IntPtr.Zero, ref location, ref size, dc, ref origin, 0, ref blend, 2))
+                throw new Win32Exception();
+        }
+
+        public void Dispose()
+        {
+            if (previous != IntPtr.Zero && previous != new IntPtr(-1)) SelectObject(dc, previous);
+            if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+            if (dc != IntPtr.Zero) DeleteDC(dc);
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -65,6 +138,7 @@ internal static class Win32
     }
 
     internal delegate IntPtr InputHook(int code, IntPtr message, IntPtr data);
+    private delegate bool WindowEnumerator(IntPtr window, IntPtr data);
 
     [DllImport("user32.dll", SetLastError = true)] internal static extern IntPtr SetWindowsHookEx(int id, InputHook hook, IntPtr module, uint thread);
     [DllImport("user32.dll")] internal static extern IntPtr CallNextHookEx(IntPtr handle, int code, IntPtr message, IntPtr data);
@@ -74,7 +148,17 @@ internal static class Win32
     [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll", SetLastError = true)] internal static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
     [DllImport("dwmapi.dll")] internal static extern int DwmFlush();
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int GetFrameBounds(IntPtr window, int attribute, out NativeRect bounds, int length);
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int GetWindowAttribute(IntPtr window, int attribute, out int value, int length);
     [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
+    [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] internal static extern bool ShowWindowAsync(IntPtr window, int command);
+    [DllImport("user32.dll")] internal static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out NativeRect bounds);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowEnumerator enumerate, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int capacity);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(NativePoint point);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
@@ -83,6 +167,50 @@ internal static class Win32
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr window, int index, int style);
     [DllImport("ntdll.dll")] private static extern int NtQueryInformationProcess(IntPtr process, int type, out ProcessInformation info, int length, out int written);
+    [DllImport("gdi32.dll", SetLastError = true)] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll", SetLastError = true)] private static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapInfo info, uint usage, out IntPtr bits, IntPtr section, uint offset);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr item);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr item);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool UpdateLayeredWindow(IntPtr window, IntPtr destination, ref NativePoint location,
+        ref NativePoint size, IntPtr source, ref NativePoint origin, uint colorKey, ref Blend blend, uint flags);
+
+    internal static bool IsAppWindow(IntPtr window)
+    {
+        int cloaked;
+        return IsWindowVisible(window) && (GetWindowLong(window, ExtendedStyle) & ToolWindow) == 0
+            && (GetWindowAttribute(window, 14, out cloaked, sizeof(int)) != 0 || cloaked == 0);
+    }
+
+    internal static List<IntPtr> AppWindows()
+    {
+        var result = new List<IntPtr>();
+        EnumWindows((window, data) => { if (IsAppWindow(window)) result.Add(window); return true; }, IntPtr.Zero);
+        return result;
+    }
+
+    internal static string WindowTitle(IntPtr window)
+    {
+        var text = new System.Text.StringBuilder(161);
+        GetWindowText(window, text, text.Capacity);
+        return text.ToString().Trim();
+    }
+
+    internal static Rectangle WindowBounds(IntPtr window)
+    {
+        NativeRect bounds;
+        if (GetFrameBounds(window, 9, out bounds, Marshal.SizeOf(typeof(NativeRect))) == 0 ||
+            GetWindowRect(window, out bounds)) return bounds.Rectangle;
+        return Rectangle.Empty;
+    }
+
+    internal static IntPtr RootOwner(IntPtr window) { return GetAncestor(window, 3); }
+
+    internal static IntPtr FocusedControl()
+    {
+        var info = new GuiThreadInfo { Size = Marshal.SizeOf(typeof(GuiThreadInfo)) };
+        return GetGUIThreadInfo(0, ref info) ? info.Focus : IntPtr.Zero;
+    }
 
     internal static uint RequireElectronParent(string[] args)
     {
@@ -117,6 +245,13 @@ internal static class Win32
     {
         int style = GetWindowLong(window, ExtendedStyle);
         SetWindowLong(window, ExtendedStyle, enabled ? style | Transparent : style & ~Transparent);
+    }
+
+    internal static void ResetLayeredStyle(IntPtr window)
+    {
+        int style = GetWindowLong(window, ExtendedStyle);
+        SetWindowLong(window, ExtendedStyle, style & ~Layered);
+        SetWindowLong(window, ExtendedStyle, style | Layered);
     }
 
     internal static Input Mouse(uint flags, int data = 0)

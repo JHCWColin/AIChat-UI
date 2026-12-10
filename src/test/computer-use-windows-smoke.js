@@ -86,7 +86,7 @@ if (process.platform !== "win32") {
         const result = JSON.parse(parts[0].text.slice(marker.length));
         assert.ok(result.observation);
         assert.equal(result.observation.frame_id, undefined, "the renderer owns frame binding");
-        assert.match(parts[1].image_url, /^data:image\/jpeg;base64,/);
+        assert.match(parts[1].image_url, /^data:image\/(jpeg|png);base64,/);
         return { ...result, ...result.observation, image: nativeImage.createFromDataURL(parts[1].image_url) };
     }
 
@@ -223,10 +223,16 @@ if (process.platform !== "win32") {
                 turn = await next();
                 const result = observation(turn);
                 assert.equal(result.success, true, result.error);
-                assert.equal(result.screenshot_after, action);
-                if (!["observe", "zoom", "wait_for_change"].includes(action)) assert.equal(result.input_status, "sent");
+                assert.equal(result.action, action);
+                if (action !== "list_windows") assert.equal(result.screenshot_after, action);
+                if (!["observe", "zoom", "wait_for_change", "list_windows"].includes(action)) assert.equal(result.input_status, "sent");
                 return result;
             };
+            const windows = await perform("list_windows");
+            const target = windows.windows.find(window => window.title === "AIUI Computer Use test target");
+            assert.ok(target, "the desktop fixture is discoverable");
+            assert.equal((await perform("activate_window", () => ({ window_id: target.window_id }))).view, "window");
+            assert.equal((await perform("observe")).view, "display");
             const zoomed = await perform("zoom", frame => {
                 const end = point(frame, 310, 360);
                 return { ...point(frame, 110, 160), to_x: end.x, to_y: end.y };
@@ -282,14 +288,28 @@ if (process.platform !== "win32") {
 
             phase = "Escape stop";
             turn = await startDesktop();
+            turn.reply(operation({ action: "list_windows" }));
+            turn = await next();
+            assert.ok(observation(turn).windows.some(window => window.title === "AIUI Computer Use test target"));
+            await button(0, "Esc to stop", false);
             await fixture.send("escape");
+            turn = await next();
+            assert.match(turn.body.instructions, /The user stopped Computer Use/);
+            assert.equal(turn.body.input.flatMap(message => message.content).some(part => part.type === "input_image"), false);
+            assert.equal(await evaluate(() => window.isAgentTaskRunning()), true);
+            turn.reply("Desktop access stopped.");
             await waitForAgent();
             assert.equal((await fixture.send("state")).left, state.left);
             assert.equal(await evaluate(() => window.smokeStopReason), "escape");
 
             phase = "stop button";
             turn = await startDesktop();
+            turn.reply(operation({ action: "observe" }));
+            turn = await next();
             await button(0, "Esc to stop");
+            turn = await next();
+            assert.match(turn.body.instructions, /The user stopped Computer Use/);
+            turn.reply("Continuing without desktop access.");
             await waitForAgent();
             assert.equal(await evaluate(() => document.getElementById("computer-use-entry-btn").getAttribute("aria-pressed")), "false");
             assert.equal(await evaluate(() => window.smokeStopReason), "stop_button");

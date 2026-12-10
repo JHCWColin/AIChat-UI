@@ -13,29 +13,46 @@ internal sealed class DesktopFrame : IDisposable
     internal readonly string Id = Guid.NewGuid().ToString("N");
     internal readonly int Display;
     internal readonly IntPtr Foreground;
+    internal readonly IntPtr Focus;
+    internal readonly IntPtr Window;
+    internal readonly Rectangle WindowBounds;
+    internal readonly Point? Cursor;
     internal readonly int[] Sample;
     internal readonly int Width, Height;
+    private readonly bool lossless;
 
-    internal DesktopFrame(int display, Rectangle bounds)
+    internal DesktopFrame(int display, Rectangle bounds, IntPtr window, bool closeUp)
     {
         Display = display;
         Bounds = bounds;
+        Window = window;
+        if (window != IntPtr.Zero) WindowBounds = Win32.WindowBounds(window);
+        Foreground = Win32.GetForegroundWindow();
+        Focus = Win32.FocusedControl();
         using (var full = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb))
         {
             using (var graphics = Graphics.FromImage(full))
                 graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
-            Foreground = Win32.GetForegroundWindow();
             double scale = Math.Min(1, 1920.0 / Math.Max(bounds.Width, bounds.Height));
             Width = Math.Max(1, (int)Math.Round(bounds.Width * scale));
             Height = Math.Max(1, (int)Math.Round(bounds.Height * scale));
+            lossless = closeUp && (long)Width * Height <= 1300000;
+            var position = System.Windows.Forms.Cursor.Position;
+            if (bounds.Contains(position))
+                Cursor = new Point((int)((long)(position.X - bounds.Left) * Width / bounds.Width),
+                    (int)((long)(position.Y - bounds.Top) * Height / bounds.Height));
             bitmap = Resize(full, Width, Height);
         }
-        using (var thumbnail = Resize(bitmap, 80, 45))
+        using (var thumbnail = Resize(bitmap, 160, 90))
         {
-            Sample = new int[thumbnail.Width * thumbnail.Height];
-            for (int y = 0; y < thumbnail.Height; y++)
-                for (int x = 0; x < thumbnail.Width; x++)
-                    Sample[y * thumbnail.Width + x] = thumbnail.GetPixel(x, y).ToArgb();
+            var data = thumbnail.LockBits(new Rectangle(Point.Empty, thumbnail.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                Sample = new int[thumbnail.Width * thumbnail.Height];
+                for (int y = 0; y < thumbnail.Height; y++)
+                    System.Runtime.InteropServices.Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), Sample, y * thumbnail.Width, thumbnail.Width);
+            }
+            finally { thumbnail.UnlockBits(data); }
         }
     }
 
@@ -54,20 +71,25 @@ internal sealed class DesktopFrame : IDisposable
     {
         if (x < 0 || y < 0 || x >= Width || y >= Height)
             throw new ArgumentException("Coordinates must lie inside the screenshot.");
-        return new Point(Bounds.X + (int)((x + 0.5) * Bounds.Width / Width),
-            Bounds.Y + (int)((y + 0.5) * Bounds.Height / Height));
+        return new Point(ImagePixelToDesktop(x, Width, Bounds.X, Bounds.Width),
+            ImagePixelToDesktop(y, Height, Bounds.Y, Bounds.Height));
+    }
+
+    internal static int ImagePixelToDesktop(int pixel, int imageSize, int origin, int desktopSize)
+    {
+        return origin + (int)((2L * pixel + 1) * desktopSize / (2L * imageSize));
     }
 
     internal bool ChangedFrom(DesktopFrame previous)
     {
-        if (Foreground != previous.Foreground) return true;
+        if (Foreground != previous.Foreground || Focus != previous.Focus) return true;
         int changed = 0;
         for (int i = 0; i < Sample.Length; i++)
         {
             int first = previous.Sample[i], second = Sample[i];
             int difference = Math.Abs((first >> 16 & 255) - (second >> 16 & 255))
                 + Math.Abs((first >> 8 & 255) - (second >> 8 & 255)) + Math.Abs((first & 255) - (second & 255));
-            if (difference >= 64 && ++changed >= 3) return true;
+            if (difference >= 52 && ++changed >= 3) return true;
         }
         return false;
     }
@@ -75,11 +97,17 @@ internal sealed class DesktopFrame : IDisposable
     internal string Encode()
     {
         using (var stream = new MemoryStream())
-        using (var parameters = new EncoderParameters(1))
         {
-            parameters.Param[0] = new EncoderParameter(Encoder.Quality, 85L);
-            bitmap.Save(stream, Jpeg, parameters);
-            return "data:image/jpeg;base64," + Convert.ToBase64String(stream.ToArray());
+            if (lossless) bitmap.Save(stream, ImageFormat.Png);
+            else
+            {
+                using (var parameters = new EncoderParameters(1))
+                {
+                    parameters.Param[0] = new EncoderParameter(Encoder.Quality, 92L);
+                    bitmap.Save(stream, Jpeg, parameters);
+                }
+            }
+            return (lossless ? "data:image/png;base64," : "data:image/jpeg;base64,") + Convert.ToBase64String(stream.ToArray());
         }
     }
 

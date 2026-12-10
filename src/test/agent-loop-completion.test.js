@@ -201,6 +201,41 @@ test("Agent sends a bundled skill body after load_skill and summarizes the load 
     assert.ok(requestText(f.requests[2]).includes("Previously loaded."));
 });
 
+test("a native desktop stop replaces the in-flight model request and the Agent completes the turn", async () => {
+    const f = fixture([outputResponse("Stale desktop reply"), outputResponse("Continued without desktop access")]);
+    const { context, chat } = f;
+    let authorize, notifyStop;
+    context.document.getElementById("computer-use-entry-btn").addEventListener = (_name, fn) => { authorize = fn; };
+    context.document.getElementById("attach-plus-btn").toggleAttribute = () => {};
+    context.closeAttachMenu = () => {};
+    context.openAnimatedModal = () => {};
+    context.electronAPI.computerUse = {
+        available: async () => true, authorize: async () => "grant", begin: async () => true,
+        onStop: fn => { notifyStop = fn; }
+    };
+    context.electronAPI.executeAgentTool = async () => ({
+        success: true, dataUrl: "data:image/png;base64,AA==", observation: { frame_id: "frame", width: 20, height: 20 }
+    });
+    vm.runInContext(fs.readFileSync(path.join(projectRoot, "renderer", "agent-computer-use.js"), "utf8"), context);
+    context.AgentComputerUse.sync(chat);
+    await Promise.resolve();
+    const click = authorize({ isTrusted: true });
+    context.resolveAgentComputerUseConfirm(true);
+    await click;
+    const fetch = context.fetchEndpointWithFallback;
+    context.fetchEndpointWithFallback = async (...args) => {
+        const response = await fetch(...args);
+        if (f.requests.length === 1) notifyStop({ id: "grant", reason: "escape" });
+        return response;
+    };
+    await f.run();
+    assert.equal(f.requests.length, 2);
+    assert.match(JSON.stringify(f.requests[0]), /data:image\/png/);
+    assert.doesNotMatch(JSON.stringify(f.requests[1]), /data:image\/png/);
+    assert.match(f.requests[1].messages[0].content, /The user stopped Computer Use/);
+    assert.deepEqual(f.finalAnswers().map(message => message.content), ["Continued without desktop access"]);
+});
+
 test("all backend HTTP failures retry six times and report each status in the transcript", async () => {
     const statuses = [400, 404, 401, 403, 429, 500];
     const f = fixture([...statuses.map(status => ({ ok: false, status })), outputResponse("后端恢复后的完整答复。")]);

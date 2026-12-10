@@ -110,6 +110,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
             available: () => ipcRenderer.invoke("computer-use:available"),
             authorize: chatId => ipcRenderer.invoke("computer-use:authorize", chatId),
             begin: (chatId, id) => ipcRenderer.invoke("computer-use:begin", chatId, id),
+            finish: (chatId, id) => ipcRenderer.invoke("computer-use:finish", chatId, id),
             revoke: chatId => ipcRenderer.invoke("computer-use:revoke", chatId),
             onStop: callback => {
                 const listener = (_event, value) => callback(value);

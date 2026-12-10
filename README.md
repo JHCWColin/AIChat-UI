@@ -54,9 +54,9 @@ If the model sends plain text mid-task and is mistaken for having finished, clic
 
 ### Computer Use
 
-On Windows 10 version 2004 or later, choose a model and API endpoint that accept images. Open **+ → Computer Use** in an Agent chat and allow access for that conversation once. The model receives a screenshot at the start of each task and an updated view after desktop input. It can click, type, and control apps without per-action prompts. The on-screen indicator stays visible while access is enabled.
+On Windows 10 version 2004 or later, choose a model and API endpoint that accept images. Open **+ → Computer Use** in an Agent chat and allow access for that conversation once. The model receives a screenshot at the start of each task, can bring open applications forward, and receives an updated view after desktop input. The desktop indicator appears during computer operations and fades after six idle seconds.
 
-Press **Esc**, click **Esc to stop** in the desktop indicator, turn off **Computer Use**, or switch chats to revoke desktop access. Screenshots are sent to the configured model and kept in memory during the session. Running `npm run test:computer-use` on an interactive Windows desktop exercises the real controller against a local test window.
+Press **Esc** during the task or click **Esc to stop** in the indicator to revoke desktop access. The Agent receives the reason and can continue the task without desktop controls. Turning off **Computer Use** or switching chats also revokes access. Screenshots are sent to the configured model and held in memory for the current task. The unit tests cover timing and pixel mapping in a headless environment. Running `npm run test:computer-use` on an interactive Windows desktop exercises the real controller against a local test window.
 
 ## 2. Aqueous Cloud Storage
 
@@ -173,9 +173,9 @@ Developer: JHCWColin
 
 ### 操控电脑
 
-在 Windows 10 2004 或更新版本上，选择支持图片输入的模型和 API 接口，在 Agent 对话的「**+ → 操控电脑**」中为整个会话授权一次。任务开始时模型会收到截图，执行桌面操作后会看到更新的画面。Agent 可以直接点击、输入和操作应用，无需逐步确认。授权期间，屏幕顶部会持续显示操控状态。
+在 Windows 10 2004 或更新版本上，选择支持图片输入的模型和 API 接口，在 Agent 对话的「**+ → 操控电脑**」中为整个会话授权一次。任务开始时模型会收到截图，可以将已打开的应用置于前台，桌面操作后会看到更新的画面。桌面提示在操控期间显示，空闲六秒后淡出。
 
-按 **Esc**、点击顶部提示中的「**Esc to stop**」、关闭菜单中的「**操控电脑**」或切换会话，都可以撤销桌面权限。截图会发送给所选模型，并仅在本次会话的内存中保留。在交互式 Windows 桌面上运行 `npm run test:computer-use` 可用本地测试窗口验证实际操作。
+任务中可按 **Esc** 或点击桌面提示中的「**Esc to stop**」撤销桌面权限。Agent 会收到停止提示，并可继续任务中无需桌面操作的部分。关闭菜单中的「**操控电脑**」或切换会话也会撤销授权。截图发送给所选模型，AIUI 仅在当前任务内存中保留。淡出和坐标映射可通过无头单测验证，在交互式 Windows 桌面上可运行 `npm run test:computer-use` 验证实际操作。
 
 # 二、Aqueous Cloud（溶液云）云端存储
 
