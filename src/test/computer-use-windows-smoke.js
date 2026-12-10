@@ -1,0 +1,291 @@
+"use strict";
+
+// Requires the interactive Windows desktop. The test model listens on loopback.
+const assert = require("node:assert/strict");
+const { execFileSync, spawn } = require("node:child_process");
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const readline = require("node:readline");
+const { app, BrowserWindow, nativeImage, screen } = require("electron");
+
+if (process.platform !== "win32") {
+    console.log("Computer Use desktop test requires Windows.");
+    app.exit(0);
+} else {
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), "aiui-computer-use-"));
+    const workspace = path.join(profile, "workspace");
+    fs.mkdirSync(workspace);
+    fs.writeFileSync(path.join(profile, "agent-workspaces.json"), JSON.stringify({ desktop: workspace }));
+    app.setPath("userData", profile);
+    app.disableHardwareAcceleration();
+    require("../main/main");
+
+    const turns = [];
+    const model = http.createServer(async (request, response) => {
+        response.setHeader("access-control-allow-origin", "*");
+        response.setHeader("access-control-allow-headers", "*");
+        response.setHeader("access-control-allow-methods", "POST, OPTIONS");
+        if (request.method === "OPTIONS") { response.writeHead(204).end(); return; }
+        const buffers = [];
+        for await (const chunk of request) buffers.push(chunk);
+        const body = JSON.parse(Buffer.concat(buffers));
+        turns.push({ body, reply(text) {
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ status: "completed", output: [{
+                type: "message", role: "assistant", content: [{ type: "output_text", text }]
+            }] }));
+        } });
+    });
+    model.listen(0, "127.0.0.1");
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    async function until(check, label) {
+        const deadline = Date.now() + 14000;
+        do {
+            const value = await check();
+            if (value) return value;
+            await delay(60);
+        } while (Date.now() < deadline);
+        throw new Error("Timed out waiting for " + label);
+    }
+
+    function startFixture() {
+        const framework = path.join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319");
+        const exe = path.join(profile, "DesktopFixture.exe");
+        execFileSync(path.join(framework, "csc.exe"), ["/nologo", "/codepage:65001", "/platform:x64", `/out:${exe}`,
+            "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll", "/r:System.Web.Extensions.dll",
+            path.join(__dirname, "computer-use-desktop-fixture.cs"),
+            path.join(__dirname, "../native/computer-use/Win32.cs")], { windowsHide: true, stdio: "inherit" });
+        const child = spawn(exe, { windowsHide: true, stdio: ["pipe", "pipe", "inherit"] });
+        const lines = readline.createInterface({ input: child.stdout });
+        return {
+            send(action, extra) {
+                return new Promise((resolve, reject) => {
+                    lines.once("line", line => {
+                        const value = JSON.parse(line);
+                        if (value?.error) reject(new Error(value.error));
+                        else resolve(value);
+                    });
+                    child.stdin.write(JSON.stringify({ action, ...extra }) + "\n");
+                });
+            },
+            close() { child.stdin.end(); }
+        };
+    }
+
+    const operation = args => JSON.stringify({ tool_call: { name: "computer_use", arguments: args } });
+    const prompt = "Computer Use for this Agent task";
+    const suffix = turn => turn.body.input.at(-1).content;
+    const marker = "Latest Computer Use observation\n";
+    function observation(turn) {
+        const parts = suffix(turn);
+        assert.equal(parts.filter(part => part.type === "input_image").length, 1);
+        assert.equal(parts[0].text.split(prompt).length, 2, "the request has one Computer Use instruction");
+        const metadata = JSON.parse(parts[0].text.split(marker)[1]);
+        assert.match(parts[1].image_url, /^data:image\/jpeg;base64,/);
+        return { ...metadata, image: nativeImage.createFromDataURL(parts[1].image_url) };
+    }
+
+    let fixture;
+    let phase = "startup";
+    const watchdog = setTimeout(() => {
+        console.error("Computer Use smoke test timed out at", phase);
+        fixture?.close();
+        app.exit(1);
+    }, 120000);
+    app.whenReady().then(async () => {
+        try {
+            const win = await until(() => BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith("/index.html")), "main window");
+            const evaluate = (fn, ...args) => win.webContents.executeJavaScript(`(${fn})(...${JSON.stringify(args)})`);
+            await until(() => evaluate(() => Boolean(window.AgentComputerUse && window.sendMessage)), "Computer Use UI");
+            assert.equal(await evaluate(() => getComputedStyle(document.getElementById("computer-use-entry-btn")).display), "none");
+            assert.equal(await evaluate(() => window.electronAPI.computerUse.available()), true);
+            await until(() => model.address(), "test model listener");
+            await evaluate((url, workspace) => {
+                localStorage.setItem("api_key", "desktop-smoke");
+                localStorage.setItem("base_url", url);
+                localStorage.setItem("request_endpoint", "/responses");
+                localStorage.setItem("auto_update", "false");
+                I18N.setLocale("en");
+                window.electronAPI.computerUse.onStop(value => { window.smokeStopReason = value.reason; });
+                chats.unshift({ id: "desktop", title: "Desktop test", agentEnabled: true, agentWorkspace: workspace,
+                    agentSystemPrompt: "Preserve the existing system prompt.", messages: [], agentAutoCompactionPromptShown: true });
+                switchChat("desktop");
+            }, `http://127.0.0.1:${model.address().port}`, workspace);
+
+            fixture = startFixture();
+            let round = 0;
+            const next = () => { const index = round++; return until(() => turns[index], "model request " + index); };
+            const send = text => evaluate(value => { document.getElementById("user-input").value = value; void sendMessage(); }, text);
+            const waitForAgent = () => until(() => evaluate(() => !window.isAgentTaskRunning()), "Agent completion");
+            const button = (pid, name, click = true) => until(() => fixture.send("button", { pid, name, click }), "native button " + name);
+            async function authorize() {
+                await fixture.send("hide");
+                win.show();
+                win.focus();
+                await until(() => win.isFocused(), "focused AIUI window");
+                await evaluate(() => {
+                    window.smokeClick = null;
+                    document.getElementById("computer-use-entry-btn").addEventListener("click", event => {
+                        window.smokeClick = { trusted: event.isTrusted };
+                    }, { once: true });
+                });
+                const point = await until(() => evaluate(() => {
+                    const menu = document.getElementById("attach-menu");
+                    if (!menu.classList.contains("visible")) { toggleAttachMenu(); return null; }
+                    const button = document.getElementById("computer-use-entry-btn");
+                    if (button.disabled) return null;
+                    const rect = button.getBoundingClientRect();
+                    const x = Math.floor(rect.x + 25), y = Math.floor(rect.y + rect.height / 2);
+                    if (button.contains(document.elementFromPoint(x, y))) return { x, y };
+                    button.scrollIntoView({ block: "nearest" });
+                    return null;
+                }), "visible Computer Use menu item");
+                const origin = win.getContentBounds();
+                const zoom = win.webContents.getZoomFactor();
+                await fixture.send("click_at", screen.dipToScreenPoint({
+                    x: origin.x + Math.round(point.x * zoom), y: origin.y + Math.round(point.y * zoom)
+                }));
+                await until(() => evaluate(() => window.smokeClick?.trusted), "trusted menu click");
+                await button(process.pid, "Allow for this task");
+                await until(() => evaluate(() => document.getElementById("computer-use-entry-btn").getAttribute("aria-pressed") === "true"), "grant");
+            }
+
+            async function startDesktop() {
+                await authorize();
+                await send("Operate the desktop test window");
+                const first = await next();
+                assert.equal(first.body.instructions, originalInstructions);
+                assert.match(suffix(first)[0].text, /Computer Use for this Agent task/);
+                await fixture.send("show");
+                first.reply(operation({ action: "observe" }));
+                const turn = await next();
+                assert.deepEqual(turn.body.input.slice(0, first.body.input.length - 1), first.body.input.slice(0, -1));
+                return turn;
+            }
+
+            phase = "disabled";
+            const forged = await evaluate(() => window.electronAPI.executeAgentTool({ chatId: "desktop", name: "computer_use",
+                computerUseId: "invalid", arguments: { action: "observe" } }));
+            assert.equal(forged.success, false);
+            await send("Try calling the ungranted tool");
+            const disabled = await next();
+            const originalInstructions = disabled.body.instructions;
+            assert.ok(!suffix(disabled)[0].text.includes(prompt));
+            disabled.reply(operation({ action: "observe" }));
+            const denied = await next();
+            assert.ok(denied.body.input.some(message => message.content.some(part => part.text?.includes("disabled for this task"))));
+            denied.reply("Disabled verified.");
+            await waitForAgent();
+
+            phase = "capture and desktop operations";
+            let turn = await startDesktop();
+            const firstFrame = observation(turn);
+            assert.equal(firstFrame.image.getSize().width, firstFrame.width);
+            const imageBytes = firstFrame.image.toBitmap();
+            for (const [x, y] of [[1, 1], [Math.floor(firstFrame.width / 2), 18], [100, 100]]) {
+                const index = (y * firstFrame.width + x) * 4;
+                assert.ok(Math.abs(imageBytes[index] - 122) < 12 && Math.abs(imageBytes[index + 1] - 64) < 12 &&
+                    Math.abs(imageBytes[index + 2] - 26) < 12,
+                `the screenshot exposes the test desktop beneath the overlay (${x},${y}: ${[...imageBytes.subarray(index, index + 4)]})`);
+            }
+            const point = (frame, x, y) => ({
+                x: Math.floor(x * frame.width / frame.physical_width),
+                y: Math.floor(y * frame.height / frame.physical_height)
+            });
+            const perform = async (action, args = () => ({}), confirmation) => {
+                phase = "desktop action " + action;
+                const toolResult = ({ body }) => body.input.flatMap(message => message.content)
+                    .filter(part => part.text?.startsWith("[Tool Result: computer_use]\n")).at(-1)?.text;
+                const frame = observation(turn);
+                turn.reply(operation({ action, frame_id: frame.frame_id, ...args(frame) }));
+                if (confirmation) {
+                    await until(async () => {
+                        const earlyReply = turns[round];
+                        if (earlyReply) throw new Error(toolResult(earlyReply) || "Agent returned before native confirmation.");
+                        return fixture.send("button", { pid: 0, name: confirmation, click: true });
+                    }, "native confirmation for " + action);
+                }
+                turn = await next();
+                const result = toolResult(turn).split("\n")[1];
+                if (confirmation === "跳过") {
+                    assert.match(result, /The user skipped/);
+                    assert.equal(observation(turn).frame_id, frame.frame_id);
+                } else {
+                    const parsed = JSON.parse(result);
+                    assert.equal(parsed.success, true, parsed.error);
+                    assert.notEqual(observation(turn).frame_id, frame.frame_id);
+                }
+            };
+            const allow = "允许此操作";
+            await perform("move", frame => point(frame, 150, 180));
+            const cursor = await fixture.send("state");
+            assert.ok(Math.abs(cursor.cursorX - cursor.x - 150) <= 2 && Math.abs(cursor.cursorY - cursor.y - 180) <= 2);
+            await perform("click", frame => point(frame, 150, 175), allow);
+            await perform("double_click", frame => point(frame, 200, 190), allow);
+            await perform("right_click", frame => point(frame, 230, 200), allow);
+            await perform("drag", frame => {
+                const to = point(frame, 420, 210);
+                return { ...point(frame, 220, 210), to_x: to.x, to_y: to.y };
+            }, allow);
+            await perform("click", frame => point(frame, 350, 310), allow);
+            await perform("press_key", () => ({ keys: "Ctrl+A" }), allow);
+            await perform("type_text", () => ({ text: "AIUI 中文 Ω🙂" }), allow);
+            await perform("type_text", () => ({ text: "skipped" }), "跳过");
+            await perform("scroll", frame => ({ ...point(frame, 350, 310), delta_y: 2 }));
+            const state = await fixture.send("state");
+            assert.equal(state.left, 4);
+            assert.equal(state.right, 1);
+            assert.equal(state.doubles, 1);
+            assert.ok(state.drag > 0 && state.scroll > 0);
+            assert.equal(state.text, "AIUI 中文 Ω🙂");
+            const colorChange = delay(450).then(() => fixture.send("color"));
+            await perform("wait_for_change", () => ({ timeout_ms: 3500 }));
+            await colorChange;
+            assert.ok(turn.body.input.some(message => message.content.some(part => part.text?.includes('"changed":true'))));
+            turn.reply("Verified physical desktop operations.");
+            await waitForAgent();
+            assert.equal(await evaluate(() => /data:image\/jpeg|Computer Use for this Agent task/.test(JSON.stringify(chats))), false);
+
+            phase = "Esc and queued inputs";
+            turn = await startDesktop();
+            const frame = observation(turn);
+            const click = operation({ action: "click", frame_id: frame.frame_id, ...point(frame, 125, 170) });
+            turn.reply(click + "\n" + click);
+            await until(() => evaluate(() => chats.find(chat => chat.id === "desktop").messages.slice(-2).every(item =>
+                item.toolName === "computer_use" && item.status === "running")), "queued desktop calls");
+            await fixture.send("escape");
+            await waitForAgent();
+            assert.equal((await fixture.send("state")).left, state.left);
+            assert.equal(await evaluate(() => window.smokeStopReason), "escape");
+
+            phase = "stop button";
+            turn = await startDesktop();
+            const stoppingFrame = observation(turn);
+            turn.reply(operation({ action: "click", frame_id: stoppingFrame.frame_id, ...point(stoppingFrame, 125, 170) }));
+            await button(0, "允许此操作", false);
+            await button(0, "停止");
+            await waitForAgent();
+            assert.equal(await evaluate(() => document.getElementById("computer-use-entry-btn").getAttribute("aria-pressed")), "false");
+            assert.equal(await evaluate(() => window.smokeStopReason), "stop_button");
+            assert.equal((await fixture.send("state")).left, state.left);
+
+            phase = "user pointer takeover";
+            await startDesktop();
+            await fixture.send("move");
+            await waitForAgent();
+            assert.equal(await evaluate(() => window.smokeStopReason), "human_input");
+            console.log("Computer Use passed with real Windows screenshots, input, confirmations, wait and emergency stops.");
+            app.exit(0);
+        } catch (error) {
+            console.error(phase, error);
+            app.exit(1);
+        } finally {
+            clearTimeout(watchdog);
+            fixture?.close();
+            model.closeAllConnections();
+            model.close();
+        }
+    });
+}

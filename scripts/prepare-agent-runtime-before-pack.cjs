@@ -9,5 +9,8 @@ module.exports = function prepareAgentRuntimeBeforePack({ electronPlatformName, 
         throw new Error(`The bundled Agent runtime needs a native build host for ${electronPlatformName}-${Arch[arch]}.`);
     }
     const script = electronPlatformName === "win32" ? "prepare-agent-runtime.cjs" : "prepare-agent-runtime-posix.cjs";
+    if (electronPlatformName === "win32") {
+        execFileSync(process.execPath, [path.join(__dirname, "build-computer-use.cjs")], { stdio: "inherit" });
+    }
     execFileSync(process.execPath, [path.join(__dirname, script)], { stdio: "inherit" });
 };

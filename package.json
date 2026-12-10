@@ -5,6 +5,7 @@
   "author": "JHCWColin",
   "main": "src/main/main.js",
   "scripts": {
+    "prestart": "node scripts/build-computer-use.cjs",
     "start": "electron .",
     "prebuild": "npm run build:tokenizer",
     "build": "electron-builder --win portable nsis",
@@ -15,6 +16,8 @@
     "test:gateway-ui": "electron src/test/gateway-electron-smoke.js",
     "test:tokenizer-ui": "electron src/test/tokenizer-rules-smoke.js",
     "test:agent-live": "electron src/test/agent-live-smoke.js",
+    "pretest:computer-use": "node scripts/build-computer-use.cjs",
+    "test:computer-use": "electron src/test/computer-use-windows-smoke.js",
     "test:agent-shell": "electron src/test/agent-shell-electron-smoke.js"
   },
   "devDependencies": {
@@ -48,6 +51,8 @@
       "!.claude/**",
       "!.github/**",
       "!.agent-runtime/**",
+      "!.computer-use/**",
+      "!src/native/**",
       "!dist/**",
       "!release/**",
       "!.workbuddy-ai/**",
@@ -78,6 +83,10 @@
         {
           "from": ".agent-runtime/win32-x64",
           "to": "agent-runtime"
+        },
+        {
+          "from": ".computer-use/AIUIComputerUse.exe",
+          "to": "computer-use/AIUIComputerUse.exe"
         }
       ],
       "target": [

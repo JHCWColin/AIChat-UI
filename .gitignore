@@ -26,6 +26,7 @@ Thumbs.db
 /任务.txt
 
 /.agent-runtime/
+/.computer-use/
 
 # WorkBuddy agent working notes (not shipped)
 .workbuddy/

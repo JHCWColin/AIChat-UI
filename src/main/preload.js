@@ -105,6 +105,19 @@ contextBridge.exposeInMainWorld("electronAPI", {
     addAgentAllowedCommand: (prefix) => ipcRenderer.invoke("agent:add-allowed-command", prefix),
     checkAgentCommand: (command) => ipcRenderer.invoke("agent:check-command", command),
     executeAgentTool: (request) => ipcRenderer.invoke("agent:execute-tool", request),
+    ...(process.platform === "win32" && process.isMainFrame ? {
+        computerUse: {
+            available: () => ipcRenderer.invoke("computer-use:available"),
+            authorize: chatId => ipcRenderer.invoke("computer-use:authorize", chatId),
+            begin: (chatId, id) => ipcRenderer.invoke("computer-use:begin", chatId, id),
+            revoke: chatId => ipcRenderer.invoke("computer-use:revoke", chatId),
+            onStop: callback => {
+                const listener = (_event, value) => callback(value);
+                ipcRenderer.on("computer-use:stopped", listener);
+                return () => ipcRenderer.removeListener("computer-use:stopped", listener);
+            }
+        }
+    } : {}),
     revealAgentArtifact: (chatId, artifact) => ipcRenderer.invoke("agent:reveal-artifact", chatId, artifact),
     previewAgentWrite: (chatId, path, content) => ipcRenderer.invoke("agent:preview-write", chatId, path, content),
     addUsageStatistics: (category, sample) => ipcRenderer.send("usage:add", category, sample),

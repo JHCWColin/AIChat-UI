@@ -45,6 +45,7 @@
         move_path: "folder-symlink",
         copy_path: "copy",
         view_image: "image",
+        computer_use: "mouse-pointer-2",
         deliver_file: "file-check",
         update_plan: "list-checks",
         _claude_insert_text: "file-pen-line",
@@ -1068,6 +1069,7 @@
             case "glob_files": return ["Finding files", "Matched", args.pattern];
             case "grep_files": return ["Searching files", "Searched for", args.pattern];
             case "view_image": return ["Viewing image", "Viewed", path];
+            case "computer_use": return ["操控电脑", "操控电脑", args.action];
             case "deliver_file": return ["Preparing deliverable", "Prepared deliverable", path];
             case "delete_path": return ["Deleting path", "Deleted", path];
             case "move_path": return ["Moving path", "Moved", args.from && `${args.from} → ${args.to || "?"}`];
@@ -1502,6 +1504,7 @@
     async function requestAgentModel(chat, model, signal, options) {
         const requestMetrics = window.AIUIRequestMetrics?.create();
         const { memoryAllowed, onText, onReasoning, onBackendProgress, onToolStream, claudeRoute } = options;
+        const computerUse = window.AgentComputerUse?.active(chat.id);
         const transport = window.AIUIMemoryTransport;
         const memoryEnabled = memoryAllowed && window.AIUIMemory?.isEnabled();
         const memoryTool = memoryEnabled && transport && window.AIUIMemory.getTool();
@@ -1513,7 +1516,7 @@
         const basePayload = {
             model,
             temperature: currentTemp,
-            messages: options.messages,
+            messages: window.AgentComputerUse?.decorateMessages(options.messages, chat.id) ?? options.messages,
             stream: true,
             __aiuiStructuredResponsesInput: true,
             __aiuiAgentPromptSuffix: true,
@@ -1528,7 +1531,8 @@
         appendLog("trace", I18N.t("Agent AI 请求 URL: {}{}", (getBaseURL()), (preferredEndpoint)));
         let fallbackRow;
         const { response, endpoint, requestBody, requestDecorated } = await fetchEndpointWithFallback(basePayload, preferredEndpoint, signal, {
-            redactDiagnostics: Boolean(memoryEnabled),
+            redactDiagnostics: Boolean(memoryEnabled || computerUse),
+            suppressBodyLog: computerUse,
             skipClaudeNative: claudeRoute?.nativeUnavailable === true,
             onClaudeNativeUnavailable: () => { if (claudeRoute) claudeRoute.nativeUnavailable = true; },
             ...(memoryTool ? {
@@ -1548,7 +1552,7 @@
         if (response.ok) completeAgentEndpointFallbackRow(fallbackRow, endpoint);
         else fallbackRow?.remove();
         lastPromptCacheDebug = logPromptCacheDebug(requestBody, lastPromptCacheDebug);
-        if (!memoryEnabled) appendLog("trace", I18N.t("Agent 请求体: {}", (JSON.stringify(requestBody))));
+        if (!memoryEnabled && !computerUse) appendLog("trace", I18N.t("Agent 请求体: {}", (JSON.stringify(requestBody))));
         if (!response.ok) {
             void response.body?.cancel?.().catch(() => {});
             throw new AgentBackendError("http", getAgentHttpErrorReason(response.status, response.statusText));
@@ -1556,7 +1560,7 @@
         appendLog("trace", I18N.t("Agent AI 接口响应状态: {} {}", (response.status), (response.statusText || "")));
         const memoryCollector = memoryTool && requestDecorated ? transport.createCollector(endpoint) : null;
         const debugStream = developerModeEnabled && (logLevel === "debug" || logLevel === "trace");
-        const traceStream = developerModeEnabled && logLevel === "trace" && !memoryEnabled;
+        const traceStream = developerModeEnabled && logLevel === "trace" && !memoryEnabled && !computerUse;
         const ndjsonStream = typeof isOllamaEndpoint === "function" && isOllamaEndpoint(endpoint);
         const splitTaggedThinking = isClaude && (endpoint === "/responses" || endpoint === "/chat/completions");
         let wireText = "";
@@ -1590,7 +1594,8 @@
             if (!payload.type && eventType) payload = { ...payload, type: eventType };
             const streamError = getStreamingErrorMessage(payload);
             if (streamError || payload.status === "failed") {
-                throw new AgentBackendError("provider_error", memoryEnabled ? "模型接口返回错误" : streamError || "模型接口返回失败状态");
+                throw new AgentBackendError("provider_error", memoryEnabled || computerUse
+                    ? "模型接口返回错误" : streamError || "模型接口返回失败状态");
             }
             const sequence = payload.sequence_number;
             // Relays can reuse one SSE id for a response, including identical
@@ -2184,7 +2189,7 @@
             role: "tool",
             name: call.name,
             toolName: call.name,
-            arguments: call.arguments || {},
+            arguments: call.name === "computer_use" ? { action: String(call.arguments?.action || "").slice(0, 40) } : (call.arguments || {}),
             status: "running",
             content: "",
             toolId: `${chat.id}-${Date.now()}-${agentToolSequence += 1}`
@@ -2208,6 +2213,10 @@
         }
         activeToolMessages.add(message);
         updateAgentToolMessageUI(message);
+        if (call.name === "computer_use") {
+            return window.AgentComputerUse?.execute(chat.id, call.arguments) ??
+                { success: false, error: "Computer Use is disabled for this task." };
+        }
         if (call.name === "update_plan") {
             return handleUpdatePlan(chat, call.arguments || {});
         }
@@ -2476,6 +2485,7 @@
      */
     async function executeAgentToolBatch(chat, items) {
         const execute = async item => {
+            if (agentStopRequested) return false;
             let result;
             try {
                 result = await resolveAgentToolResult(chat, item.call, item.message);
@@ -2771,6 +2781,7 @@
         const claudeRoute = { nativeUnavailable: false };
         const preview = createAgentTextPreview(model, retainedPlanProgress);
         try {
+            if (options.computerUseId) await window.AgentComputerUse?.begin(chat.id, options.computerUseId);
             while (!agentStopRequested) {
                 preview.clear();
                 const queued = consumeAgentMessages(chat);
@@ -2863,7 +2874,14 @@
                     if (segment.type === "text") appendSpokenAgentText(getAgentVisibleContent(segment.text), false, segment.commentary);
                     else pendingToolItems.push({ call: segment.call, message: prepareAgentToolMessage(chat, segment.call) });
                 }
-                if (!(await executeAgentToolBatch(chat, pendingToolItems)) || agentStopRequested) return;
+                if (!(await executeAgentToolBatch(chat, pendingToolItems)) || agentStopRequested) {
+                    for (const { message } of pendingToolItems) {
+                        if (message.toolName !== "computer_use" || message.status !== "running") continue;
+                        message.status = "interrupted";
+                        updateAgentToolMessageUI(message);
+                    }
+                    return;
+                }
                 if (badToolName) await requestAgentProtocolCorrection(chat, "", "invalid_tool_name");
             }
         } catch (error) {
@@ -2876,6 +2894,7 @@
                 persistAgentChats();
             }
         } finally {
+            if (options.computerUseId) await window.AgentComputerUse?.release(chat.id);
             if (agentStopRequested) preview.clear();
             autoRead?.finish(agentStopRequested);
             hideVoiceNotification();
@@ -2934,6 +2953,8 @@
             return reject("待处理消息已达上限，请等待 Agent 处理");
         }
         const queueText = () => {
+            if (window.AgentComputerUse?.active(chat.id)) window.interruptAgentComputerRequest();
+            void window.AgentComputerUse?.release(chat.id);
             queueAgentMessage(chat, text, [], true);
             if (!chat.messages.length) {
                 chat.title = text.slice(0, 20);
@@ -2964,6 +2985,7 @@
 
     function stopAgentTask() {
         agentStopRequested = true;
+        if (agentTaskChatId) void window.AgentComputerUse?.release(agentTaskChatId);
         cancelAgentWait?.();
         agentQuestionResolver?.({ success:true,cancelled:true,answers:{} });
         if (Array.isArray(window.queuedAgentMessages)) {
@@ -3067,6 +3089,7 @@
     window.isAgentTaskRunning = isAgentTaskRunning;
     window.persistAgentChats = persistAgentChats;
     window.stopAgentTask = stopAgentTask;
+    window.interruptAgentComputerRequest = () => agentModelController?.abort();
     window.enterAgentMode = enterAgentMode;
     window.updateAgentUIForChat = updateAgentUIForChat;
     window.ensureAgentWorkspaceAvailable = refreshAgentWorkspace;
@@ -3093,7 +3116,10 @@
         queueAgentMessage(chat, content, attachments);
         return true;
     };
-    window.buildAgentMessagesForContextEstimate = (chat, model) => buildAgentMessages(chat, { model, estimateOnly: true });
+    window.buildAgentMessagesForContextEstimate = async (chat, model) => {
+        const messages = await buildAgentMessages(chat, { model, estimateOnly: true });
+        return window.AgentComputerUse?.decorateMessages(messages, chat.id) ?? messages;
+    };
     window.submitGatewayAgentMessage = submitGatewayAgentMessage;
     window.getAgentStoredResult = key => agentResultStore.get(key);
     window.clearCloudAgentHistory = () => agentPlansByChat.clear();

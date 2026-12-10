@@ -9,6 +9,9 @@ body.theme-light { --detail-bg:rgba(240,240,245,.9); --detail-line:rgba(0,0,0,.1
 .native-select-source { display:none!important; }
 .choice-popover { position:fixed; z-index:160; width:min(340px,calc(100vw - 24px)); max-height:min(440px,75dvh); display:flex; flex-direction:column; padding:7px; opacity:0; transform:translateY(6px); visibility:hidden; pointer-events:none; transition:opacity .16s,transform .16s,visibility .16s; }
 .choice-popover:is(.open,.visible) { opacity:1; transform:translateY(0); visibility:visible; pointer-events:auto; }
+#attach-plus-btn[data-computer-use], #computer-use-entry-btn[aria-pressed="true"] { color:var(--accent-primary); }
+#computer-use-entry-btn .computer-use-check { margin-left:auto; visibility:hidden; }
+#computer-use-entry-btn[aria-pressed="true"] .computer-use-check { visibility:visible; }
 .choice-options { display:flex; flex-direction:column; gap:4px; overflow:auto; min-height:0; overscroll-behavior:contain; padding:4px 0; }
 .choice-options { scrollbar-width:none; -ms-overflow-style:none; }
 .choice-options::-webkit-scrollbar { display:none; width:0; height:0; }

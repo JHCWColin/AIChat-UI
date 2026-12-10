@@ -5,6 +5,7 @@ const { runtimeExecutablePaths } = require("../src/main/agent-runtime");
 
 module.exports = function verifyPackagedDependencies({ appOutDir, packager, electronPlatformName }) {
     const resources = packager.getResourcesDir(appOutDir);
+    if (electronPlatformName === "win32") fs.accessSync(path.join(resources, "computer-use", "AIUIComputerUse.exe"));
     const archive = path.join(resources, "app.asar");
     const files = new Set(asar.listPackage(archive).map(file => file.replaceAll("\\", "/")));
     const { dependencies = {} } = JSON.parse(asar.extractFile(archive, "package.json").toString("utf8"));

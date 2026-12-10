@@ -52,6 +52,12 @@ If the model sends plain text mid-task and is mistaken for having finished, clic
 > ### Why do this?
 > This is a compromise. A compromise for the serious behavior where an abnormal "task completion" keeps the Agent Loop from terminating and the Agent starts looping by outputting plain text. This problem was especially prominent during the old versions (V7–V10). We would rather manually press the button to continue the task than let our API balance be drained in meaningless loops.
 
+### Computer Use
+
+On Windows 10 version 2004 or later, choose a model that accepts images. Open **+ → Computer Use** in an Agent chat and grant access for the next local task. The model receives the current desktop screenshot when it uses the tool. The banner asks you to confirm clicks, drags, keystrokes, and typing.
+
+Press **Esc**, click **Stop (停止)** in the desktop banner, or turn off **Computer Use** in the menu to revoke desktop access. Screenshots are sent to the configured model and kept in memory during the task. Running `npm run test:computer-use` on an interactive Windows desktop exercises the real controller against a local test window.
+
 ## 2. Aqueous Cloud Storage
 
 <p align="center">
@@ -164,6 +170,12 @@ Developer: JHCWColin
 
 > ### 为什么这么做？
 > 这是妥协。针对不正常完成任务导致Agent Loop不终止，Agent输出纯文本开始循环的严重的行为妥协。这个问题在旧版本（V7-V10）期间尤为显著。我们宁愿希望手动按下继续任务的按钮，也不希望我们的API余额在无意义循环中耗尽。
+
+### 操控电脑
+
+在 Windows 10 2004 或更新版本上，选择支持图片输入的模型，在 Agent 对话的「**+ → 操控电脑**」中授权下一次本地任务。模型调用工具时会收到当前屏幕截图。点击、拖拽、按键和文字输入需要在桌面通知条上确认。
+
+按 **Esc**、点击通知条的「**停止**」或关闭菜单中的「**操控电脑**」，都可以撤销本次任务的桌面权限。截图会发送给所选模型，在 AIUI 中仅保留在本次任务的内存里。在交互式 Windows 桌面上运行 `npm run test:computer-use` 可用本地测试窗口验证实际操作。
 
 # 二、Aqueous Cloud（溶液云）云端存储
 

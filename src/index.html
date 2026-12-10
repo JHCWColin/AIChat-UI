@@ -3260,6 +3260,10 @@
                                 <button id="agent-entry-btn" onclick="enterAgentMode(); toggleAttachMenu();">
                                     <i data-lucide="bot" class="w-4 h-4"></i> <span data-i18n="进入Agent模式"></span>
                                 </button>
+                                <button id="computer-use-entry-btn" style="display:none;" aria-pressed="false">
+                                    <i data-lucide="mouse-pointer-2" class="w-4 h-4"></i> <span data-i18n="操控电脑"></span>
+                                    <i data-lucide="check" class="computer-use-check w-4 h-4" aria-hidden="true"></i>
+                                </button>
                             </div>
                             <textarea id="user-input" rows="1"
                                 data-i18n-placeholder="发送消息，或输入 / 使用命令" data-i18n-aria-label="消息"
@@ -6283,7 +6287,7 @@
                     window.AIUIEnhancements?.modelRequest();
                     const serializedBody = JSON.stringify(body);
                     let bodyLog;
-                    if (developerModeEnabled && recordLogsEnabled && logLevel === 'body') {
+                    if (!options.suppressBodyLog && developerModeEnabled && recordLogsEnabled && logLevel === 'body') {
                         const id = crypto.randomUUID();
                         bodyLog = { id, key: recordBodyLog({ id, type: 'request', time: Date.now(), body: serializedBody }) };
                     }
@@ -10121,8 +10125,9 @@
             updateCanvasPanelForChat(chat);
             renderChatHistory();
             saveChatsToStorage();
+            const computerUseId = window.AgentComputerUse?.selection(chat.id);
             await performAutomaticCompaction(chat);
-            if (chat.agentEnabled) await requestAgentLoop(model, chat);
+            if (chat.agentEnabled) await requestAgentLoop(model, chat, { computerUseId });
             else await requestAI(actualMessage, model, chat, attachmentsToSend);
         }
         function scrollChatToBottom() {
@@ -10426,6 +10431,7 @@
 
         function updateAttachMenuButtons() {
             const chat = activeChatId ? chats.find(c => c.id === activeChatId) : null;
+            window.AgentComputerUse?.sync(chat);
             const isAgentChat = Boolean(chat?.agentEnabled);
             const editBtn = document.getElementById('image-edit-btn');
             if (editBtn) {
@@ -11572,6 +11578,7 @@
     </script>
     <script src="renderer/context-estimator.js"></script>
     <script src="renderer/agent-activity.js"></script>
+    <script src="renderer/agent-computer-use.js"></script>
     <script src="renderer/agent-ui.js"></script>
     <script src="renderer/gateway-renderer.js"></script>
     <script src="renderer/context-token-service.js"></script>
