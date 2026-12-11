@@ -89,17 +89,18 @@ const desktopEnhancements = require('./desktop-enhancements').registerDesktopEnh
     app, BrowserWindow, ipcMain, Notification, getMainWindow: () => mainWindow, isMainSender,
     getRuntimeState: () => ({ ...rendererRuntimeState, audio: Boolean(audioSession), desktop: Boolean(audioSession?.mode === 'desktop') })
 });
-const agentComputerUse = require("./agent-computer-use").registerAgentComputerUse({
+const agentComputerUse = process.platform === "win32" ? require("./agent-computer-use").registerAgentComputerUse({
     app, ipcMain, getMainWindow: () => mainWindow,
+    getLocale: desktopEnhancements.getLocale,
     getWorkspace: chatId => getAgentWorkspaceStore().get(chatId)
-});
+}) : null;
 const cloudAccount = registerCloudAccount({
     getMainWindow: () => mainWindow,
     getAppearance: desktopEnhancements.getAppearance,
     getLocale: desktopEnhancements.getLocale,
     memoryStore: () => userMemoryStore ??= createDiskMemoryStore(app.getPath("userData")),
     clearBindings: async () => {
-        agentComputerUse.revoke(undefined, "workspace_removed");
+        agentComputerUse?.revoke(undefined, "workspace_removed");
         pendingAgentWorkspaceSelections.clear();
         await getAgentWorkspaceStore().clear();
     },
@@ -594,7 +595,7 @@ function showMainWindow() {
 function createMainWindow(show = true) {
     mainRendererReady = false;
     mainWindow = createWindow("index.html", { show });
-    agentComputerUse.bindWindow(mainWindow);
+    agentComputerUse?.bindWindow(mainWindow);
     agentGateway.bindMainWindow(mainWindow);
     mainWindow.on("close", (event) => {
         if (isQuitting) return;
@@ -1152,7 +1153,7 @@ ipcMain.handle("agent:get-workspace", async (event, chatId) => {
 
 ipcMain.handle("agent:remove-workspace", async (event, chatId) => {
     if (!isMainSender(event)) throw new Error("非法的 Agent 工作区请求");
-    agentComputerUse.revoke(chatId, "workspace_removed");
+    agentComputerUse?.revoke(chatId, "workspace_removed");
     return { removed: await getAgentWorkspaceStore().remove(chatId) };
 });
 
@@ -1237,7 +1238,8 @@ ipcMain.handle("agent:execute-tool", async (event, request) => {
     const source = request && typeof request === "object" ? request : {};
     const name = String(source.name || "");
     const args = source.arguments && typeof source.arguments === "object" ? source.arguments : {};
-    if (name === "computer_use") return agentComputerUse.execute(event, source);
+    if (name === "computer_use") return agentComputerUse?.execute(event, source) ??
+        { success: false, error: "Computer Use is only available on Windows." };
     if (name === "load_skill") return loadAgentSkill(args.name);
     if (name === "web_search") {
         const result = await runAgentWebSearch(args);
@@ -1574,7 +1576,7 @@ if (!gotTheLock) {
 
 app.on("before-quit", () => {
     isQuitting = true;
-    agentComputerUse.revoke();
+    agentComputerUse?.revoke();
     setAgentKeepAwake(false);
     agentGateway.dispose();
     clearDesktopShortcut();

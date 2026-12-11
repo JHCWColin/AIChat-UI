@@ -1069,7 +1069,7 @@
             case "glob_files": return ["Finding files", "Matched", args.pattern];
             case "grep_files": return ["Searching files", "Searched for", args.pattern];
             case "view_image": return ["Viewing image", "Viewed", path];
-            case "computer_use": return ["操控电脑", "操控电脑", args.action];
+            case "computer_use": return [I18N.t("操控电脑"), I18N.t("操控电脑"), args.action];
             case "deliver_file": return ["Preparing deliverable", "Prepared deliverable", path];
             case "delete_path": return ["Deleting path", "Deleted", path];
             case "move_path": return ["Moving path", "Moved", args.from && `${args.from} → ${args.to || "?"}`];

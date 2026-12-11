@@ -100,8 +100,9 @@ internal sealed class DesktopOverlay : IDisposable
         }
     }
 
-    internal const double IdleSeconds = 6;
+    internal const double IdleSeconds = 10;
     internal const double FadeSeconds = 0.42;
+    internal const int GlowWidth = 106;
     internal sealed class Activity
     {
         private double from, target, started, idleUntil;
@@ -167,12 +168,14 @@ internal sealed class DesktopOverlay : IDisposable
             banner.RoundBanner();
             banner.Opacity = 0;
             banner.Controls.Add(new Label {
-                Text = "AIUI is using your computer", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
+                Text = Environment.GetEnvironmentVariable("AIUI_COMPUTER_USE_BANNER") ?? "AIUI is using your computer",
+                AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
                 Font = new Font("Segoe UI", 11), ForeColor = Color.White,
                 Bounds = new Rectangle(Px(21), 0, width - Px(141), height)
             });
             var stop = new Label {
-                Text = "Esc to stop", TextAlign = ContentAlignment.MiddleCenter,
+                Text = Environment.GetEnvironmentVariable("AIUI_COMPUTER_USE_STOP") ?? "Esc to stop",
+                TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font("Segoe UI", 10, FontStyle.Bold), ForeColor = Color.FromArgb(209, 233, 255),
                 Cursor = Cursors.Hand, Bounds = new Rectangle(width - Px(117), 0, Px(103), height)
             };
@@ -180,7 +183,7 @@ internal sealed class DesktopOverlay : IDisposable
             banner.Controls.Add(stop);
             banner.ExcludeFromCapture();
 
-            int inset = Math.Max(1, Math.Min(Px(96), Math.Min(screen.Width, screen.Height) / 2));
+            int inset = Math.Max(1, Math.Min(Px(GlowWidth), Math.Min(screen.Width, screen.Height) / 2));
             surfaces.Add(new GlowSurface(new Rectangle(screen.Left, screen.Top, screen.Width, inset), screen, scale));
             surfaces.Add(new GlowSurface(new Rectangle(screen.Left, screen.Bottom - inset, screen.Width, inset), screen, scale));
             if (screen.Height > inset * 2)
@@ -203,8 +206,8 @@ internal sealed class DesktopOverlay : IDisposable
         {
             double d = (i + 0.5) / scale;
             // A broad continuous falloff and a soft highlight share the same surface.
-            double alpha = (0.46 * Math.Exp(-d * d / 1058) + 0.29 * Math.Exp(-d / 8))
-                * SmoothStep((96 - d) / 23);
+            double alpha = (0.51 * Math.Exp(-d * d / 1352) + 0.31 * Math.Exp(-d / 10))
+                * SmoothStep((GlowWidth - d) / 25);
             int a = (int)Math.Round(255 * alpha);
             ramp[i] = (a << 24) | ((37 * a / 255) << 16) | ((147 * a / 255) << 8) | a;
         }
@@ -261,7 +264,7 @@ internal sealed class DesktopOverlay : IDisposable
         double now = clock.Elapsed.TotalSeconds;
         double opacity = activity.OpacityAt(now);
         double breath = 0.5 - 0.5 * Math.Cos(now * (Math.PI * 2 / 4.2));
-        byte next = (byte)Math.Round(255 * opacity * (0.66 + 0.34 * breath));
+        byte next = (byte)Math.Round(255 * opacity * (0.72 + 0.28 * breath));
         if (next != glowOpacity)
         {
             foreach (var surface in surfaces) surface.SetOpacity(next);

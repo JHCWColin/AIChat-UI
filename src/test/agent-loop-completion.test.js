@@ -205,6 +205,9 @@ test("a native desktop stop replaces the in-flight model request and the Agent c
     const f = fixture([outputResponse("Stale desktop reply"), outputResponse("Continued without desktop access")]);
     const { context, chat } = f;
     let authorize, notifyStop;
+    context.I18N.label = String;
+    context.document.body.insertAdjacentHTML = () => {};
+    context.document.getElementById("agent-entry-btn").insertAdjacentHTML = () => {};
     context.document.getElementById("computer-use-entry-btn").addEventListener = (_name, fn) => { authorize = fn; };
     context.document.getElementById("attach-plus-btn").toggleAttribute = () => {};
     context.closeAttachMenu = () => {};

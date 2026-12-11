@@ -12,8 +12,9 @@ internal static class ComputerUseHeadless
     private static void Main()
     {
         var screen = new Rectangle(-2560, 160, 2560, 1440);
-        var top = new Rectangle(screen.Left, screen.Top, screen.Width, 144);
-        var left = new Rectangle(screen.Left, top.Bottom, 144, 1);
+        int glowWidth = (int)(DesktopOverlay.GlowWidth * 1.5f);
+        var top = new Rectangle(screen.Left, screen.Top, screen.Width, glowWidth);
+        var left = new Rectangle(screen.Left, top.Bottom, glowWidth, 1);
         var pixels = DesktopOverlay.RenderGlow(top, screen, 1.5f);
         var seam = DesktopOverlay.RenderGlow(left, screen, 1.5f);
         for (int x = 0; x < left.Width; x++)
@@ -34,13 +35,13 @@ internal static class ComputerUseHeadless
         activity.Begin(7);
         Require(activity.OpacityAt(8) == 1, "Continuous input must keep the overlay visible.");
         activity.End(9);
-        Require(activity.OpacityAt(14.9) == 1, "Idle grace should bridge input pauses.");
-        var fading = activity.OpacityAt(15.2);
+        Require(activity.OpacityAt(18.99) == 1, "Idle grace should bridge input pauses for ten seconds.");
+        var fading = activity.OpacityAt(19.2);
         Require(fading > 0 && fading < 1, "Idle overlay should fade smoothly.");
-        activity.Begin(15.2);
-        Require(activity.OpacityAt(15.2) == fading, "Activity should reverse the fade without a jump.");
-        activity.Fade(16);
-        Require(activity.OpacityAt(17) == 0, "Stop should remove the overlay.");
+        activity.Begin(19.2);
+        Require(activity.OpacityAt(19.2) == fading, "Activity should reverse the fade without a jump.");
+        activity.Fade(20);
+        Require(activity.OpacityAt(21) == 0, "Stop should remove the overlay.");
 
         Require(DesktopFrame.ImagePixelToDesktop(0, 1920, -2560, 2560) == -2560, "Negative desktop origins must map exactly.");
         Require(DesktopFrame.ImagePixelToDesktop(1919, 1920, -2560, 2560) == -1, "The final image pixel must stay inside the display.");

@@ -1,6 +1,6 @@
 {
   "name": "aiui",
-  "version": "11.2.1",
+  "version": "11.3.0",
   "description": "AIUI Desktop Application",
   "author": "JHCWColin",
   "main": "src/main/main.js",
@@ -106,6 +106,9 @@
       "icon": "src/assets/icons/favicon.ico"
     },
     "mac": {
+      "files": [
+        "!src/{main,renderer}/agent-computer-use.js"
+      ],
       "target": [
         {
           "target": "dmg",
@@ -128,6 +131,9 @@
       ]
     },
     "linux": {
+      "files": [
+        "!src/{main,renderer}/agent-computer-use.js"
+      ],
       "extraResources": [
         {
           "from": ".agent-runtime/linux-x64",

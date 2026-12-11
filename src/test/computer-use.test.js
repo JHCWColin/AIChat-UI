@@ -50,7 +50,9 @@ test("revoking a desktop tool adds a context notice and drops its screenshot whi
             },
             interruptAgentComputerRequest() { interrupted++; },
             stopAgentTask() { assert.fail("Revocation must not stop the Agent"); },
-            document: { getElementById(id) {
+            I18N: { label: String },
+            document: { body: { insertAdjacentHTML() {} }, getElementById(id) {
+                if (id === "agent-entry-btn") return { insertAdjacentHTML() {} };
                 if (id === "computer-use-entry-btn") return button;
                 if (id === "attach-plus-btn") return { toggleAttribute() {} };
                 return {};

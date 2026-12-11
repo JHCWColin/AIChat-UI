@@ -3288,10 +3288,6 @@
                                 <button id="agent-entry-btn" onclick="enterAgentMode(); toggleAttachMenu();">
                                     <i data-lucide="bot" class="w-4 h-4"></i> <span data-i18n="进入Agent模式"></span>
                                 </button>
-                                <button id="computer-use-entry-btn" style="display:none;" aria-pressed="false">
-                                    <i data-lucide="mouse-pointer-2" class="w-4 h-4"></i> <span data-i18n="操控电脑"></span>
-                                    <i data-lucide="check" class="computer-use-check w-4 h-4" aria-hidden="true"></i>
-                                </button>
                             </div>
                             <textarea id="user-input" rows="1"
                                 data-i18n-placeholder="发送消息，或输入 / 使用命令" data-i18n-aria-label="消息"
@@ -4412,19 +4408,6 @@
                     onclick="resolveAgentYoloWarning(false)" data-i18n="取消"></button>
                 <button type="button" class="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white text-sm"
                     onclick="resolveAgentYoloWarning(true)" data-i18n="仍然启用"></button>
-            </div>
-        </div>
-    </div>
-
-    <div id="agent-computer-use-modal" role="dialog" aria-modal="true" aria-labelledby="agent-computer-use-title">
-        <div>
-            <h3 id="agent-computer-use-title" class="text-base font-semibold text-center" data-i18n="允许 Agent 操控电脑？"></h3>
-            <p class="mt-3 text-sm leading-relaxed text-gray-300" data-i18n="本次会话的屏幕截图会发送给所选模型。Agent 可以直接点击、输入和操作应用，无需逐步确认。可随时按 Esc 或点击停止来结束操控。"></p>
-            <div class="flex justify-end gap-2 mt-5">
-                <button type="button" class="px-4 py-2 rounded-md border border-gray-600 text-sm"
-                    onclick="resolveAgentComputerUseConfirm(false)" data-i18n="取消"></button>
-                <button type="button" class="agent-computer-use-allow px-4 py-2 rounded-md text-sm"
-                    onclick="resolveAgentComputerUseConfirm(true)" data-i18n="允许本次会话"></button>
             </div>
         </div>
     </div>
@@ -11621,7 +11604,17 @@
     </script>
     <script src="renderer/context-estimator.js"></script>
     <script src="renderer/agent-activity.js"></script>
-    <script src="renderer/agent-computer-use.js"></script>
+    <script>
+        if (window.electronAPI?.computerUse) {
+            const computerUseScript = document.createElement('script');
+            computerUseScript.src = 'renderer/agent-computer-use.js';
+            computerUseScript.addEventListener('load', () => {
+                updateAttachMenuButtons();
+                lucide.createIcons();
+            }, { once: true });
+            document.head.appendChild(computerUseScript);
+        }
+    </script>
     <script src="renderer/agent-ui.js"></script>
     <script src="renderer/gateway-renderer.js"></script>
     <script src="renderer/context-token-service.js"></script>

@@ -2,6 +2,25 @@
     const api = window.electronAPI?.computerUse;
     if (!api) return;
 
+    document.getElementById("agent-entry-btn").insertAdjacentHTML("afterend", `
+        <button type="button" id="computer-use-entry-btn" style="display:none;" aria-pressed="false">
+            <i data-lucide="mouse-pointer-2" class="w-4 h-4"></i> ${I18N.label("操控电脑")}
+            <i data-lucide="check" class="computer-use-check w-4 h-4" aria-hidden="true"></i>
+        </button>`);
+    document.body.insertAdjacentHTML("beforeend", `
+        <div id="agent-computer-use-modal" role="dialog" aria-modal="true" aria-labelledby="agent-computer-use-title">
+            <div>
+                <h3 id="agent-computer-use-title" class="text-base font-semibold text-center">${I18N.label("允许 Agent 操控电脑？")}</h3>
+                <p class="mt-3 text-sm leading-relaxed text-gray-300">${I18N.label("本次会话的屏幕截图会发送给所选模型。Agent 可以直接点击、输入和操作应用，无需逐步确认。可随时按 Esc 或点击停止来结束操控。")}</p>
+                <div class="flex justify-end gap-2 mt-5">
+                    <button type="button" class="px-4 py-2 rounded-md border border-gray-600 text-sm"
+                        onclick="resolveAgentComputerUseConfirm(false)">${I18N.label("取消")}</button>
+                    <button type="button" class="agent-computer-use-allow px-4 py-2 rounded-md text-sm"
+                        onclick="resolveAgentComputerUseConfirm(true)">${I18N.label("允许本次会话")}</button>
+                </div>
+            </div>
+        </div>`);
+
     const toggle = document.getElementById("computer-use-entry-btn");
     const menu = document.getElementById("attach-plus-btn");
     const actions = new Set(["observe", "list_windows", "activate_window", "zoom", "move", "click",

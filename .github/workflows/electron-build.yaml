@@ -192,6 +192,8 @@ jobs:
           rsync -av \
             --exclude='main' \
             --exclude='test' \
+            --exclude='/native/' \
+            --exclude='/renderer/agent-computer-use.js' \
             src/ www/
           sed -i "s/id=\"app-version\">—/id=\"app-version\">V${APP_VERSION}/" www/index.html
 
@@ -351,6 +353,8 @@ jobs:
           rsync -av \
             --exclude='main' \
             --exclude='test' \
+            --exclude='/native/' \
+            --exclude='/renderer/agent-computer-use.js' \
             src/ www/
           sed -i '' "s/id=\"app-version\">—/id=\"app-version\">V${APP_VERSION}/" www/index.html
 

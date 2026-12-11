@@ -1,4 +1,5 @@
 const { spawn } = require("node:child_process");
+const { translate } = require("../renderer/i18n");
 const { randomUUID } = require("node:crypto");
 const { existsSync } = require("node:fs");
 const os = require("node:os");
@@ -29,9 +30,14 @@ class DesktopController {
     #closed = false;
     #exit;
 
-    constructor(executable, owner, onStop) {
+    constructor(executable, owner, locale, onStop) {
         this.#child = spawn(executable, [owner.getNativeWindowHandle().readBigInt64LE().toString()], {
-            windowsHide: true, stdio: ["pipe", "pipe", "pipe"]
+            windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
+            env: {
+                ...process.env,
+                AIUI_COMPUTER_USE_BANNER: translate(locale, "AIUI 正在操控你的电脑"),
+                AIUI_COMPUTER_USE_STOP: translate(locale, "按 Esc 停止")
+            }
         });
         const fail = reason => {
             if (this.#closed) return;
@@ -88,7 +94,7 @@ class DesktopController {
     }
 }
 
-function registerAgentComputerUse({ app, ipcMain, getMainWindow, getWorkspace }) {
+function registerAgentComputerUse({ app, ipcMain, getMainWindow, getWorkspace, getLocale }) {
     const supported = process.platform === "win32" && process.arch === "x64" && Number(os.release().split(".")[2]) >= 19041;
     const executable = app.isPackaged
         ? path.join(process.resourcesPath, "computer-use", "AIUIComputerUse.exe")
@@ -185,7 +191,7 @@ function registerAgentComputerUse({ app, ipcMain, getMainWindow, getWorkspace })
                     if (operation.action !== "observe") return rejected("Start Computer Use with observe.");
                     await controllerExit;
                     if (grant !== current) return rejected("Computer Use authorization has been revoked.");
-                    current.controller = new DesktopController(executable, getMainWindow(), reason => {
+                    current.controller = new DesktopController(executable, getMainWindow(), getLocale(), reason => {
                         if (grant === current) revoke(current.chatId, reason);
                     });
                 }
