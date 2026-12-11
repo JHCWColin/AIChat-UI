@@ -52,6 +52,8 @@
       "!.github/**",
       "!.agent-runtime/**",
       "!.computer-use/**",
+      "!src/main/agent-computer-use.js",
+      "!src/renderer/agent-computer-use.js",
       "!src/native/**",
       "!dist/**",
       "!release/**",
@@ -79,6 +81,18 @@
       "!任务.txt"
     ],
     "win": {
+      "files": [
+        {
+          "from": "src/main",
+          "to": "src/main",
+          "filter": ["agent-computer-use.js"]
+        },
+        {
+          "from": "src/renderer",
+          "to": "src/renderer",
+          "filter": ["agent-computer-use.js"]
+        }
+      ],
       "extraResources": [
         {
           "from": ".agent-runtime/win32-x64",
@@ -106,9 +120,6 @@
       "icon": "src/assets/icons/favicon.ico"
     },
     "mac": {
-      "files": [
-        "!src/{main,renderer}/agent-computer-use.js"
-      ],
       "target": [
         {
           "target": "dmg",
@@ -131,9 +142,6 @@
       ]
     },
     "linux": {
-      "files": [
-        "!src/{main,renderer}/agent-computer-use.js"
-      ],
       "extraResources": [
         {
           "from": ".agent-runtime/linux-x64",
