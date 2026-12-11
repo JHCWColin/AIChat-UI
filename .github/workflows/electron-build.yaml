@@ -90,7 +90,7 @@ jobs:
           case "${{ matrix.target }}" in
             win32-x64) npx electron-builder --win portable nsis --x64 --publish never ;;
             darwin-arm64) npx electron-builder --mac dmg zip --arm64 --publish never ;;
-            linux-x64) npx electron-builder --linux AppImage --x64 --publish never ;;
+            linux-x64) npx electron-builder --linux AppImage deb --x64 --publish never ;;
           esac
 
       - name: Verify Agent runtime in Windows NSIS installer
@@ -127,6 +127,26 @@ jobs:
           APPDIR="$PWD/squashfs-root" APPIMAGE="$appimage" OWD="$project" \
             xvfb-run -a node "$project/scripts/verify-release-agent-runtime.cjs" "$PWD/squashfs-root/AppRun" "$PWD/squashfs-root/resources"
 
+      - name: Verify Linux Debian package contents
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          package="dist/AIUI-${version}.deb"
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          test "$(dpkg-deb -f "$package" Version)" = "$version"
+          scratch="$(mktemp -d)"
+          dpkg-deb -x "$package" "$scratch"
+          test -x "$scratch/opt/AIUI/aiui"
+          node -e '
+            const path = require("node:path");
+            require("./scripts/verify-packaged-dependencies.cjs")({
+              appOutDir: process.argv[1],
+              packager: { getResourcesDir: dir => path.join(dir, "resources") },
+              electronPlatformName: "linux"
+            });
+          ' "$scratch/opt/AIUI"
+
       - name: Verify Agent runtime in macOS DMG and ZIP
         if: runner.os == 'macOS'
         shell: bash
@@ -153,6 +173,7 @@ jobs:
             dist/*.zip
             dist/*.dmg
             dist/*.AppImage
+            dist/*.deb
             dist/*.blockmap
             dist/latest*.yml
 
@@ -495,7 +516,7 @@ jobs:
           version="${version%-release}"
           cd release-verified
           for file in "AIUI${version}-Portable.exe" "AIUI${version}-Setup.exe" \
-            "AIUI-${version}-arm64.dmg" "AIUI-${version}-arm64-mac.zip" "AIUI-${version}.AppImage" \
+            "AIUI-${version}-arm64.dmg" "AIUI-${version}-arm64-mac.zip" "AIUI-${version}.AppImage" "AIUI-${version}.deb" \
             "AIChatUI-${version}-android.apk" "AIChatUI-${version}-ios-simulator.zip" \
             latest.yml latest-mac.yml latest-linux.yml; do
             test -s "$file"

@@ -2,6 +2,7 @@
   "name": "aiui",
   "version": "11.3.0",
   "description": "AIUI Desktop Application",
+  "homepage": "https://github.com/JHCWColin/AIChat-UI",
   "author": "JHCWColin",
   "main": "src/main/main.js",
   "scripts": {
@@ -154,11 +155,20 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "category": "Utility",
       "icon": "src/assets/icons/icon.png",
       "artifactName": "AIUI-${version}.${ext}"
+    },
+    "deb": {
+      "maintainer": "JHCWColin <jhcwcolin@gmail.com>"
     },
     "portable": {
       "artifactName": "AIUI${version}-Portable.exe"
