@@ -1,8 +1,10 @@
 # 模型推理参数与 Token 计算
 
-V11.0.0-beta.8 随包提供 Models.dev 目录快照，覆盖 GPT、Claude、Grok、DeepSeek、GLM、Kimi、Qwen、Gemini 和混元。运行 `node scripts/update-model-catalog.cjs` 可重新下载并生成 `src/renderer/model-catalog.js`。目录中的模型 ID 对应各提供商的上下文窗口、输入上限、推理档位和预算。
+V11.3.1 随包提供 Models.dev 目录快照，覆盖 GPT、Claude、Grok、DeepSeek、GLM、Kimi、Qwen、Gemini 和混元。运行 `node scripts/update-model-catalog.cjs` 可重新下载并生成 `src/renderer/model-catalog.js`。目录中的模型 ID 对应各提供商的上下文窗口、输入上限、推理档位和预算。
 
 `src/renderer/model-capabilities.js` 根据模型和 API 地址选择对应的协议。例如，智谱 GLM-5.3 支持 low、high、max，默认 max。GLM-5.2 也允许关闭推理。Kimi K3 同样默认 max，使用顶层 `reasoning_effort`。Qwen 支持的思考开关、预算或档位取决于型号。OpenRouter 使用其统一的 `reasoning` 参数。
+
+GPT-6.3 Astra（`gpt-6.3-astra`）的上下文窗口为 1,050,000 tokens，输入上限为 922,000，输出上限为 128,000。除常规推理档位外，可选择 `persistent`，也兼容已保存的 `persistant` 拼写。该模式需服务端支持。按 [OpenAI Responses 协议](https://github.com/openai/openai-node/blob/master/src/resources/shared.ts)，请求指定 `reasoning.experimental.persistent.deadline` 为 `24h`，启用托管的 `clock` 工具，省略 `reasoning.effort`。直连 api.openai.com 时会为此选项切换到 Responses。第三方 Chat Completions 兼容接口按 `reasoning_effort=persistent` 传递，OpenRouter 按其目录提供档位。24 小时是服务端单轮预算上限，实际运行仍受网络、应用和服务端限制。
 
 切换模型时恢复该模型已保存的合法设置，或采用该模型的默认档位。目录和厂商资料缺少默认档位时，界面显示 Automatic，由接口决定。支持自定义推理预算的型号也可输入额度。目录覆盖公开资料中的模型，私有代理的别名和实际限额以代理配置为准。
 

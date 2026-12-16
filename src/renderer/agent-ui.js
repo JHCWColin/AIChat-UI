@@ -54,22 +54,6 @@
         web_search: "search",
         browse_web: "globe"
     };
-    // Tools that only read state can run concurrently; anything that mutates the
-    // workspace, the shell, or the UI must stay in strict sequential order.
-    const READ_ONLY_TOOLS = new Set([
-        "load_skill",
-        "read_file_range",
-        "list_dir",
-        "glob_files",
-        "grep_files",
-        "view_image",
-        "deliver_file",
-        "web_search",
-        "browse_web",
-        "read_process_output",
-        "list_processes"
-    ]);
-
     let agentTaskChatId = null;
     let agentTaskPreparing = false;
     let agentModelController = null;
@@ -116,7 +100,8 @@
         window.queuedAgentMessages.push({ chatId: String(chat.id), content, attachments,
             ...(gateway ? { gatewayChatId: String(chat.id) } : {}) });
         placeAgentTaskFooter();
-        scrollChatToBottom();
+        if (!gateway && window.chatScroll) window.chatScroll.sent(queuedMessageRows.get(window.queuedAgentMessages.at(-1)));
+        else scrollChatToBottom();
         if (getAgentMessageInsertion() === "interrupt") agentModelController?.abort();
     }
 
@@ -494,6 +479,7 @@
     }
 
     function revealAgentCard(card, focusTarget) {
+        if (window.chatScroll?.following === false) return;
         focusTarget?.focus({ preventScroll: true });
         const wrapper = document.getElementById("messages-wrapper");
         card.scrollIntoView({ block: card.offsetHeight > wrapper.clientHeight ? "start" : "nearest", behavior: "instant" });
@@ -2482,13 +2468,7 @@
         updateAgentToolMessageUI(message);
     }
 
-    /**
-     * Runs a group of already-rendered tool calls from one model response. Read-only
-     * calls are dispatched concurrently because they cannot interfere with each
-     * other; any mutating call runs alone, in order, and drains the pending read
-     * batch first so "later calls see earlier effects" still holds.
-     */
-    async function executeAgentToolBatch(chat, items, desktopFrameId) {
+    async function executeAgentToolBatch(chat, items, desktopFrameId, hasOtherCalls) {
         if (window.AgentComputerUse?.active(chat.id) &&
             items.length > 1 && items.some(item => item.call.name === "computer_use")) {
             for (const { call, message } of items) {
@@ -2511,23 +2491,7 @@
             await finalizeAgentToolResult(chat, item.call, item.message, result);
             return !agentStopRequested;
         };
-        let pendingReads = [];
-        const flushReads = async () => {
-            if (!pendingReads.length) return true;
-            const batch = pendingReads;
-            pendingReads = [];
-            const outcomes = await Promise.all(batch.map(execute));
-            return outcomes.every(Boolean);
-        };
-        for (const item of items) {
-            if (READ_ONLY_TOOLS.has(item.call.name)) {
-                pendingReads.push(item);
-                continue;
-            }
-            if (!(await flushReads())) return false;
-            if (!(await execute(item))) return false;
-        }
-        return flushReads();
+        return AgentProtocol.runToolBatch(items, execute, hasOtherCalls);
     }
 
     function handleUpdatePlan(chat, args) {
@@ -2815,7 +2779,8 @@
                 const parseOptions = {
                     enhanced: localStorage.getItem('developer_mode') === 'true' && localStorage.getItem('enhanced_tool_parser') === 'true'
                 };
-                result.text = stripRetiredToolCalls(stripAgentMemoryProtocol(result.text, parseOptions));
+                const originalText = result.text;
+                result.text = stripRetiredToolCalls(stripAgentMemoryProtocol(originalText, parseOptions));
                 completeAgentThinking(chat, model, thinkingRow, result);
                 const nativeMemoryCalls = result.memoryCalls.filter(isAgentMemoryCall);
                 const rawParsed = parseAgentModelReply(result, parseOptions);
@@ -2891,9 +2856,12 @@
                     if (segment.type === "text") appendSpokenAgentText(getAgentVisibleContent(segment.text), false, segment.commentary);
                     else pendingToolItems.push({ call: segment.call, message: prepareAgentToolMessage(chat, segment.call) });
                 }
-                if (!(await executeAgentToolBatch(chat, pendingToolItems, result.desktopFrameId)) || agentStopRequested) {
+                // Memory writes are deferred until the final answer, but still make this a mixed turn.
+                const hasOtherCalls = nativeMemoryCalls.length > 0 || badToolName || result.text !== originalText
+                    || result.toolCalls.some(isAgentMemoryCall) || rawParsed.calls.length !== pendingToolItems.length;
+                if (!(await executeAgentToolBatch(chat, pendingToolItems, result.desktopFrameId, hasOtherCalls)) || agentStopRequested) {
                     for (const { message } of pendingToolItems) {
-                        if (message.toolName !== "computer_use" || message.status !== "running") continue;
+                        if (message.status !== "running") continue;
                         message.status = "interrupted";
                         updateAgentToolMessageUI(message);
                     }

@@ -43,6 +43,7 @@
     }
     function reasoningLabel(value) {
         if (value === 'default') return 'Automatic';
+        if (value === 'persistent') return I18N.t('持续推理（persistent）');
         return `${capabilities.label(value)}${value === selectedCapability.default ? ' (default)' : ''}`;
     }
     function syncModel() {
@@ -50,7 +51,7 @@
         const model = $('model-select').value;
         const next = modelCapability(model);
         if (model !== selectedModel || next.route !== selectedCapability.route) {
-            const saved = savedReasoning()[model];
+            const saved = capabilities.normalizeDepth(savedReasoning()[model]);
             reasoningValue = capabilities.accepts(next,saved) ? saved : next.default;
             selectedModel = model;
         }
@@ -196,7 +197,8 @@
         function syncMode() { syncCommandMode(); }
         new MutationObserver(syncMode).observe(mode,{ attributes:true,subtree:true,childList:true });
         mode.addEventListener('change',() => setTimeout(syncMode,0));
-        const saved = savedReasoning()[select.value]; if (capabilities.accepts(selectedCapability,saved)) reasoningValue = saved;
+        const saved = capabilities.normalizeDepth(savedReasoning()[select.value]);
+        if (capabilities.accepts(selectedCapability,saved)) reasoningValue = saved;
         syncModel(); syncMode();
     }
     function syncCommandMode() {
@@ -422,7 +424,7 @@
         // Process state changes outside model requests (background completion).
         setInterval(() => { if (!preferences && document.body.classList.contains('agent-info-open')) renderSidebar(); },1200);
     }
-    function addSetting(section,id,label,type,value,description) {
+    function addSetting(section,id,label,type,value,description,beforeId) {
         const row = document.createElement('div'); row.className = 'flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700';
         const copy = document.createElement('div'); copy.className = 'flex flex-col pr-3 min-w-0';
         const title = document.createElement('label'); title.htmlFor = id; title.className = 'text-sm font-medium text-gray-200'; title.textContent = label;
@@ -447,7 +449,8 @@
             input.addEventListener('change',normalize);
             stepper.append(stepButton(-1,'minus'),input,stepButton(1,'plus')); row.append(stepper);
         }
-        $(section).append(row); return input;
+        $(section).insertBefore(row, beforeId ? $(beforeId) : null);
+        return input;
     }
     function appearance() {
         const accent = getComputedStyle(document.body).getPropertyValue('--accent-strong').trim();
@@ -477,6 +480,86 @@
         const transcript = $('messages-wrapper');
         const button = $('scroll-to-bottom');
         let pendingFrame = false;
+        // Only deliberate navigation to the end or a new send resumes following.
+        let following = true;
+        let lastTop = transcript.scrollTop;
+        let anchor = null;
+        let flight = 0;
+
+        // Fill only the unused part of this turn. A pseudo-element keeps the
+        // Agent footer and the transcript's real last child in their usual places.
+        function reserveReplySpace() {
+            if (!anchor) return;
+            if (!anchor.isConnected) {
+                const rows = transcript.querySelectorAll('.user-message-row');
+                anchor = rows[rows.length - 1];
+                if (flight) anchor?.classList.add('sending-message');
+            }
+            if (!anchor) return transcript.style.removeProperty('--reply-space');
+            const style = getComputedStyle(transcript);
+            let last = transcript.lastElementChild;
+            while (last && !last.offsetHeight) last = last.previousElementSibling;
+            const used = last ? last.offsetTop + last.offsetHeight - anchor.offsetTop : 0;
+            const room = transcript.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - used;
+            transcript.style.setProperty('--reply-space', Math.max(0, Math.floor(room)) + 'px');
+        }
+        function stopFlight() {
+            cancelAnimationFrame(flight);
+            flight = 0;
+            anchor?.classList.remove('sending-message');
+            transcript.style.removeProperty('--send-offset');
+        }
+        function pause() {
+            stopFlight();
+            following = false;
+            // Cancel any pending native smooth scroll before the wheel moves.
+            transcript.scrollTo({ top:transcript.scrollTop, behavior:'instant' });
+        }
+        function reset() {
+            stopFlight();
+            following = true;
+            anchor = null;
+            transcript.style.removeProperty('--reply-space');
+            lastTop = transcript.scrollTop;
+        }
+        function sent(row) {
+            if (!row) return;
+            reset();
+            if (localStorage.getItem('send_animation') === 'false') return scrollChatToBottom();
+            following = false;
+            anchor = row;
+            reserveReplySpace();
+            const top = row.offsetTop - parseFloat(getComputedStyle(transcript).paddingTop);
+            const distance = Math.max(0, transcript.clientHeight - row.offsetHeight - 48);
+            const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const start = performance.now();
+            row.classList.add('sending-message');
+            function advance(now) {
+                const progress = reduced ? 1 : Math.min(1, Math.max(0, now - start) / 420);
+                const position = top - distance * (1 - progress) ** 3;
+                // In a short conversation there is no history to scroll through.
+                transcript.style.setProperty('--send-offset', Math.max(0, -position) + 'px');
+                transcript.scrollTop = Math.max(0, position);
+                lastTop = transcript.scrollTop;
+                if (progress < 1) flight = requestAnimationFrame(advance);
+                else stopFlight();
+            }
+            advance(start);
+        }
+        function beforeRender(sameChat) {
+            if (!sameChat) reset();
+            if (following) return () => {
+                lastTop = transcript.scrollTop;
+                scrollChatToBottom();
+            };
+            const top = transcript.scrollTop;
+            return () => {
+                reserveReplySpace();
+                transcript.scrollTop = top;
+                lastTop = transcript.scrollTop;
+            };
+        }
+        window.chatScroll = { sent, beforeRender, get following() { return following; } };
         function updateButton() {
             const hasMoreBelow = transcript.clientHeight > 0 &&
                 transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop > 2;
@@ -492,7 +575,10 @@
                 updateButton();
             });
         }
-        const sizes = new ResizeObserver(scheduleUpdate);
+        const sizes = new ResizeObserver(() => {
+            reserveReplySpace();
+            scheduleUpdate();
+        });
         sizes.observe(transcript);
         for (const child of transcript.children) sizes.observe(child);
         new MutationObserver(records => {
@@ -502,17 +588,35 @@
             }
             scheduleUpdate();
         }).observe(transcript,{ childList:true });
-        transcript.addEventListener('scroll',scheduleUpdate,{ passive:true });
-        button.addEventListener('click',scrollChatToBottom);
+        transcript.addEventListener('scroll', () => {
+            const top = transcript.scrollTop;
+            const remaining = transcript.scrollHeight - transcript.clientHeight - top;
+            if (top < lastTop && remaining > 2) pause();
+            if (!flight && top > lastTop && remaining <= 2) following = true;
+            lastTop = top;
+            scheduleUpdate();
+        }, { passive:true });
+        transcript.addEventListener('wheel', event => {
+            if (event.deltaY < 0 && transcript.scrollTop > 0) pause();
+        }, { passive:true });
+        transcript.addEventListener('touchstart', () => {
+            if (flight) pause();
+        }, { passive:true });
+        transcript.addEventListener('keydown', event => {
+            if (['ArrowUp', 'PageUp', 'Home'].includes(event.key) && event.target === transcript) pause();
+        });
+        button.addEventListener('click', () => {
+            reset();
+            scrollChatToBottom();
+        });
         scheduleUpdate();
     }
     function initializeSettings() {
-        addSetting('section-ai-chat','input-max-lines','输入框最大行数','number',Number(localStorage.getItem('input_max_lines')) || 6,'超过此行数后在输入框内滚动。');
-        $('section-ai-chat').append($('clear-chat-history-card'));
-        addSetting('section-agent','agent-native-notifications','任务完成或需要回答时发送系统通知','checkbox',localStorage.getItem('agent_native_notifications') !== 'false','仅在主窗口未激活时通知，并播放系统通知音效。');
+        addSetting('section-ai-chat','input-max-lines','输入框最大行数','number',Number(localStorage.getItem('input_max_lines')) || 6,'超过此行数后在输入框内滚动。','stream-text-fade-card');
+        addSetting('section-agent','agent-native-notifications','任务完成或需要回答时发送系统通知','checkbox',localStorage.getItem('agent_native_notifications') !== 'false','仅在主窗口未激活时通知，并播放系统通知音效。','agent-command-additions-card');
         const keepAwake = addSetting('section-agent', 'agent-keep-awake', '运行时使系统保持唤醒', 'checkbox',
             localStorage.getItem('agent_keep_awake') !== 'false',
-            'AIUI 打开时防止电脑因闲置而休眠，让计划任务可以继续运行。显示器仍可关闭，合上笔记本电脑屏幕仍会使电脑休眠。');
+            'AIUI 打开时防止电脑因闲置而休眠，让计划任务可以继续运行。显示器仍可关闭，合上笔记本电脑屏幕仍会使电脑休眠。', 'agent-command-additions-card');
         if (!preferences) window.electronAPI?.setAgentKeepAwake?.(keepAwake.checked);
         addSetting('developer-options','enhanced-tool-parser','增强的工具调用解析','checkbox',localStorage.getItem('enhanced_tool_parser') === 'true','兼容 Dot / Liquid 平台的特殊工具标记，默认关闭。');
         const immediateSettings = {

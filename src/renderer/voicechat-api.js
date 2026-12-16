@@ -313,7 +313,7 @@
         const SUPPORTED_ENDPOINTS = ['/responses', '/chat/completions', '/v1/messages', '/gemini', '/ollama'];
         const nativeEndpoint = endpoint => endpoint === '/gemini' || endpoint === '/ollama';
         const messagesEndpoint = '/v1/messages';
-        const preferredEndpoint = options.endpoint === '/messages' ? messagesEndpoint
+        const configuredEndpoint = options.endpoint === '/messages' ? messagesEndpoint
             : SUPPORTED_ENDPOINTS.includes(options.endpoint) ? options.endpoint : '/responses';
         const protocol = globalThis.AgentProtocol;
         const memory = window.AIUIMemory;
@@ -330,6 +330,8 @@
                     : [{ role: 'system', content: memoryContext }, ...messages]
             } : basePayload;
         const baseUrl = String(options.baseUrl || '').replace(/\/+$/, '');
+        const preferredEndpoint = window.AIUIModelCapabilities?.preferredEndpoint?.(
+            payload.model, baseUrl, configuredEndpoint, options.reasoningDepth) ?? configuredEndpoint;
         const send = (endpoint, body, signal = options.signal) => {
             const headers = {
                 'Content-Type': 'application/json',
@@ -361,7 +363,7 @@
         async function request(endpoint, signal) {
             const build = structuredInput => {
                 const body = buildPayload(payload, endpoint, { structuredInput });
-                const mapped = window.AIUIModelCapabilities?.map(body, payload.model, endpoint, options.reasoningDepth) ?? body;
+                const mapped = window.AIUIModelCapabilities?.map(body, payload.model, endpoint, options.reasoningDepth, baseUrl) ?? body;
                 if (endpoint === '/chat/completions' && mapped.stream && window.AIUIRequestMetrics) {
                     mapped.stream_options = { ...mapped.stream_options, include_usage: true };
                 }

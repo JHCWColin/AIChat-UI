@@ -255,6 +255,8 @@ app.whenReady().then(async () => {
         const prefs = await until(() => BrowserWindow.getAllWindows().find(win => /preferences=1/.test(win.webContents.getURL())),'modal preferences');
         await until(() => evaluate(prefs,"Boolean(document.getElementById('input-max-lines'))"),'preference controls');
         assert.equal(await evaluate(prefs,"document.getElementById('agent-auto-scroll') === null"),true);
+        assert.equal(await evaluate(prefs,"document.getElementById('stream-text-fade-card').nextElementSibling.querySelector('input').id"),'send-animation');
+        assert.equal(await evaluate(prefs,"document.getElementById('send-animation').checked"),true);
         assert.equal(await evaluate(prefs,"[...document.querySelectorAll('.settings-sidebar nav button')].every(button=>Boolean(button.querySelector('svg.lucide')))"),true);
         assert.equal(await evaluate(prefs,"document.getElementById('api-settings-actions').getClientRects().length"),0);
         assert.equal(await evaluate(prefs,"document.querySelector('input[name=auto-summary-interval]:checked').value"),'0');
@@ -644,21 +646,22 @@ app.whenReady().then(async () => {
         const scrollToHistory = () => evaluate(main,"document.getElementById('messages-wrapper').scrollTo({ top:0, behavior:'instant' })");
         await scrollToHistory();
         await evaluate(main,`(() => {
-            localStorage.setItem('agent_auto_scroll','false');
+            localStorage.setItem('send_animation','false');
             document.getElementById('user-input').value = '发送 Agent 任务后自动滚动到底部';
             window.testAutoScrollLoop = sendMessage();
         })()`);
         await until(() => evaluate(main,"document.querySelector('.agent-round-summary.running')?.textContent === 'Thinking'"),'new Agent task appears');
-        await waitForTranscriptBottom(main,'sending an Agent prompt follows the transcript with the legacy setting disabled');
+        await waitForTranscriptBottom(main,'sending an Agent prompt follows the transcript with send animation disabled');
         await scrollToHistory();
+        await until(() => evaluate(main,'!chatScroll.following'),'scrolling up pauses automatic following');
         releaseLaterResponse();
         laterResponseGate = null;
         await evaluate(main,'window.testAutoScrollLoop');
-        await waitForTranscriptBottom(main,'the final Agent reply brings the viewport back to the bottom');
-        await scrollToHistory();
+        const scrollTop = "document.getElementById('messages-wrapper').scrollTop";
+        assert.equal(await evaluate(main,scrollTop),0);
         await evaluate(main,"renderMessages(chats.find(chat=>chat.id===activeChatId).messages)");
-        await waitForTranscriptBottom(main,'rebuilding the Agent transcript follows the latest content');
-        await scrollToHistory();
+        await sleep(350);
+        assert.equal(await evaluate(main,scrollTop),0);
         const aboveBottom = await until(async () => {
             const state = await transcriptBottomState(main);
             return state.opacity === 1 && state;

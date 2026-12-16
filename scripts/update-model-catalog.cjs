@@ -26,7 +26,7 @@ async function main() {
             const options = (model.reasoning_options || []).flatMap(option => {
                 if (option.type === 'toggle') return [['toggle']];
                 if (option.type === 'effort' && Array.isArray(option.values)) {
-                    return [['effort', ...option.values.filter(value => /^(none|minimal|low|medium|high|xhigh|max)$/.test(value))]];
+                    return [['effort', ...option.values.filter(value => /^(none|minimal|low|medium|high|xhigh|max|persistent)$/.test(value))]];
                 }
                 if (option.type === 'budget_tokens') return [['budget', positive(option.min), positive(option.max)]];
                 return [];

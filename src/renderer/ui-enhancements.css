@@ -185,7 +185,10 @@ body.theme-light {
     min-height:0;
     position:relative;
 }
-#chat-column #messages-wrapper { padding-inline:var(--conversation-gutter); }
+#chat-column #messages-wrapper { position:relative; padding-inline:var(--conversation-gutter); }
+#messages-wrapper::after { content:""; display:block; height:var(--reply-space,0); }
+#messages-wrapper > .sending-message,
+#messages-wrapper > .sending-message ~ * { translate:0 var(--send-offset,0); }
 #messages-wrapper.has-more-below {
     mask-image:linear-gradient(to bottom,#000 calc(100% - 44px),transparent);
 }

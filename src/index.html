@@ -3327,6 +3327,7 @@
                             </div>
                             <div class="model-selector-container flex items-center gap-2">
                                 <select id="model-select" onchange="onModelSelectionChange()">
+                                    <option value="gpt-6.3-astra">gpt-6.3-astra</option>
                                     <option value="gpt-6.2-astra">gpt-6.2-astra</option>
                                     <option value="gpt-6.2-sol" selected>gpt-6.2-sol</option>
                                     <option value="gpt-6.1-sol">gpt-6.1-sol</option>
@@ -3369,9 +3370,11 @@
 
                                     <option value="deepseek-v4-pro">deepseek-v4-pro</option>
                                     <option value="deepseek-flash">deepseek-flash</option>
+                                    <option value="deepseek-v4.1-flash-1214">deepseek-v4.1-flash-1214</option>
                                     <option value="deepseek-v4.1-flash">deepseek-v4.1-flash</option>
 
                                     <option value="qwen4-max">qwen4-max</option>
+                                    <option value="qwen4-35b-a3b">qwen4-35b-a3b</option>
                                     <option value="qwen4-max-preview">qwen4-max-preview</option>
                                     <option value="qwen3.8-max">qwen3.8-max</option>
                                     <option value="qwen3.8-flash">qwen3.8-flash</option>
@@ -3379,6 +3382,7 @@
                                     <option value="qwen3.7-plus">qwen3.7-plus</option>
                                     <option value="qwen3.7-flash">qwen3.7-flash</option>
 
+                                    <option value="glm-5.4">glm-5.4</option>
                                     <option value="glm-5.3">glm-5.3</option>
                                     <option value="glm-5.3-flash">glm-5.3-flash</option>
                                     <option value="glm-5.2">glm-5.2</option>
@@ -3527,16 +3531,22 @@
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="messages-square" class="w-[18px] h-[18px]" aria-hidden="true"></i><span data-i18n="AI对话设置"></span>
                     </h3>
-                    <div class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <div class="min-w-0">
-                            <label class="block text-sm font-medium text-gray-200" for="stream-text-fade" data-i18n="逐词淡入"></label>
-                            <p class="text-xs text-gray-500 mt-1 leading-relaxed" data-i18n="接收回复时，让新出现的文字淡入。"></p>
+                    <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                    <div>
+                        <label class="block text-sm font-medium mb-2 text-gray-300" data-i18n="全局提示词 (System Prompt)"></label>
+                        <textarea id="sys-prompt"
+                            class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"
+                            rows="4"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="回复随机性 (Temperature)"></label>
+                        <div class="flex gap-2">
+                            <button class="temp-btn rounded-xl" data-temp="0.2" onclick="setTemp(0.2, this)" data-i18n="严谨"></button>
+                            <button class="temp-btn rounded-xl" data-temp="0.7" onclick="setTemp(0.7, this)" data-i18n="均衡"></button>
+                            <button class="temp-btn rounded-xl" data-temp="1.2"
+                                onclick="setTemp(1.2, this)" data-i18n="创意性"></button>
                         </div>
-                        <label class="cloud-toggle shrink-0">
-                            <input type="checkbox" id="stream-text-fade" data-i18n-aria-label="逐词淡入" checked
-                                onchange="localStorage.setItem('stream_text_fade', String(this.checked)); refreshStreamTextFade()">
-                            <span class="slider"></span>
-                        </label>
+                    </div>
                     </div>
                     <div class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex items-center justify-between gap-4">
@@ -3554,23 +3564,6 @@
                             <p id="memory-list-empty" class="text-xs text-gray-500" data-i18n="暂无记忆"></p>
                             <ul id="memory-list" tabindex="0" aria-labelledby="memory-list-heading" class="text-gray-300 text-sm hidden"></ul>
                         </div>
-                    </div>
-                    <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                    <div>
-                        <label class="block text-sm font-medium mb-2 text-gray-300" data-i18n="全局提示词 (System Prompt)"></label>
-                        <textarea id="sys-prompt"
-                            class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"
-                            rows="4"></textarea>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="回复随机性 (Temperature)"></label>
-                        <div class="flex gap-2">
-                            <button class="temp-btn rounded-xl" data-temp="0.2" onclick="setTemp(0.2, this)" data-i18n="严谨"></button>
-                            <button class="temp-btn rounded-xl" data-temp="0.7" onclick="setTemp(0.7, this)" data-i18n="均衡"></button>
-                            <button class="temp-btn rounded-xl" data-temp="1.2"
-                                onclick="setTemp(1.2, this)" data-i18n="创意性"></button>
-                        </div>
-                    </div>
                     </div>
                     <div id="context-compaction-card" class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div>
@@ -3614,6 +3607,28 @@
                             <p class="text-[11px] text-gray-500 mt-2" data-i18n="建议选择价格较低、响应较快的模型。"></p>
                         </div>
                     </div>
+                    <div id="stream-text-fade-card" class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div class="min-w-0">
+                            <label class="block text-sm font-medium text-gray-200" for="stream-text-fade" data-i18n="逐词淡入"></label>
+                            <p class="text-xs text-gray-500 mt-1 leading-relaxed" data-i18n="接收回复时，让新出现的文字淡入。"></p>
+                        </div>
+                        <label class="cloud-toggle shrink-0">
+                            <input type="checkbox" id="stream-text-fade" data-i18n-aria-label="逐词淡入" checked
+                                onchange="localStorage.setItem('stream_text_fade', String(this.checked)); refreshStreamTextFade()">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div class="min-w-0">
+                            <label class="block text-sm font-medium text-gray-200" for="send-animation" data-i18n="类似ChatGPT的送信动画"></label>
+                            <p class="text-xs text-gray-500 mt-1 leading-relaxed" data-i18n="发送后将消息上移，为回复留出空间。回复时保持阅读位置。"></p>
+                        </div>
+                        <label class="cloud-toggle shrink-0">
+                            <input type="checkbox" id="send-animation" data-i18n-aria-label="类似ChatGPT的送信动画" checked
+                                onchange="localStorage.setItem('send_animation', String(this.checked))">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
                     <div id="clear-chat-history-card" class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <p class="text-xs text-gray-500" data-i18n="删除此设备上的全部会话。已登录时，删除也会同步到当前账号。"></p>
                         <button id="clear-chat-history" type="button" class="log-action shrink-0 text-red-500" onclick="requestClearChatHistory()" data-i18n="清空所有聊天记录"></button>
@@ -3647,6 +3662,21 @@
                         </div>
                     </div>
                     <div>
+                        <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="字体大小"></label>
+                        <div class="grid grid-cols-5 gap-2">
+                            <button class="font-btn rounded-xl" data-size="small"
+                                onclick="setFontSize('small', this)" data-i18n="小"></button>
+                            <button class="font-btn rounded-xl" data-size="medium"
+                                onclick="setFontSize('medium', this)" data-i18n="中"></button>
+                            <button class="font-btn rounded-xl" data-size="large"
+                                onclick="setFontSize('large', this)" data-i18n="大"></button>
+                            <button class="font-btn rounded-xl" data-size="extra-large"
+                                onclick="setFontSize('extra-large', this)" data-i18n="特大"></button>
+                            <button class="font-btn rounded-xl" data-size="huge"
+                                onclick="setFontSize('huge', this)" data-i18n="巨大"></button>
+                        </div>
+                    </div>
+                    <div>
                         <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="强调色"></label>
                         <div class="accent-color-grid">
                             <button class="accent-color-btn rounded-xl" data-accent="green"
@@ -3671,21 +3701,32 @@
                             </button>
                         </div>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="字体大小"></label>
-                        <div class="grid grid-cols-5 gap-2">
-                            <button class="font-btn rounded-xl" data-size="small"
-                                onclick="setFontSize('small', this)" data-i18n="小"></button>
-                            <button class="font-btn rounded-xl" data-size="medium"
-                                onclick="setFontSize('medium', this)" data-i18n="中"></button>
-                            <button class="font-btn rounded-xl" data-size="large"
-                                onclick="setFontSize('large', this)" data-i18n="大"></button>
-                            <button class="font-btn rounded-xl" data-size="extra-large"
-                                onclick="setFontSize('extra-large', this)" data-i18n="特大"></button>
-                            <button class="font-btn rounded-xl" data-size="huge"
-                                onclick="setFontSize('huge', this)" data-i18n="巨大"></button>
-                        </div>
                     </div>
+                    <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div>
+                            <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="页面布局"></label>
+                            <div class="flex gap-2">
+                                <button class="layout-btn rounded-xl" data-layout="classic"
+                                    onclick="setLayoutMode('classic', this)" data-i18n="经典"></button>
+                                <button class="layout-btn rounded-xl" data-layout="split"
+                                    onclick="setLayoutMode('split', this)" data-i18n="分栏"></button>
+                            </div>
+                            <p class="text-[11px] text-gray-500 mt-2">
+                                <strong data-i18n="经典"></strong><span data-i18n="：输入框横跨底部，Canvas与对话并排。"></span><br>
+                                <strong data-i18n="分栏"></strong><span data-i18n="：输入框仅在左侧对话区下方，右侧Canvas编辑器延伸至底部。"></span>
+                            </p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="代码大小 (Canvas)"></label>
+                            <div class="flex gap-2">
+                                <button class="code-size-btn rounded-xl" data-size="small"
+                                    onclick="setCanvasFontSize('small', this)" data-i18n="小"></button>
+                                <button class="code-size-btn rounded-xl" data-size="medium"
+                                    onclick="setCanvasFontSize('medium', this)" data-i18n="中"></button>
+                                <button class="code-size-btn rounded-xl" data-size="large"
+                                    onclick="setCanvasFontSize('large', this)" data-i18n="大"></button>
+                            </div>
+                        </div>
                     </div>
                     <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                     <div>
@@ -3748,32 +3789,6 @@
                         </div>
                     </div>
                     </div>
-                    <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <div>
-                            <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="页面布局"></label>
-                            <div class="flex gap-2">
-                                <button class="layout-btn rounded-xl" data-layout="classic"
-                                    onclick="setLayoutMode('classic', this)" data-i18n="经典"></button>
-                                <button class="layout-btn rounded-xl" data-layout="split"
-                                    onclick="setLayoutMode('split', this)" data-i18n="分栏"></button>
-                            </div>
-                            <p class="text-[11px] text-gray-500 mt-2">
-                                <strong data-i18n="经典"></strong><span data-i18n="：输入框横跨底部，Canvas与对话并排。"></span><br>
-                                <strong data-i18n="分栏"></strong><span data-i18n="：输入框仅在左侧对话区下方，右侧Canvas编辑器延伸至底部。"></span>
-                            </p>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="代码大小 (Canvas)"></label>
-                            <div class="flex gap-2">
-                                <button class="code-size-btn rounded-xl" data-size="small"
-                                    onclick="setCanvasFontSize('small', this)" data-i18n="小"></button>
-                                <button class="code-size-btn rounded-xl" data-size="medium"
-                                    onclick="setCanvasFontSize('medium', this)" data-i18n="中"></button>
-                                <button class="code-size-btn rounded-xl" data-size="large"
-                                    onclick="setCanvasFontSize('large', this)" data-i18n="大"></button>
-                            </div>
-                        </div>
-                    </div>
                 </div>
                 <div id="section-api" class="settings-content-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
@@ -3802,6 +3817,12 @@
                     </div>
                     <div class="space-y-3">
                         <div id="api-connection-card" class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                            <div>
+                                <label class="block text-sm font-medium mb-2 text-gray-300">Base URL</label>
+                                <input type="text" id="base-url-input"
+                                    class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"
+                                    placeholder="https://api.vveai.com/v1">
+                            </div>
                             <div>
                                 <label class="block text-sm font-medium mb-2 text-gray-300">API Key</label>
                                 <input type="password" id="api-key-input"
@@ -3833,19 +3854,6 @@
                                             class="mt-1 block break-all text-[10px] font-mono text-gray-500">sk-*****</span>
                                     </button>
                                 </div -->
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium mb-2 text-gray-300">Base URL</label>
-                                <input type="text" id="base-url-input"
-                                    class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"
-                                    placeholder="https://api.vveai.com/v1">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium mb-2 text-gray-300"><span data-i18n="最大 Token 限制"></span> <span
-                                        class="text-gray-500" data-i18n="(0=不限制)"></span></label>
-                                <input type="number" id="max-tokens-input" min="0" step="1000" value="0"
-                                    class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"
-                                    placeholder="0">
                             </div>
                         </div>
                         <div id="api-endpoint-card" class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
@@ -3901,6 +3909,13 @@
                                 data-i18n-placeholder="每行填写一个模型名称"></textarea>
                             <p class="text-[11px] text-gray-500 mt-2" data-i18n="每行一个模型；可增加、删除或调整顺序。"></p>
                         </div>
+                        <div class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                            <label class="block text-sm font-medium mb-2 text-gray-300"><span data-i18n="最大 Token 限制"></span> <span
+                                    class="text-gray-500" data-i18n="(0=不限制)"></span></label>
+                            <input type="number" id="max-tokens-input" min="0" step="1000" value="0"
+                                class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"
+                                placeholder="0">
+                        </div>
                     </div>
                     <div id="api-settings-actions" class="flex justify-end gap-3 pt-4 border-t border-gray-700 mt-5">
                         <button onclick="cancelApiProfileEdits()"
@@ -3914,6 +3929,7 @@
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="audio-lines" class="w-[18px] h-[18px]" aria-hidden="true"></i><span data-i18n="语音聊天"></span>
                     </h3>
+                    <p class="text-sm text-gray-400 mt-1" data-i18n="使用 Silero VAD、科大讯飞流式听写和 Fish Audio HTTP TTS。"></p>
                     <div class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="min-w-0">
                             <label class="block text-sm font-medium text-gray-200" for="voice-auto-read" data-i18n="自动朗读"></label>
@@ -3922,17 +3938,6 @@
                         <label class="cloud-toggle shrink-0">
                             <input type="checkbox" id="voice-auto-read" role="switch" aria-describedby="voice-auto-read-description">
                             <span class="slider" aria-hidden="true"></span>
-                        </label>
-                    </div>
-                    <p class="text-sm text-gray-400 mt-1" data-i18n="使用 Silero VAD、科大讯飞流式听写和 Fish Audio HTTP TTS。"></p>
-                    <div class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <div class="min-w-0">
-                            <label class="block text-sm font-medium text-gray-200" for="voice-tts-ignore-parentheses" data-i18n="语音合成时忽略括号内的文字"></label>
-                            <p class="text-[11px] text-gray-500 mt-1 leading-relaxed" data-i18n="语音聊天与桌面协作中，送给语音合成的内容会先去掉括号里的文字，适用于角色扮演等场景。"></p>
-                        </div>
-                        <label class="cloud-toggle shrink-0">
-                            <input type="checkbox" id="voice-tts-ignore-parentheses">
-                            <span class="slider"></span>
                         </label>
                     </div>
                     <div class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
@@ -3990,19 +3995,6 @@
                             </div>
                             <p class="text-[11px] text-gray-500 mt-2" data-i18n="音色ID可前往FishAudio官网或镜像站进行获取。"></p>
                         </div>
-                        <div>
-                            <div class="flex items-center justify-between text-xs text-gray-400 mb-2">
-                                <span data-i18n="预制 B 组语音播放概率"></span>
-                                <span id="voice-preset-probability-value">50%</span>
-                            </div>
-                            <input type="range" id="voice-preset-probability" min="0" max="100" value="50"
-                                class="w-full accent-emerald-500" oninput="updateVoicePresetProbabilityLabel()">
-                        </div>
-                        <button id="voice-preset-generate-btn" onclick="generateVoiceChatPreset()"
-                            class="w-full flex items-center justify-center gap-2 px-4 py-3 bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors text-sm font-medium">
-                            <i data-lucide="waves" class="w-4 h-4"></i> <span data-i18n="生成/覆盖预制语音包"></span>
-                        </button>
-                        <p class="text-[11px] text-gray-500 mt-2 leading-relaxed" data-i18n="A 组：每轮请求开始时立即播放的短回应。B 组：A 组后按设定概率播放的思考等待语音。C 组：本轮附带桌面截图时，在 A 组后播放的看图提示语音。预制语音包可以明显减少等待感。"></p>
                     </div>
                     <div class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <p class="text-xs font-semibold text-gray-300" data-i18n="科大讯飞流式听写"></p>
@@ -4023,6 +4015,31 @@
                         </div>
                         <p class="text-[11px] text-gray-500 mt-2" data-i18n="过期后可前往讯飞开放平台重新获取。"></p>
                     </div>
+                    <div class="flex items-center justify-between gap-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div class="min-w-0">
+                            <label class="block text-sm font-medium text-gray-200" for="voice-tts-ignore-parentheses" data-i18n="语音合成时忽略括号内的文字"></label>
+                            <p class="text-[11px] text-gray-500 mt-1 leading-relaxed" data-i18n="语音聊天与桌面协作中，送给语音合成的内容会先去掉括号里的文字，适用于角色扮演等场景。"></p>
+                        </div>
+                        <label class="cloud-toggle shrink-0">
+                            <input type="checkbox" id="voice-tts-ignore-parentheses">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div>
+                            <div class="flex items-center justify-between text-xs text-gray-400 mb-2">
+                                <span data-i18n="预制 B 组语音播放概率"></span>
+                                <span id="voice-preset-probability-value">50%</span>
+                            </div>
+                            <input type="range" id="voice-preset-probability" min="0" max="100" value="50"
+                                class="w-full accent-emerald-500" oninput="updateVoicePresetProbabilityLabel()">
+                        </div>
+                        <button id="voice-preset-generate-btn" onclick="generateVoiceChatPreset()"
+                            class="w-full flex items-center justify-center gap-2 px-4 py-3 bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors text-sm font-medium">
+                            <i data-lucide="waves" class="w-4 h-4"></i> <span data-i18n="生成/覆盖预制语音包"></span>
+                        </button>
+                        <p class="text-[11px] text-gray-500 mt-2 leading-relaxed" data-i18n="A 组：每轮请求开始时立即播放的短回应。B 组：A 组后按设定概率播放的思考等待语音。C 组：本轮附带桌面截图时，在 A 组后播放的看图提示语音。预制语音包可以明显减少等待感。"></p>
+                    </div>
                     <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex flex-col pr-3">
                             <span class="text-sm font-medium text-gray-200" data-i18n="清除语音记录"></span>
@@ -4040,8 +4057,6 @@
                             </h3>
                             <p class="text-sm text-gray-400 mt-1" data-i18n="按模型名匹配词表，自上而下取第一条。"></p>
                         </div>
-                        <button type="button" onclick="resetTokenizerRules()"
-                            class="shrink-0 px-3.5 py-2 rounded-xl border border-gray-700 bg-[#171717] text-xs text-gray-300 hover:border-emerald-500 hover:text-emerald-400 transition-colors" data-i18n="恢复默认"></button>
                     </div>
                     <div id="tokenizer-conflict-banner" class="hidden rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-[11px] text-red-300 space-y-1"></div>
                     <div class="space-y-2 bg-[#1a1a1a] rounded-xl p-3 border border-gray-700">
@@ -4060,6 +4075,8 @@
                         </label>
                         <p id="tokenizer-file-status" class="text-xs text-gray-500"></p>
                     </div>
+                    <button type="button" onclick="resetTokenizerRules()"
+                        class="shrink-0 px-3.5 py-2 rounded-xl border border-gray-700 bg-[#171717] text-xs text-gray-300 hover:border-emerald-500 hover:text-emerald-400 transition-colors" data-i18n="恢复默认"></button>
                 </div>
                 <div id="section-context-capacity" class="settings-content-section space-y-4">
                     <div class="flex items-start justify-between gap-3">
@@ -4069,20 +4086,32 @@
                             </h3>
                             <p class="text-sm text-gray-400 mt-1" data-i18n="优先使用自定义规则，回退使用模型目录和预置规则。支持任意单位。"></p>
                         </div>
-                        <button type="button" onclick="resetContextRules()"
-                            class="shrink-0 px-3.5 py-2 rounded-xl border border-gray-700 bg-[#171717] text-xs text-gray-300 hover:border-emerald-500 hover:text-emerald-400 transition-colors" data-i18n="恢复默认"></button>
                     </div>
                     <div id="context-conflict-banner" class="hidden rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-[11px] text-red-300 space-y-1"></div>
                     <div class="space-y-2 bg-[#1a1a1a] rounded-xl p-3 border border-gray-700">
                         <div id="context-rule-list" class="space-y-2"></div>
                         <div id="context-default-row"></div>
                     </div>
+                    <button type="button" onclick="resetContextRules()"
+                        class="shrink-0 px-3.5 py-2 rounded-xl border border-gray-700 bg-[#171717] text-xs text-gray-300 hover:border-emerald-500 hover:text-emerald-400 transition-colors" data-i18n="恢复默认"></button>
                 </div>
                 <div id="section-desktop-work" class="settings-content-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="monitor-up" class="w-[18px] h-[18px]" aria-hidden="true"></i><span data-i18n="桌面协作"></span>
                     </h3>
                     <div class="space-y-4">
+                        <div
+                            class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700 flex items-center justify-between gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-300"
+                                    for="desktop-auto-screenshot-input" data-i18n="自动传图"></label>
+                                <p class="text-[11px] text-gray-500 mt-2" data-i18n="每次 VAD 结束并完成语音识别后，若本轮没有手动截图，则自动截取鼠标所在显示器并附带到请求。"></p>
+                            </div>
+                            <label class="cloud-toggle shrink-0">
+                                <input type="checkbox" id="desktop-auto-screenshot-input">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
                         <div class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                             <label class="block text-sm font-medium mb-2 text-gray-300" data-i18n="传图快捷键"></label>
                             <input type="text" id="desktop-shortcut-input"
@@ -4112,24 +4141,43 @@
                                 <span class="slider"></span>
                             </label>
                         </div>
-                        <div
-                            class="bg-[#1a1a1a] rounded-xl p-4 border border-gray-700 flex items-center justify-between gap-4">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-300"
-                                    for="desktop-auto-screenshot-input" data-i18n="自动传图"></label>
-                                <p class="text-[11px] text-gray-500 mt-2" data-i18n="每次 VAD 结束并完成语音识别后，若本轮没有手动截图，则自动截取鼠标所在显示器并附带到请求。"></p>
-                            </div>
-                            <label class="cloud-toggle shrink-0">
-                                <input type="checkbox" id="desktop-auto-screenshot-input">
-                                <span class="slider"></span>
-                            </label>
-                        </div>
                     </div>
                 </div>
                 <div id="section-other" class="settings-content-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="sliders-horizontal" class="w-[18px] h-[18px]" aria-hidden="true"></i><span data-i18n="开发与杂项"></span>
                     </h3>
+                    <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div class="flex flex-col pr-3">
+                            <span class="text-sm font-medium text-gray-200" data-i18n="自动探测更新"></span>
+                            <span class="text-[11px] text-gray-500 mt-0.5" data-i18n="每次启动时检查 GitHub Release。"></span>
+                        </div>
+                        <label class="cloud-toggle shrink-0">
+                            <input type="checkbox" id="auto-update-toggle" onchange="onAutoUpdateToggleChange()"
+                                checked>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <div class="flex flex-col">
+                            <span class="text-sm font-medium text-gray-200" data-i18n="LATEX 渲染"></span>
+                            <span class="text-[11px] text-gray-500 mt-0.5" data-i18n="启用KaTeX、数学公式、化学方程式渲染，可能会在代码场景中出现误判。"></span>
+                        </div>
+                        <label class="cloud-toggle">
+                            <input type="checkbox" id="math-render-toggle" onchange="onMathRenderToggleChange()"
+                                checked>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div id="archive-settings" class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                        <h4 class="text-sm font-medium text-gray-200" data-i18n="导入导出"></h4>
+                        <div class="flex flex-wrap gap-3">
+                            <button id="archive-import" class="settings-guide-entry" type="button"><i data-lucide="file-input"></i><span data-i18n="导入记录"></span></button>
+                            <button id="archive-export" class="settings-guide-entry" type="button"><i data-lucide="file-output"></i><span data-i18n="导出记录"></span></button>
+                            <input id="archive-input" type="file" accept=".zip" hidden>
+                        </div>
+                        <p id="archive-status" class="text-sm text-gray-400" role="status" data-i18n="支持 AIUI ZIP 存档。导入会追加会话并合并重复记录。"></p>
+                    </div>
                     <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div class="flex flex-col">
                             <span class="text-sm font-medium text-gray-200" data-i18n="开发者模式"></span>
@@ -4192,37 +4240,6 @@
                             </div>
                         </div>
                     </div>
-                    <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <div class="flex flex-col">
-                            <span class="text-sm font-medium text-gray-200" data-i18n="LATEX 渲染"></span>
-                            <span class="text-[11px] text-gray-500 mt-0.5" data-i18n="启用KaTeX、数学公式、化学方程式渲染，可能会在代码场景中出现误判。"></span>
-                        </div>
-                        <label class="cloud-toggle">
-                            <input type="checkbox" id="math-render-toggle" onchange="onMathRenderToggleChange()"
-                                checked>
-                            <span class="slider"></span>
-                        </label>
-                    </div>
-                    <div class="flex items-center justify-between bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <div class="flex flex-col pr-3">
-                            <span class="text-sm font-medium text-gray-200" data-i18n="自动探测更新"></span>
-                            <span class="text-[11px] text-gray-500 mt-0.5" data-i18n="每次启动时检查 GitHub Release。"></span>
-                        </div>
-                        <label class="cloud-toggle shrink-0">
-                            <input type="checkbox" id="auto-update-toggle" onchange="onAutoUpdateToggleChange()"
-                                checked>
-                            <span class="slider"></span>
-                        </label>
-                    </div>
-                    <div id="archive-settings" class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <h4 class="text-sm font-medium text-gray-200" data-i18n="导入导出"></h4>
-                        <div class="flex flex-wrap gap-3">
-                            <button id="archive-import" class="settings-guide-entry" type="button"><i data-lucide="file-input"></i><span data-i18n="导入记录"></span></button>
-                            <button id="archive-export" class="settings-guide-entry" type="button"><i data-lucide="file-output"></i><span data-i18n="导出记录"></span></button>
-                            <input id="archive-input" type="file" accept=".zip" hidden>
-                        </div>
-                        <p id="archive-status" class="text-sm text-gray-400" role="status" data-i18n="支持 AIUI ZIP 存档。导入会追加会话并合并重复记录。"></p>
-                    </div>
                 </div>
                 <div id="section-guide" class="settings-content-section space-y-4">
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
@@ -4261,6 +4278,23 @@
                             <p class="text-[11px] text-gray-500 mt-2" data-i18n="模型调用 web_search 时未指定引擎则使用此选项。所选引擎无结果时会自动尝试另一个引擎。"></p>
                         </div>
                         <div>
+                            <label for="agent-shell-timeout-seconds"
+                                class="block text-sm font-medium mb-2 text-gray-300" data-i18n="命令执行超时（秒）"></label>
+                            <input id="agent-shell-timeout-seconds" type="number" min="5" max="3600" step="1"
+                                class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
+                        </div>
+                        <div>
+                            <label for="agent-view-image-detail"
+                                class="block text-sm font-medium mb-2 text-gray-300">Agent image detail</label>
+                            <select id="agent-view-image-detail"
+                                class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
+                                <option value="low">Low (fast)</option>
+                                <option value="medium" selected>Medium (balanced)</option>
+                                <option value="high">High (detailed)</option>
+                                <option value="original">Original (lossless)</option>
+                            </select>
+                        </div>
+                        <div>
                             <label for="agent-tool-prompt-default" class="block text-sm font-medium mb-2 text-gray-300" data-i18n="工具调用提示的行为"></label>
                             <select id="agent-tool-prompt-default"
                                 class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
@@ -4277,25 +4311,8 @@
                                 <option value="collapsed" selected data-i18n="折叠"></option>
                             </select>
                         </div>
-                        <div>
-                            <label for="agent-view-image-detail"
-                                class="block text-sm font-medium mb-2 text-gray-300">Agent image detail</label>
-                            <select id="agent-view-image-detail"
-                                class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
-                                <option value="low">Low (fast)</option>
-                                <option value="medium" selected>Medium (balanced)</option>
-                                <option value="high">High (detailed)</option>
-                                <option value="original">Original (lossless)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="agent-shell-timeout-seconds"
-                                class="block text-sm font-medium mb-2 text-gray-300" data-i18n="命令执行超时（秒）"></label>
-                            <input id="agent-shell-timeout-seconds" type="number" min="5" max="3600" step="1"
-                                class="w-full bg-[#171717] border border-gray-700 rounded-lg p-3 text-sm outline-none focus:border-emerald-500 transition-colors">
-                        </div>
                     </div>
-                    <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
+                    <div id="agent-command-additions-card" class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                         <div>
                             <label class="block text-sm font-medium mb-2 text-gray-300" data-i18n="用户始终允许的命令前缀"></label>
                             <textarea id="agent-command-additions" rows="8"
@@ -4310,19 +4327,6 @@
                     </h3>
                     <div class="text-xs text-gray-400 space-y-3">
                         <p class="leading-relaxed">
-                            <strong class="text-gray-300">AI Chat UI NEXT</strong><br>
-                            <span data-i18n="一个轻量级云端的智能对话应用，支持多种AI模型，具备持久化存储和多模态能力，致力于提供流畅的AI交互体验。"></span>
-                            <br>Your Next Gen Vibe Coding Toolkit.<br>
-                            <span data-i18n="享受乐趣。"></span><br>
-                            <span data-i18n="改头换面，消除了之前的一切瓶颈，带来的是全新的专业又美观的体验。"></span><br>
-                            <span data-i18n="一切都在AIUI NEXT V11"></span>
-
-                        </p>
-                        <p class="leading-relaxed">
-                            <strong class="text-gray-300" data-i18n="开发者"></strong><br>
-                            <span id="app-author">JHCWColin/abpdf</span>
-                        </p>
-                        <p class="leading-relaxed">
                             <strong class="text-gray-300" data-i18n="版本"></strong><br>
                             <span id="app-version">—</span>
                             <span id="available-update-version" class="hidden ml-2 text-emerald-400"></span>
@@ -4335,6 +4339,19 @@
                             <i data-lucide="chevron-down" class="w-4 h-4"></i><span data-i18n="展开历史更新"></span>
                         </button>
                         <div id="update-history" class="hidden space-y-4"></div>
+                        <p class="leading-relaxed">
+                            <strong class="text-gray-300">AI Chat UI NEXT</strong><br>
+                            <span data-i18n="一个轻量级云端的智能对话应用，支持多种AI模型，具备持久化存储和多模态能力，致力于提供流畅的AI交互体验。"></span>
+                            <br>Your Next Gen Vibe Coding Toolkit.<br>
+                            <span data-i18n="享受乐趣。"></span><br>
+                            <span data-i18n="改头换面，消除了之前的一切瓶颈，带来的是全新的专业又美观的体验。"></span><br>
+                            <span data-i18n="一切都在AIUI NEXT V11"></span>
+
+                        </p>
+                        <p class="leading-relaxed">
+                            <strong class="text-gray-300" data-i18n="开发者"></strong><br>
+                            <span id="app-author">JHCWColin/abpdf</span>
+                        </p>
                         <div class="bg-[#1a1a1a] rounded-xl p-3 border border-gray-700 license-box">
                             <p class="font-mono text-[10px] text-gray-500 mb-2">MIT License</p>
                             <p class="text-gray-500"><span data-i18n="本项目基于MIT开源协议发布，允许自由使用、修改和分发。详见"></span> <a href="#"
@@ -6278,9 +6295,12 @@
         }
 
         async function fetchEndpointWithFallback(basePayload, preferredEndpoint, signal, options = {}) {
+            const depth = options.reasoning ?? window.AIUIEnhancements?.reasoningFor(basePayload.model);
+            preferredEndpoint = window.AIUIModelCapabilities?.preferredEndpoint?.(
+                basePayload.model, getBaseURL(), preferredEndpoint, depth) ?? preferredEndpoint;
             const send = async (endpoint, decorate = true, requestSignal = signal) => {
                 let requestBody = buildRequestPayloadForEndpoint(basePayload, endpoint);
-                if (window.AIUIModelCapabilities) requestBody = window.AIUIModelCapabilities.map(requestBody, basePayload.model, endpoint, options.reasoning ?? window.AIUIEnhancements?.reasoningFor(basePayload.model), getBaseURL());
+                if (window.AIUIModelCapabilities) requestBody = window.AIUIModelCapabilities.map(requestBody, basePayload.model, endpoint, depth, getBaseURL());
                 if (endpoint === '/chat/completions' && requestBody.stream) requestBody.stream_options = { ...requestBody.stream_options,include_usage:true };
                 const headers = {
                     'Content-Type': 'application/json',
@@ -6555,7 +6575,7 @@
         let logRecords = loadLogRecords();
         window.addEventListener('storage', event => {
             if (event.storageArea !== localStorage) return;
-            if (event.key === 'stream_text_fade' || event.key === null) refreshStreamTextFade();
+            if (event.key === 'stream_text_fade' || event.key === 'send_animation' || event.key === null) refreshStreamTextFade();
             if (event.key === 'log_records') logRecords = loadLogRecords();
             if (['developer_mode', 'log_level', 'record_logs'].includes(event.key)) {
                 developerModeEnabled = localStorage.getItem('developer_mode') === 'true';
@@ -6610,7 +6630,11 @@
             try {
                 const saved = JSON.parse(localStorage.getItem(MODEL_LIST_STORAGE_KEY) || 'null');
                 const normalized = normalizeModelList(saved);
-                if (normalized.length) return normalized;
+                // Upgrade only an exact copy of the V11.3.0 defaults, including their order.
+                const additions = new Set(['gpt-6.3-astra', 'glm-5.4', 'qwen4-35b-a3b', 'deepseek-v4.1-flash-1214']);
+                const previous = DEFAULT_MODEL_LIST.filter(model => !additions.has(model));
+                if (normalized.length && (normalized.length !== previous.length ||
+                    normalized.some((model, index) => model !== previous[index]))) return normalized;
             } catch (error) {
                 console.warn('模型列表读取失败，将使用默认列表', error);
             }
@@ -6886,6 +6910,7 @@
         const streamingMarkdownState = new WeakMap();
 
         function refreshStreamTextFade() {
+            document.getElementById('send-animation').checked = localStorage.getItem('send_animation') !== 'false';
             const enabled = localStorage.getItem('stream_text_fade') !== 'false';
             document.getElementById('stream-text-fade').checked = enabled;
             document.body.classList.toggle('stream-text-fade-disabled', !enabled);
@@ -7698,6 +7723,7 @@
             const wrapper = document.getElementById('messages-wrapper');
             if (isGenerating && !forceRender && wrapper && wrapper.children.length) return;
             const sameChat = wrapper.dataset.chatId === String(activeChatId);
+            const restoreScroll = window.chatScroll?.beforeRender(sameChat) ?? scrollChatToBottom;
             const activityView = sameChat ? window.captureAgentActivityView?.(wrapper) : null;
             const expandedUserMessages = sameChat ? Array.from(wrapper.querySelectorAll('.user-bubble'), bubble =>
                 bubble.querySelector('.user-message-toggle')?.getAttribute('aria-expanded') === 'true') : [];
@@ -7749,7 +7775,7 @@
                     });
                     appendCompactionMarker(idx);
                 });
-                scrollChatToBottom();
+                restoreScroll();
                 return;
             }
 
@@ -7802,7 +7828,7 @@
             }
             flushActivity();
             window.placeAgentTaskFooter?.();
-            scrollChatToBottom();
+            restoreScroll();
         }
         function renderMessageMemoryActivity(footer, activity) {
             if (!footer || !activity) return;
@@ -8156,10 +8182,11 @@
             const toggle = document.getElementById('memory-enabled-toggle');
             const list = document.getElementById('memory-list');
             toggle.checked = window.AIUIMemory.isEnabled();
+            const scrollTop = list.scrollTop;
             const records = window.AIUIMemory.list();
             document.getElementById('memory-list-empty').classList.toggle('hidden', records.length > 0);
             list.classList.toggle('hidden', records.length === 0);
-            list.replaceChildren();
+            const rows = document.createDocumentFragment();
             for (const record of records) {
                 const row = document.createElement('li');
                 row.className = 'flex items-start gap-3 py-2 pr-1 border-b border-gray-700 last:border-b-0';
@@ -8180,8 +8207,10 @@
                     refreshMemorySettings();
                 };
                 row.append(text, remove);
-                list.append(row);
+                rows.append(row);
             }
+            list.replaceChildren(rows);
+            list.scrollTop = scrollTop;
         }
 
         function setMemoryEnabled(enabled) {
@@ -10138,7 +10167,7 @@
             if (attachmentsToSend.length > 0) userMsg.attachments = getComposerAttachments();
             chat.messages.push(userMsg);
             chat.updatedAt = Date.now();
-            appendMessageToUI('user', actualMessage, null, false, '', attachmentsToSend, [], '', {
+            const sentRow = appendMessageToUI('user', actualMessage, null, false, '', attachmentsToSend, [], '', {
                 voiceMessage: userMsg,
                 voiceMessageKey: getTextVoiceMessageKey(chat.id, chat.messages.length - 1)
             });
@@ -10147,6 +10176,7 @@
                 clearAttachments();
             }
             updateCanvasPanelForChat(chat);
+            window.chatScroll?.sent(sentRow);
             renderChatHistory();
             saveChatsToStorage();
             const computerUseId = window.AgentComputerUse?.selection(chat.id);
@@ -10155,6 +10185,7 @@
             else await requestAI(actualMessage, model, chat, attachmentsToSend);
         }
         function scrollChatToBottom() {
+            if (window.chatScroll?.following === false) return;
             const wrapper = document.getElementById('messages-wrapper');
             if (!wrapper) return;
             const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
@@ -10667,7 +10698,7 @@
                 };
                 chat.messages.push(userMessage);
                 chat.updatedAt = Date.now();
-                appendMessageToUI('user', userMessage.content, null, false, '', sendAttachments, [], '', {
+                const sentRow = appendMessageToUI('user', userMessage.content, null, false, '', sendAttachments, [], '', {
                     voiceMessage: userMessage,
                     voiceMessageKey: getTextVoiceMessageKey(chat.id, chat.messages.length - 1)
                 });
@@ -10675,6 +10706,7 @@
                 resetInputState();
                 currentAttachments = [];
                 onAttachmentsChanged();
+                window.chatScroll?.sent(sentRow);
             }
             const ratioInfo = parseImageAspectRatio(prompt);
             if (ratioInfo.aspectRatio) appendLog('debug', I18N.t("图像比例识别：{} -> {}", (ratioInfo.aspectRatio), (ratioInfo.size)));

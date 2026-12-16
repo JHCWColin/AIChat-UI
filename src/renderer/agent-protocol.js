@@ -4,6 +4,33 @@
     if (commonJS) module.exports = api;
     if (root) root.AgentProtocol = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function (skillCatalog) {
+    const READ_ONLY_TOOLS = new Set([
+        "load_skill",
+        "read_file_range",
+        "read_pdf",
+        "list_dir",
+        "glob_files",
+        "grep_files",
+        "view_image",
+        "deliver_file",
+        "web_search",
+        "browse_web",
+        "read_process_output",
+        "list_processes"
+    ]);
+
+    // Decide once for the complete response. Unknown tools always run serially.
+    async function runToolBatch(items, execute, hasOtherCalls = false) {
+        if (!hasOtherCalls && items.length > 1 && items.every(({ call }) => READ_ONLY_TOOLS.has(call.name))) {
+            const outcomes = await Promise.all(items.map(execute));
+            return outcomes.every(Boolean);
+        }
+        for (const item of items) {
+            if (!(await execute(item))) return false;
+        }
+        return true;
+    }
+
     const SKILL_PROMPT = [
         "load_skill",
         'Arguments: {"name":"string"}',
@@ -124,7 +151,7 @@ IMPORTANT: These rules define the tool-calling protocol for this environment. Fo
 You live inside AIUI. AIUI is an all-in-one AI frontend created by developer JHCWColin for chat, Agent tasks, and other AI workflows.
 
 1. Tool calls must use exactly {"tool_call":{"name":"tool_name","arguments":{...}}}. Emit them as consecutive standalone JSON objects in execution order; a single response may contain at most 30 tool calls.
-2. Tool calls execute sequentially. Each later call must account for the changes produced by earlier calls.
+2. Independent read-only calls in one reply can run in parallel. Any other batch runs in order. Wait for results before issuing calls that depend on them.
 3. Use the most specific available tool for the job. Prefer specialized file tools over shell commands when both can achieve the goal.
 4. read_file_range, write_file, edit_file, multi_edit_file, delete_path, move_path, and copy_path are restricted to the bound workspace; never access or escape outside it. run_shell is not restricted but may require user approval.
 5. Explore a codebase by locating relevant files first with glob_files (by name) and grep_files (by content), then read only the ranges you need instead of whole trees.
@@ -437,6 +464,7 @@ You live inside AIUI. AIUI is an all-in-one AI frontend created by developer JHC
 
     // Responses reasoning items are protocol state. Readable thinking text remains
     // UI-only, but completed opaque items must accompany the next Responses turn.
+    const responseStateTypes = new Set(["reasoning", "reasoning_deadline", "current_time_reminder", "clock_call", "clock_call_output"]);
     function collectResponsesReasoningItems(payloads) {
         const items = [];
         const positions = new Map();
@@ -446,7 +474,7 @@ You live inside AIUI. AIUI is an all-in-one AI frontend created by developer JHC
             const candidates = Array.isArray(response.output) ? response.output
                 : payload.type === "response.output_item.done" && payload.item ? [payload.item] : [];
             for (const item of candidates) {
-                if (item?.type !== "reasoning") continue;
+                if (!responseStateTypes.has(item?.type)) continue;
                 const copy = JSON.parse(JSON.stringify(item));
                 const key = typeof item.id === "string" && item.id ? item.id : JSON.stringify(copy);
                 if (positions.has(key)) items[positions.get(key)] = copy;
@@ -625,6 +653,7 @@ You live inside AIUI. AIUI is an all-in-one AI frontend created by developer JHC
         TOOL_DEFINITIONS,
         CORE_AGENT_RULES,
         SKILL_PROMPT,
+        runToolBatch,
         TASK_COMPLETION_RULE,
         buildFixedAgentPrompt,
         splitNonFinalReply,

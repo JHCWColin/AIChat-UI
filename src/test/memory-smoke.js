@@ -221,7 +221,7 @@ app.whenReady().then(async () => {
             const section = document.getElementById("section-ai-chat");
             const memory = document.getElementById("memory-enabled-toggle");
             const system = document.getElementById("sys-prompt");
-            return section.contains(memory) && (memory.compareDocumentPosition(system) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+            return section.contains(memory) && (system.compareDocumentPosition(memory) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
         }), true);
 
         const first = await send(main, firstQuestion);
@@ -311,6 +311,19 @@ app.whenReady().then(async () => {
         });
         assert.deepEqual(images.map(image => image.url), ["/v1/images/generations", "/v1/images/edits"]);
         assert.ok(images.every(({ source }) => !source.includes(memoryTool) && !source.includes(revisedMemory)));
+        await evaluate(main, () => AIUIMemory.applyCalls(Array.from({ length: 24 }, (_, i) => ({
+            name: "manage_memory", args: { action: "add", text: "Memory for scrolling " + i }
+        }))));
+        assert.equal(await evaluate(prefs, () => {
+            const list = document.getElementById("memory-list");
+            refreshMemorySettings();
+            list.scrollTop = 320;
+            const top = list.scrollTop;
+            const size = list.children.length;
+            list.children[8].querySelector("button").click();
+            refreshMemorySettings();
+            return top > 0 && list.scrollTop === top && list.children.length === size - 1;
+        }), true);
         console.log("Memory smoke passed");
     } catch (error) {
         console.error(error.stack || error);

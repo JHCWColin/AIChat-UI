@@ -15,7 +15,7 @@
         [/^gemini-/, 'google', ['google', 'google-vertex']],
         [/^(?:hy(?:\d|-)|hunyuan)/, 'tencent', ['tencent-tokenhub', 'tencent-token-plan', 'tencent-token-plan-intl']]
     ];
-    const knownEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+    const knownEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'persistent'];
     const fixed = { provider: 'unknown', mechanism: 'fixed', values: ['default'], default: 'default' };
     const providers = Object.fromEntries(Object.entries(catalog || {}).map(([key, value]) => [key,
         new Map(Object.entries(value.models).map(([id, record]) => [id.toLowerCase(), record]))
@@ -31,7 +31,9 @@
         for (const name of names.split(' ')) legacy.set(name, [context, 0, output, ...options]);
     }
     // Models still used through compatible endpoints after leaving a primary catalog.
-    addLegacy('o1 o4-mini', 200000, 100000, ['effort','low','medium','high']);
+    addLegacy('gpt-5 gpt-5-mini gpt-5-nano', 400000, 128000, ['effort','minimal','low','medium','high']);
+    addLegacy('gpt-5-pro', 400000, 272000, ['effort','high']);
+    addLegacy('o1 o3 o3-pro o4-mini', 200000, 100000, ['effort','low','medium','high']);
     addLegacy('o1-mini', 128000, 65536);
     addLegacy('gpt-4.1-nano', 1047576, 32768);
     addLegacy('claude-sonnet-4-5', 200000, 64000, ['toggle'], ['budget',1024,63999]);
@@ -106,7 +108,7 @@
         if (provider === 'qwen' && /^qwen-(?:plus|flash)(?:-latest)?$/.test(model)) value = 'off';
         if (provider === 'openai') {
             if (/^gpt-5\.[124](?:$|-(?:mini|nano)$)/.test(model)) value = 'none';
-            else if (!/^gpt-6(?:\.2)?-astra/.test(model) && !model.endsWith('-pro')) value = 'medium';
+            else if (!/^gpt-6(?:\.\d+)?-astra/.test(model) && !model.endsWith('-pro')) value = 'medium';
         }
         if (provider === 'anthropic') {
             if (/^claude-(?:opus|haiku)-5-5/.test(model)) value = 'medium';
@@ -129,6 +131,10 @@
         const [, , outputLimit, ...options] = record;
         let toggle = options.some(([type]) => type === 'toggle');
         const efforts = options.find(([type]) => type === 'effort')?.slice(1).filter(value => knownEfforts.includes(value)) || [];
+        // Persistent is an experimental Responses mode outside the public effort enum.
+        if (route !== 'openrouter' && candidates(name).includes('gpt-6.3-astra') && !efforts.includes('persistent')) {
+            efforts.push('persistent');
+        }
         const budget = options.find(([type]) => type === 'budget');
         const min = Math.max(1, budget?.[1] || 1);
         const max = budget ? (budget[2] || (provider === 'anthropic' && outputLimit > min ? outputLimit - 1 : null)) : null;
@@ -188,8 +194,20 @@
             outputLimit: record[2] || null, ...reasoningControls(name, provider, record, routing) };
     }
 
+    function normalizeDepth(value) {
+        return value === 'persistant' ? 'persistent' : value;
+    }
+
+    function preferredEndpoint(model, baseURL, endpoint, selected) {
+        if (endpoint === '/chat/completions' && normalizeDepth(selected) === 'persistent' &&
+            get(model, baseURL).values.includes('persistent') && /^https:\/\/api\.openai\.com(?:\/|$)/i.test(baseURL)) {
+            return '/responses';
+        }
+        return endpoint;
+    }
+
     function accepts(capability, value) {
-        const text = String(value);
+        const text = String(normalizeDepth(value));
         return capability.values.includes(text) || (capability.maxBudget > 0 && /^\d+$/.test(text) &&
             Number(text) >= capability.minBudget && Number(text) <= capability.maxBudget);
     }
@@ -200,7 +218,7 @@
 
     function map(payload, model, endpoint, selected, baseURL) {
         const cap = get(model, baseURL);
-        const value = accepts(cap, selected) ? String(selected) : cap.default;
+        const value = accepts(cap, selected) ? String(normalizeDepth(selected)) : cap.default;
         const { reasoning_effort, reasoning, thinking, output_config, thinking_budget, enable_thinking, extra_body, ...result } = payload;
         const messages = endpoint === '/messages' || endpoint === '/v1/messages';
         const chat = endpoint === '/chat/completions';
@@ -208,6 +226,10 @@
         const budget = /^\d+$/.test(value) ? Number(value) : null;
         const enabled = !['off', 'none'].includes(value);
 
+        if (responses && value !== 'persistent' && Array.isArray(result.input)) {
+            result.input = result.input.filter(item =>
+                !['reasoning_deadline', 'current_time_reminder', 'clock_call', 'clock_call_output'].includes(item?.type));
+        }
         if (cap.route === 'openrouter' && (chat || responses)) {
             if (value === 'off' || value === 'on') result.reasoning = { enabled };
             else if (budget !== null) result.reasoning = { max_tokens: budget };
@@ -257,7 +279,13 @@
             result.thinking = { type: enabled ? 'enabled' : 'disabled' };
         } else if (cap.mechanism === 'effort') {
             if (chat && knownEfforts.includes(value)) result.reasoning_effort = value;
-            if (responses && ['openai', 'xai'].includes(cap.provider) && knownEfforts.includes(value)) result.reasoning = { effort: value };
+            if (responses && value === 'persistent') {
+                result.reasoning = { experimental: { persistent: { deadline: '24h' } } };
+                const tools = result.tools || [];
+                if (!tools.some(tool => tool.type === 'clock')) result.tools = [...tools, { type: 'clock' }];
+            } else if (responses && ['openai', 'xai'].includes(cap.provider) && knownEfforts.includes(value)) {
+                result.reasoning = { effort: value };
+            }
             if (cap.provider === 'openai' && enabled) {
                 delete result.temperature;
                 delete result.top_p;
@@ -272,6 +300,6 @@
     for (const name of new Set([...legacy.keys(), ...families.flatMap(([, , keys]) => keys.flatMap(key => [...providers[key].keys()]))])) {
         if (family(name)) registry[name] = get(name);
     }
-    return { registry, get, primaryModelName, accepts, compatible, map,
+    return { registry, get, primaryModelName, preferredEndpoint, normalizeDepth, accepts, compatible, map,
         label: value => value === 'default' ? 'Automatic' : /^\d+$/.test(value) ? `${Number(value).toLocaleString()} tokens` : value };
 });

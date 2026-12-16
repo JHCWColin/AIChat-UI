@@ -15,6 +15,27 @@ test('model contracts distinguish adaptive thinking, effort, switches and token 
     assert.equal(capabilities.compatible(sol,capabilities.get('deepseek-flash'),'high'),false);
 });
 
+test('GPT-6.3 Astra persistent uses the hosted clock, respects saved aliases and stays model-specific', () => {
+    const model = 'gpt-6.3-astra';
+    const cap = capabilities.get('openai/gpt-6.3-astra-2026-12-11');
+    assert.deepEqual([cap.contextWindow, cap.inputLimit, cap.outputLimit], [1050000, 922000, 128000]);
+    assert.deepEqual(cap.values, ['default', 'low', 'medium', 'high', 'xhigh', 'max', 'persistent']);
+    const memory = { type:'function', name:'manage_memory' };
+    const payload = { temperature:0.7, reasoning:{ effort:'high' }, tools:[memory] };
+    const mapped = capabilities.map(payload,model,'/responses','persistant');
+    assert.deepEqual(mapped, { reasoning:{ experimental:{ persistent:{ deadline:'24h' } } }, tools:[memory,{ type:'clock' }] });
+    assert.deepEqual(capabilities.map(mapped,model,'/responses','persistent'),mapped);
+    assert.equal(capabilities.preferredEndpoint(model,'https://api.openai.com/v1','/chat/completions','persistent'),'/responses');
+    assert.deepEqual(capabilities.map({},model,'/chat/completions','persistant'),{ reasoning_effort:'persistent' });
+    assert.deepEqual(capabilities.map({},model,'/responses','max'),{ reasoning:{ effort:'max' } });
+    assert.equal(capabilities.get('gpt-6.2-astra').values.includes('persistent'),false);
+    assert.equal(capabilities.get('openai/gpt-6.3-astra','https://openrouter.ai/api/v1').values.includes('persistent'),false);
+    const state = [{ type:'reasoning_deadline', id:'d' },{ type:'clock_call',id:'a' },{ type:'clock_call_output',id:'b' }];
+    const protocol = require('../renderer/agent-protocol');
+    assert.deepEqual(protocol.collectResponsesReasoningItems({ output:state }),state);
+    assert.deepEqual(capabilities.map({ input:state },model,'/responses','high').input,[]);
+});
+
 test('protocol mapping never sends one vendors parameter to another vendor or endpoint', () => {
     const stale = { temperature:.7,reasoning_effort:'invalid',thinking:{ type:'enabled',budget_tokens:999 },reasoning:{ effort:'invalid' },output_config:{ effort:'max' } };
     assert.deepEqual(capabilities.map(stale,'unknown','/responses','high'),{ temperature:.7 });

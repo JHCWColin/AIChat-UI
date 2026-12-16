@@ -182,6 +182,50 @@ function fixture(responses, { memory = false, endpoint = "/responses", insertion
         finalAnswers: () => chat.messages.filter(message => !message.hidden && message.agentFinal && !message.failed) };
 }
 
+test("each response runs either entirely in parallel or entirely in order", async () => {
+    const read = ["web_search", "grep_files", "read_pdf"];
+    for (const [names, parallel, native] of [
+        [read, true, true], [["web_search", "web_search"], true, false],
+        [[...read, "write_file", ...read], false, false],
+        [[...read, "unknown_tool"], false, true],
+        [[...read, "update_plan"], false, true],
+        [[...read, "manage_memory"], false, true]
+    ]) {
+        const turn = native ? outputResponse("", names.map(name => nativeCall(name, { query: name })))
+            : outputResponse(names.map((name, index) => textCall(name, { query: String(index) })).join("\n"));
+        const f = fixture([turn, outputResponse("Done.")], { memory: names.includes("manage_memory") });
+        const expected = names.filter(name => !["update_plan", "manage_memory"].includes(name));
+        let peak = 0, active = 0;
+        const starts = [];
+        f.context.electronAPI.executeAgentTool = async ({ name }) => {
+            starts.push(name);
+            peak = Math.max(peak, ++active);
+            await new Promise(resolve => setImmediate(resolve));
+            active--;
+            return { success: true };
+        };
+        await f.run();
+        assert.deepEqual(starts, expected);
+        assert.equal(peak, parallel ? expected.length : 1, names.join(", "));
+        assert.equal(f.finalAnswers().length, 1);
+    }
+});
+
+test("parallel results retain call order even if the first call fails last", async () => {
+    const f = fixture([outputResponse("", [nativeCall("web_search"), nativeCall("list_dir")]), outputResponse("Done.")]);
+    const finishes = [];
+    f.context.electronAPI.executeAgentTool = async ({ name }) => {
+        if (name === "web_search") await new Promise(resolve => setImmediate(resolve));
+        finishes.push(name);
+        if (name === "web_search") throw new Error("offline");
+        return { success: true };
+    };
+    await f.run();
+    assert.deepEqual(finishes, ["list_dir", "web_search"]);
+    assert.deepEqual(f.chat.messages.filter(m => m.role === "tool").map(m => [m.name, m.status]),
+        [["web_search", "error"], ["list_dir", "done"]]);
+});
+
 test("Agent sends a bundled skill body after load_skill and summarizes the load in later turns", async () => {
     const { content } = await loadAgentSkill("animated-video");
     const f = fixture([
