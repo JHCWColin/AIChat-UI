@@ -25,6 +25,7 @@
     <script src="vendor/codemirror.min.js"></script>
     <script src="vendor/javascript.min.js"></script>
     <script src="agent-skills/catalog.js"></script>
+    <script src="shared/document-visual.js"></script>
     <script src="renderer/agent-protocol.js"></script>
     <script src="renderer/tool-call-normalizer.js"></script>
     <script src="renderer/user-memory.js"></script>
@@ -3288,7 +3289,7 @@
                                 class="bg-transparent flex-grow resize-none overflow-y-hidden focus:outline-none"
                                 oninput="autoResize(this)"></textarea>
                             <input type="file" id="hidden-file-input"
-                                accept="image/*,.txt,.md,.json,.csv,.py,.js,.html,.css,.xml,.yaml,.yml,.log,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+                                accept="image/*,.txt,.md,.json,.csv,.py,.js,.html,.css,.xml,.yaml,.yml,.log"
                                 multiple hidden onchange="handleFileSelect(event)">
                             <button id="send-btn" onclick="sendMessage()" data-i18n-title="发送" data-i18n-aria-label="发送"
                                 class="transition-colors disabled:opacity-50 flex-shrink-0">
@@ -5269,7 +5270,7 @@
                     content = Array.isArray(apiMessage.content) ? apiMessage.content.map(part => part.text || '').join('\n') : apiMessage.content;
                     content = [content, ...message.attachments.map(item => item.name || '').filter(Boolean)].join('\n');
                 }
-                if (message.toolName === 'view_image') {
+                if (AgentProtocol.IMAGE_RESULT_TOOLS.has(message.toolName)) {
                     try {
                         const { dataUrl, ...metadata } = JSON.parse(content);
                         content = JSON.stringify(metadata);
@@ -5601,7 +5602,13 @@
                                 url
                             }
                         });
-                    } else if ((att.isText) && att.data) {
+                    } else if (chat.agentEnabled && att.documentAttachmentId) {
+                        contentArray.push({
+                            type: 'text',
+                            text: `[Document attachment ${JSON.stringify(att.name)}. Use view_document_page with attachment_id ${JSON.stringify(att.documentAttachmentId)} to inspect the original visually.]`
+                        });
+                    }
+                    if (att.isText && att.data) {
                         const existingTextIdx = contentArray.findIndex(c => c.type === 'text');
                         const fileLabel = `\n\n[文件: ${att.name}]\n${att.data}\n[/文件: ${att.name}]`;
                         if (existingTextIdx >= 0) contentArray[existingTextIdx].text += fileLabel;
@@ -7374,6 +7381,9 @@
         function triggerFileInput() {
             document.getElementById('hidden-file-input').click();
         }
+        const attachmentPicker = document.getElementById('hidden-file-input');
+        attachmentPicker.accept += ',' + AIUIDocumentVisual.extensions;
+
         async function handleFileSelect(event) {
             const files = Array.from(event.target.files);
             if (files.length === 0) return;
@@ -7385,7 +7395,7 @@
             }
             for (const file of files) {
                 if (currentAttachments.length >= MAX_TOTAL_ATTACHMENTS) break;
-                if (file.size > 50 * 1024 * 1024) {
+                if (file.size > AIUIDocumentVisual.maxFileBytes) {
                     alert(I18N.t("文件 \"{}\" 超过50MB，无法添加", (file.name)));
                     continue;
                 }
@@ -7463,9 +7473,33 @@
             return allText.trim();
         }
 
-        function readFileAsAttachment(file) {
+        async function readFileAsAttachment(file) {
+            if (!window.electronAPI?.isElectron || !AIUIDocumentVisual.keepOriginal(file.name)) {
+                return readAttachmentPreview(file);
+            }
+            const extension = file.name.toLowerCase().split('.').at(-1);
+            const documentAttachmentId = await window.storeAgentDocument(file);
+            if (!documentAttachmentId) throw new Error(I18N.t("无法保存原始附件"));
+            const metadata = {
+                name: file.name,
+                type: file.type,
+                size: file.size,
+                originalSize: file.size,
+                isPptx: AIUIDocumentVisual.kindFor(file.name) === 'slide',
+                isXlsx: AIUIDocumentVisual.kindFor(file.name) === 'sheet',
+                documentAttachmentId
+            };
+            if (['docx', 'pptx', 'xlsx'].includes(extension)) {
+                try {
+                    return { ...metadata, ...await readAttachmentPreview(file) };
+                } catch (_) { /* Image-only or unsupported text previews are still renderable. */ }
+            }
+            return metadata;
+        }
+
+        function readAttachmentPreview(file) {
             return new Promise(async (resolve, reject) => {
-                const fileName = file.name || '';
+                const fileName = (file.name || '').toLowerCase();
                 const fileType = file.type || '';
                 const isOldPpt = fileName.endsWith('.ppt') && !fileName.endsWith('.pptx') || fileType ===
                     'application/vnd.ms-powerpoint';
@@ -10198,8 +10232,9 @@
             }
         }
         function getComposerAttachments() {
-            return currentAttachments.map(({ name, type, data, fullDataUrl, size, originalSize, isImage, isText }) => ({
-                name, type, data, fullDataUrl: fullDataUrl || null, size, originalSize, isImage, isText: isText || false
+            return currentAttachments.map(({ name, type, data, fullDataUrl, size, originalSize, isImage, isText, documentAttachmentId }) => ({
+                name, type, data, fullDataUrl: fullDataUrl || null, size, originalSize, isImage, isText: isText || false,
+                ...(documentAttachmentId ? { documentAttachmentId } : {})
             }));
         }
 

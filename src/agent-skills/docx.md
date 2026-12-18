@@ -6,7 +6,7 @@ A `.docx` is a ZIP archive of XML files. Choose your approach by task:
 |---|---|
 | **Create** a new document | `python-docx` — see the example below |
 | **Edit** an existing document | Open a copy with `python-docx`; edit OOXML directly for features the library cannot preserve or express |
-| **Read** content | Use the extracted attachment text when it answers the question, or use `python-docx` on the source file |
+| **Read** content | Use attachment text for prose, `view_document_page` for page images, and `python-docx` for document structure |
 
 ## Working in AIUI
 

@@ -5,7 +5,7 @@ Use this skill for PowerPoint decks and templates. Choose the approach by task:
 | Task | Approach |
 |---|---|
 | **Create** a new deck | `python-pptx` for an editable deck |
-| **Read** slides | Use AIUI's extracted attachment text for a quick read, or `python-pptx` on the source to inspect slides, shapes, notes and tables |
+| **Read** slides | Use `view_document_page` for complete slide images, attachment text for a quick read, and `python-pptx` on the source for structures and notes |
 | **Edit** existing slides | Open a copy with `python-pptx` when it supports the required features. Use Office or a targeted OOXML edit when round-trip fidelity matters. |
 | **Render and verify** | PowerPoint to PNG, or an Office renderer to PDF followed by `pypdfium2` to page images. |
 

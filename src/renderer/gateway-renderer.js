@@ -11,7 +11,7 @@
         read_process_output: "检查进程", stop_process: "停止进程", list_processes: "检查进程", wait: "等待",
         list_dir: "查看目录", glob_files: "查找文件", grep_files: "搜索文件",
         delete_path: "删除文件", move_path: "移动文件", copy_path: "复制文件",
-        view_image: "查看图片", update_plan: "更新任务计划", web_search: "搜索网页",
+        view_image: "查看图片", view_document_page: "查看文档页面", update_plan: "更新任务计划", web_search: "搜索网页",
         browse_web: "浏览网页", _claude_insert_text: "编辑文件", _claude_undo_edit: "撤销编辑",
         _codex_apply_patch: "编辑文件"
     });

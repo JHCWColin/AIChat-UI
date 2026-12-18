@@ -27,6 +27,7 @@
         ask_user_question: 'message-circle-question',
         load_skill: "book-open",
         read_pdf: "file-text",
+        view_document_page: "image",
         read_file_range: "file-search",
         write_file: "file-plus-2",
         edit_file: "file-pen-line",
@@ -155,32 +156,41 @@
             if (this.dbPromise) return this.dbPromise;
             if (!window.indexedDB) return Promise.resolve(null);
             this.dbPromise = new Promise(resolve => {
-                const request = indexedDB.open("AIChatAgentTools", 1);
+                const request = indexedDB.open("AIChatAgentTools", 2);
                 request.onupgradeneeded = () => {
                     const db = request.result;
                     if (!db.objectStoreNames.contains("results")) db.createObjectStore("results", { keyPath: "id" });
+                    if (!db.objectStoreNames.contains("documents")) db.createObjectStore("documents");
                 };
-                request.onsuccess = () => resolve(request.result);
+                request.onsuccess = () => {
+                    const db = request.result;
+                    db.onversionchange = () => {
+                        db.close();
+                        this.dbPromise = null;
+                    };
+                    resolve(db);
+                };
                 request.onerror = () => resolve(null);
             });
             return this.dbPromise;
         },
-        async put(id, content) {
+        async put(id, content, store = "results") {
             const db = await this.open();
             if (!db) return false;
             return new Promise(resolve => {
-                const tx = db.transaction("results", "readwrite");
-                tx.objectStore("results").put({ id, content });
+                const tx = db.transaction(store, "readwrite");
+                if (store === "results") tx.objectStore(store).put({ id, content });
+                else tx.objectStore(store).put(content, id);
                 tx.oncomplete = () => resolve(true);
-                tx.onerror = () => resolve(false);
+                tx.onabort = tx.onerror = () => resolve(false);
             });
         },
-        async get(id) {
+        async get(id, store = "results") {
             const db = await this.open();
             if (!db) return "";
             return new Promise(resolve => {
-                const request = db.transaction("results", "readonly").objectStore("results").get(id);
-                request.onsuccess = () => resolve(String(request.result?.content || ""));
+                const request = db.transaction(store, "readonly").objectStore(store).get(id);
+                request.onsuccess = () => resolve(store === "results" ? String(request.result?.content || "") : request.result);
                 request.onerror = () => resolve("");
             });
         }
@@ -211,6 +221,9 @@
             const content = message.content;
             if (await agentResultStore.put(message.contentRef, content)) {
                 Object.defineProperty(message, "content", { value: content, writable: true, configurable: true, enumerable: false });
+                if (message.toolName === "view_document_page" && message.result?.dataUrl) {
+                    Object.defineProperty(message.result, "dataUrl", { enumerable: false });
+                }
             }
         }
         chat.updatedAt = Date.now();
@@ -774,6 +787,13 @@
                 ...(truncated ? [{ type: "omitted", text: "(Text truncated)" }] : [])
             ]);
         }
+        if (message.toolName === "view_document_page" && message.result.success) {
+            const { page, pageKind, totalPages, width, height } = message.result;
+            return [
+                { type: "output", text: `${I18N.t({ slide: "幻灯片", sheet: "打印页", frame: "图像帧" }[pageKind] || "页面")} ${page} / ${totalPages}` },
+                { type: "output", text: `${width} × ${height} px` }
+            ];
+        }
         if (message.toolName === "list_dir" && message.result?.success) {
             const entries = Array.isArray(message.result.entries) ? message.result.entries : [];
             const lines = entries.map(entry => ({
@@ -988,12 +1008,13 @@
             commandText.textContent = "$ " + command;
             previewContent.append(commandText);
         }
-        const image = message.toolName === "view_image" && message.result?.success && message.result.dataUrl;
+        const imageResult = AgentProtocol.IMAGE_RESULT_TOOLS.has(message.toolName) && getImageToolResult(message);
+        const image = imageResult?.success && imageResult.dataUrl;
         if (image) {
             const img = document.createElement("img");
             img.className = "agent-tool-preview-image";
             img.src = image;
-            img.alt = message.result.path || "image";
+            img.alt = imageResult.path || "image";
             previewContent.append(img);
         }
         function makeOutput(items) {
@@ -1064,6 +1085,7 @@
             case "start_process": return description ? ["", "", description] : ["Starting process", "Started process", command];
             case "read_file_range": return ["Reading file", "Read", path, range];
             case "read_pdf": return ["Reading PDF", "Read PDF", path];
+            case "view_document_page": return [I18N.t("正在查看文档页面"), I18N.t("查看了文档页面"), path];
             case "load_skill": return ["Loading skill", "Loaded skill", args.name];
             case "write_file": return [result.created === true ? "Creating file" : result.created === false ? "Editing file" : "Writing file", result.created ? "Created" : "Wrote", path];
             case "edit_file":
@@ -1409,11 +1431,16 @@
         info.hidden = false;
     }
 
+    function getImageToolResult(message, content = message.content) {
+        if (message.result?.dataUrl || !content) return message.result;
+        try { return JSON.parse(content); } catch (_) { return message.result; }
+    }
+
     async function buildAgentMessages(chat, options = {}) {
         const isClaude = AgentProtocol.isClaudeModel(options.model || chat.agentModel);
         const latestUser = [...(chat.messages || [])].reverse().find(message => message?.role === "user" && message.hidden !== true);
         const compacted = buildCompactedChatMessages(chat);
-        if (!chat.agentFixedPrompt?.includes("Tool Definitions") || !chat.agentFixedPrompt.includes(AgentProtocol.CORE_AGENT_RULES) ||
+        if (!chat.agentFixedPrompt?.includes("\nview_document_page\n") || !chat.agentFixedPrompt.includes(AgentProtocol.CORE_AGENT_RULES) ||
             !chat.agentFixedPrompt.includes(AgentProtocol.SKILL_PROMPT)) {
             chat.agentSessionStartedAt = chat.agentSessionStartedAt || Date.now();
             chat.agentFixedPrompt = AgentProtocol.buildFixedAgentPrompt({
@@ -1456,13 +1483,10 @@
                 let content = message.content || (message.contentRef ? await agentResultStore.get(message.contentRef) : "");
                 const isPlan = isClaude && (message.toolName || message.name) === "update_plan";
                 if (isPlan && !content && message.result?.success === true) content = JSON.stringify(message.result);
-                let imageResult = message.result;
-                if (message.toolName === "view_image" && !imageResult && content) {
-                    try { imageResult = JSON.parse(content); } catch (_) { /* retain legacy plain-text results */ }
-                }
-                if (message.toolName === "view_image" && imageResult && typeof imageResult === "object") {
+                const imageResult = AgentProtocol.IMAGE_RESULT_TOOLS.has(message.toolName) && getImageToolResult(message, content);
+                if (imageResult && typeof imageResult === "object") {
                     const { dataUrl, ...metadata } = imageResult;
-                    const summary = `[Tool Result: view_image]\n${JSON.stringify(metadata)}`;
+                    const summary = `[Tool Result: ${message.toolName}]\n${JSON.stringify(metadata)}`;
                     const imageUrl = imageResult.success !== false && typeof dataUrl === "string"
                         && /^data:image\/[^;,]+;base64,/i.test(dataUrl) ? dataUrl : "";
                     result.push({ role: "user", content: imageUrl ? [
@@ -2315,6 +2339,18 @@
                 arguments: { input: patch }
             });
         }
+        let documentAttachment;
+        if (call.name === "view_document_page" && call.arguments?.attachment_id && !call.arguments.path) {
+            const id = call.arguments.attachment_id;
+            const attachment = chat.messages.filter(item => item.role === "user")
+                .flatMap(item => item.attachments || []).find(item => item.documentAttachmentId === id);
+            const file = attachment && await agentResultStore.get(id, "documents");
+            if (!file) {
+                return { success: false, error: "The original attachment is unavailable. Attach it again or provide a workspace path." };
+            }
+            documentAttachment = { name: attachment.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+            if (agentStopRequested) return STOP_SENTINEL;
+        }
         const toolArguments = call.name === "view_image"
             ? { ...(call.arguments || {}), detail: call.arguments?.detail || localStorage.getItem("agent_view_image_detail") || "medium" }
             : (call.name === "web_search"
@@ -2323,7 +2359,8 @@
         return window.electronAPI.executeAgentTool({
             chatId: chat.id,
             name: call.name,
-            arguments: toolArguments
+            arguments: toolArguments,
+            ...(documentAttachment ? { documentAttachment } : {})
         });
     }
 
@@ -3145,6 +3182,10 @@
     };
     window.submitGatewayAgentMessage = submitGatewayAgentMessage;
     window.getAgentStoredResult = key => agentResultStore.get(key);
+    window.storeAgentDocument = async file => {
+        const id = crypto.randomUUID();
+        return await agentResultStore.put(id, file, "documents") ? id : null;
+    };
     window.clearCloudAgentHistory = () => agentPlansByChat.clear();
     window.restoreCloudAgentHistory = async () => {
         window.clearCloudAgentHistory();

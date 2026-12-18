@@ -517,6 +517,36 @@ test("Responses events sharing an SSE id retain final item/completed text after 
     assert.ok(!f.visible().some(message => message.content.includes("先计划再回答")));
 });
 
+test("a rendered document page reaches image-capable providers as image input", async () => {
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const f = fixture([
+        outputResponse(textCall("view_document_page", { path: "扫描.pdf", page: 2 })),
+        outputResponse("I inspected page 2.")
+    ]);
+    f.context.electronAPI.executeAgentTool = async request => {
+        f.executedTools.push(request);
+        return { success: true, path: "扫描.pdf", page: 2, pageKind: "page", totalPages: 3,
+            width: 1000, height: 1400, dataUrl: png };
+    };
+    await f.run();
+    assert.equal(f.finalAnswers().length, 1);
+    assert.equal(f.executedTools[0].arguments.page, 2);
+    assert.match(f.requests[0].messages[0].content, /\nview_document_page\n/);
+    const request = f.requests[1];
+    const visual = request.messages.find(message => Array.isArray(message.content) &&
+        message.content.some(part => part.text?.includes("[Tool Result: view_document_page]")));
+    assert.ok(visual);
+    assert.match(visual.content[0].text, /"page":2/);
+    assert.doesNotMatch(visual.content[0].text, /base64/);
+    assert.equal(visual.content[1].image_url.url, png);
+    const responses = f.context.buildRequestPayloadForEndpoint(request, "/responses");
+    assert.ok(responses.input.some(item => Array.isArray(item.content) &&
+        item.content.some(part => part.type === "input_image" && part.image_url === png)));
+    const messages = f.context.buildRequestPayloadForEndpoint(request, "/messages");
+    assert.ok(messages.messages.some(item => Array.isArray(item.content) &&
+        item.content.some(part => part.type === "image" && part.source.data === png.split(",")[1])));
+});
+
 test("Responses commentary with native memory continues until an actual answer", async () => {
     const progress = "我先定位项目里的 Agent Loop，再根据代码说明。";
     const final = "纯文本通过隐式结束条件后，Agent Loop 会结束。";

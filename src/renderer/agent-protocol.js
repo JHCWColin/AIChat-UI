@@ -4,10 +4,12 @@
     if (commonJS) module.exports = api;
     if (root) root.AgentProtocol = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function (skillCatalog) {
+    const IMAGE_RESULT_TOOLS = new Set(["view_image", "view_document_page"]);
     const READ_ONLY_TOOLS = new Set([
         "load_skill",
         "read_file_range",
         "read_pdf",
+        "view_document_page",
         "list_dir",
         "glob_files",
         "grep_files",
@@ -50,6 +52,10 @@ Reads a UTF-8 text file inside the bound workspace. start_line and end_line are 
 read_pdf
 Arguments: {"path":"string","start_page":number,"end_page":number}
 Extracts the existing text layer from a workspace PDF, up to five pages per call. Page numbers are optional, inclusive, and start at 1. Use nextPage to continue. Empty text means no extractable text was found for that page.
+
+view_document_page
+Arguments: {"path":"string","attachment_id":"string","page":number,"detail":"low|medium|high"}
+Renders one full page, slide, or image frame and returns an image for visual inspection. Use for scanned PDFs, photos, diagrams, charts, and layout. Supply exactly one workspace path or an attachment_id from a user message. page is one-based and defaults to 1. Follow nextPage for more pages. Use high detail for small text. PDF and supported raster images (including multi-page TIFF) render locally. Word, PowerPoint, Excel, OpenDocument, SVG, and some drawing formats are rendered through headless LibreOffice when installed. Word uses document pagination, slides use slide order (including hidden slides), and spreadsheets use print pages rather than sheet numbers. Image inspection requires a model that accepts images.
 
 write_file
 Arguments: {"path":"string","content":"string"}
@@ -651,6 +657,7 @@ You live inside AIUI. AIUI is an all-in-one AI frontend created by developer JHC
 
     return {
         TOOL_DEFINITIONS,
+        IMAGE_RESULT_TOOLS,
         CORE_AGENT_RULES,
         SKILL_PROMPT,
         runToolBatch,

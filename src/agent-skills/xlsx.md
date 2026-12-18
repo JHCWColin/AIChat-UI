@@ -8,6 +8,7 @@ Use this skill when a spreadsheet or tabular file is the primary input or output
 | **Create** a new workbook with charts or explicit formula caches | `XlsxWriter` |
 | **Bulk data** in or out | `openpyxl` read-only or write-only mode to keep memory use low |
 | **Quick look** at a sheet | AIUI's extracted attachment text if available, or an `openpyxl` read-only pass with cell coordinates |
+| **Inspect** charts, images, or page layout | Use `view_document_page` and select the print page |
 | **Read** a model (formulas *and* values) | two `load_workbook` passes — see gotchas |
 | **Read or write** delimited text | Python's `csv` module with `newline=""`, the appropriate encoding, and `delimiter="\t"` for TSV |
 

@@ -8,7 +8,7 @@
     if (typeof module === "object" && module.exports) module.exports = api;
     if (root) root.AgentActivity = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
-    const READ_TOOLS = new Set(["read_file_range", "view_image", "list_dir", "glob_files", "grep_files"]);
+    const READ_TOOLS = new Set(["read_file_range", "view_image", "view_document_page", "list_dir", "glob_files", "grep_files"]);
     const COMMAND_TOOLS = new Set(["run_shell", "start_process"]);
     const WEB_TOOLS = new Set(["web_search", "browse_web"]);
     const WRITE_TOOLS = new Set(["write_file", "edit_file", "multi_edit_file", "_codex_apply_patch", "_claude_insert_text"]);

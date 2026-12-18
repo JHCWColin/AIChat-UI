@@ -29,6 +29,7 @@ const { AgentShellClient } = require("./agent-shell-client");
 const { describeAgentArtifact, revealAgentArtifact } = require("./agent-artifacts");
 const { loadAgentSkill } = require("./agent-skills");
 const { readAgentPdf } = require("./agent-pdf");
+const { viewDocumentPage } = require("./agent-document-visual");
 const {
     AgentWorkspaceStore,
     readFileRange,
@@ -1287,6 +1288,7 @@ ipcMain.handle("agent:execute-tool", async (event, request) => {
     }
     if (name === "read_file_range") return readFileRange(binding.realPath || binding.path, args);
     if (name === "read_pdf") return readAgentPdf(binding.realPath || binding.path, args);
+    if (name === "view_document_page") return viewDocumentPage(binding.realPath || binding.path, args, source.documentAttachment);
     if (name === "write_file") return writeAgentFile(binding.realPath || binding.path, args);
     if (name === "edit_file") return editAgentFile(binding.realPath || binding.path, args);
     if (name === "multi_edit_file") return multiEditAgentFile(binding.realPath || binding.path, args);

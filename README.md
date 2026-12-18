@@ -30,6 +30,8 @@ A local Agent with an out-of-the-box experience. Built-in Python, FFmpeg, an Off
 
 After selecting Agent mode from the "+" menu and choosing a workspace directory, you can run Agent tasks in that workspace. Below the chat box you can view the currently selected model and reasoning depth, context usage and cache ratio, token speed and total tokens, and the round count.
 
+With an image-capable model, ask Agent to inspect a specific page, slide, or image frame. `view_document_page` reads a workspace file or the original of a supported attachment on this device. It renders PDFs and raster images with the bundled Agent runtime. Word, PowerPoint, Excel, OpenDocument, and supported vector drawings require a local LibreOffice installation. Excel uses print pagination, including configured print areas. Reattach older files if their originals are unavailable.
+
 ### Command approval modes:
 - **Safe Commands Only** means the Agent will only ask for approval when it tries to run a command you have never authorized before.
 - **Always Ask** asks you before every single execution.
@@ -148,6 +150,8 @@ Developer: JHCWColin
 </p>
 
 在"+"中选择进入Agent模式并选择好工作区目录以后，你就可以在当前工作区执行Agent任务。你可以在对话框下方查看当前选择的模型及推理深度、上下文用量及缓存占比、Token速度及Token总量、和轮数信息。
+
+使用支持图片输入的模型时，可以直接让 Agent 查看某一页文档、某张幻灯片或某一帧图像。`view_document_page` 可以读取工作区原件及本机保留的附件原件。PDF 和位图由随桌面版提供的 Agent 运行时渲染。Word、PowerPoint、Excel、OpenDocument 以及受支持的矢量绘图需要本机安装 LibreOffice。Excel 按打印设置分页，包含已有的打印区域设置。旧附件若未保留原件，请重新添加。
 
 ### 指令审批模式：
 - **Safe Commands Only**意味着Agent只会在尝试运行你曾经没有授权过的指令时向你发出审批。

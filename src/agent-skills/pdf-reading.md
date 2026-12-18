@@ -4,7 +4,7 @@ Use this skill to read, inspect, or extract information from PDF files. For edit
 
 ## Start with AIUI's PDF reader
 
-Call `read_pdf` with `path` set to the original PDF inside the bound workspace. Optionally set the inclusive, one-based `start_page` and `end_page` to read the relevant range. Start with a small sample when inspecting an unfamiliar PDF and use the page numbers from the result when citing its contents. Read more pages as needed. If the PDF is only represented by an attachment summary, use that when adequate or ask for the location of the original file in the workspace.
+Use `view_document_page` with a workspace path or the PDF's attachment ID to inspect the whole page as an image. Use `read_pdf` with a workspace path for reliable text selection and search. Optionally set the inclusive, one-based `start_page` and `end_page` for text extraction. Cite the reported page numbers.
 
 `read_pdf` extracts an existing text layer. Images, vector graphics, equations, form appearances, and complex table layouts can require visual inspection. Blank or garbled extraction does not establish that a page is empty. When `read_pdf` cannot open an encrypted file, use an authorized local viewer or ask for an unlocked working copy. Work on a copy and avoid putting credentials in tool output.
 
@@ -37,7 +37,7 @@ Validate against visible table boundaries and headers before converting tables t
 
 ### Visual inspection (rasterize pages)
 
-Text extraction is **blind** to charts, diagrams, figures, equations, multi-column layout, and form appearances. When these matter, render the relevant PDF pages into PNGs and use `view_image` on the results. Write a workspace Python script and run it through Agent Shell. This example renders page 3 at 150 dpi:
+Use `view_document_page` for charts, diagrams, figures, equations, multi-column layout, scans, and form appearances. If you need image files for a deliverable, the following Agent Shell recipe saves page 3 at 150 dpi:
 
 ```python
 from pathlib import Path
