@@ -119,7 +119,7 @@ function fixture(responses, { memory = false, endpoint = "/responses", insertion
         console, Date, Promise, AbortController, AbortSignal, TextDecoder, CSS: { escape: String },
         setInterval: () => 1, clearInterval() {}, clearTimeout: clearImmediate,
         setTimeout(callback, delay) {
-            if (delay !== 5000) return 1;
+            if (![5000, 10000, 20000, 30000].includes(delay)) return 1;
             retryNotices.push(context.agentReconnectNotice);
             return setImmediate(callback);
         },
@@ -283,8 +283,18 @@ test("a native desktop stop replaces the in-flight model request and the Agent c
     assert.deepEqual(f.finalAnswers().map(message => message.content), ["Continued without desktop access"]);
 });
 
-test("all backend HTTP failures retry six times and report each status in the transcript", async () => {
-    const statuses = [400, 404, 401, 403, 429, 500];
+test("permanent HTTP errors stop without replaying the request", async () => {
+    for (const status of [400, 401, 403, 404, 413, 422, 501]) {
+        const f = fixture([{ ok: false, status }]);
+        await f.run();
+        assert.equal(f.requests.length, 1);
+        assert.equal(f.retryNotices.length, 0);
+        assert.match(f.visible().at(-1).content, new RegExp("HTTP " + status));
+    }
+});
+
+test("transient HTTP errors retry and report each status in the transcript", async () => {
+    const statuses = [408, 425, 502, 503, 429, 500];
     const f = fixture([...statuses.map(status => ({ ok: false, status })), outputResponse("后端恢复后的完整答复。")]);
     await f.run();
     assert.equal(f.requests.length, 7);
@@ -357,7 +367,7 @@ test("network and backend idle timeouts use the retry budget and respect cancell
     assert.match(f.retryNotices[1], /等待后端回复超时/);
     assert.equal(f.visible().at(-1).content, "重试成功。");
 
-    const stopped = fixture([{ ok: false, status: 401 }]);
+    const stopped = fixture([{ ok: false, status: 503 }]);
     const stoppedTimer = stopped.context.setTimeout;
     stopped.context.setTimeout = (callback, delay) => {
         if (delay === 5000) return setImmediate(() => stopped.context.stopAgentTask());

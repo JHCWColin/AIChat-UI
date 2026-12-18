@@ -542,6 +542,20 @@
             background: rgba(220, 38, 38, 0.98);
             transform: none;
         }
+        #ai-transcript.preparing .transcript-content {
+            display: inline-block;
+            color: #92969e;
+            font-size: 14px;
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            #ai-transcript.preparing .transcript-content {
+                background: linear-gradient(105deg, #92969e 30%, #dedfe2 50%, #92969e 70%) 100% 0 / 250% 100%;
+                background-clip: text;
+                color: transparent;
+                animation: prepare-context 1.6s linear infinite;
+            }
+            @keyframes prepare-context { to { background-position: -70% 0; } }
+        }
     </style>
 </head>
 
@@ -665,7 +679,7 @@
 
                     const detail = await response.text();
                     lastError = new Error(`Fish Audio 请求失败 (${response.status}): ${detail.slice(0, 500)}`);
-                    if (attempt === 0 && (response.status === 401 || response.status >= 500)) continue;
+                    if (attempt === 0 && [408, 425, 429, 500, 502, 503, 504].includes(response.status)) continue;
                     lastError.retryable = false;
                     throw lastError;
                 } catch (error) {
@@ -1177,6 +1191,7 @@
 
             async init() {
                 if (!bridge?.isElectron || !ortRuntime) throw new Error('语音聊天运行环境不完整');
+                this.showPreparingContext();
                 this.session = desktopMode
                     ? await bridge.getDesktopWorkSession()
                     : await bridge.getAudioChatSession();
@@ -1188,6 +1203,7 @@
                 }
                 this.applyAppearance();
                 this.bindEvents();
+                this.setAIText('');
                 this.setStatus('initializing', '正在加载 VAD…');
 
                 ortRuntime.env.wasm.wasmPaths = ORT_WASM_PATH;
@@ -1260,7 +1276,13 @@
                 I18N.bind(this.statusElement, 'textContent', text);
             }
 
+            showPreparingContext() {
+                this.setAIText(I18N.t('正在准备上下文……'), true);
+                this.aiElement.classList.add('preparing');
+            }
+
             setAIText(text, placeholder = false) {
+                this.aiElement.classList.remove('preparing');
                 this.aiElement.classList.toggle('placeholder', placeholder);
                 const value = placeholder ? I18N.message(String(text || '')) : String(text || '');
                 if (desktopMode) {
@@ -1575,6 +1597,7 @@
                     return;
                 }
                 this.setUserText(text, false);
+                if (shouldRespond) this.showPreparingContext();
                 if (desktopMode && this.settings.desktopAutoScreenshot && !this.pendingScreenshot) {
                     try {
                         const captured = await bridge.captureDesktopScreenshot();
@@ -1751,8 +1774,7 @@
                             model: this.settings.model,
                             messages: this.apiMessages(),
                             stream: true,
-                            max_tokens: 300,
-                            temperature: 0.8
+                            max_tokens: 300
                         },
                         signal: this.responseAbortController.signal,
                         onFallback: endpoint => this.showToast(`正在转接至 ${endpoint}`),

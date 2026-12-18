@@ -208,7 +208,6 @@
             border: 1px solid rgba(255, 255, 255, 0.2);
         }
 
-        body.theme-light .temp-btn,
         body.theme-light .font-btn,
         body.theme-light .theme-btn,
         body.theme-light .accent-color-btn,
@@ -219,7 +218,6 @@
             color: #2a2a2a;
         }
 
-        body.theme-light #settings-modal .temp-btn,
         body.theme-light #settings-modal .font-btn,
         body.theme-light #settings-modal .theme-btn,
         body.theme-light #settings-modal .accent-color-btn,
@@ -230,7 +228,6 @@
             color: #2a2a2a;
         }
 
-        body.theme-light .temp-btn.active,
         body.theme-light .font-btn.active,
         body.theme-light .theme-btn.active,
         body.theme-light .accent-color-btn.active,
@@ -436,7 +433,6 @@
             border-radius: 0.75rem;
         }
 
-        body.theme-dark .temp-btn,
         body.theme-dark .font-btn,
         body.theme-dark .theme-btn,
         body.theme-dark .accent-color-btn,
@@ -447,7 +443,6 @@
             color: #ddd;
         }
 
-        body.theme-dark .temp-btn.active,
         body.theme-dark .font-btn.active,
         body.theme-dark .theme-btn.active,
         body.theme-dark .accent-color-btn.active,
@@ -464,7 +459,6 @@
         #chat-history button:hover,
         #send-btn:hover,
         #stop-btn:hover,
-        .temp-btn:hover,
         .font-btn:hover,
         .theme-btn:hover,
         .accent-color-btn:hover,
@@ -677,7 +671,6 @@
             }
         }
 
-        .temp-btn,
         .font-btn,
         .theme-btn,
         .accent-color-btn,
@@ -3186,6 +3179,7 @@
         #readme-container strong { color: #f3f4f6; }
 </style>
     <link rel="stylesheet" href="renderer/ui-enhancements.css">
+    <script src="renderer/protected-settings.js"></script>
     <script src="renderer/model-catalog.js"></script>
     <script src="renderer/model-capabilities.js"></script>
     <script src="shared/usage-buckets.js"></script>
@@ -3537,15 +3531,6 @@
                         <textarea id="sys-prompt"
                             class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"
                             rows="4"></textarea>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="回复随机性 (Temperature)"></label>
-                        <div class="flex gap-2">
-                            <button class="temp-btn rounded-xl" data-temp="0.2" onclick="setTemp(0.2, this)" data-i18n="严谨"></button>
-                            <button class="temp-btn rounded-xl" data-temp="0.7" onclick="setTemp(0.7, this)" data-i18n="均衡"></button>
-                            <button class="temp-btn rounded-xl" data-temp="1.2"
-                                onclick="setTemp(1.2, this)" data-i18n="创意性"></button>
-                        </div>
                     </div>
                     </div>
                     <div class="space-y-3 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
@@ -4487,8 +4472,9 @@
             }, MODAL_ANIMATION_MS));
         }
 
+        localStorage.removeItem('chat_temp');
         function getAPIKey() {
-            return localStorage.getItem('api_key') || DEFAULT_API_KEY;
+            return settingStorage.getItem('api_key') || DEFAULT_API_KEY;
         }
 
         function getPromptCacheKeyForChat(chat = null) {
@@ -4504,7 +4490,7 @@
         }
 
         function getBaseURL() {
-            return localStorage.getItem('base_url') || DEFAULT_BASE_URL;
+            return settingStorage.getItem('base_url') || DEFAULT_BASE_URL;
         }
 
         // ========== IndexedDB 图片存储封装 ==========
@@ -5305,7 +5291,6 @@
                 if (end < source.length && /[\uD800-\uDBFF]/.test(source[end - 1])) end--;
                 const { response, endpoint, requestBody } = await fetchEndpointWithFallback({
                     model,
-                    temperature: 0.2,
                     max_tokens: outputLimit,
                     messages: [{ role: 'system', content: prompt }, { role: 'user',
                         content: (content ? `前一段摘要：\n${content}\n\n` : '') + source.slice(start, end) }],
@@ -5332,6 +5317,8 @@
             if (!turns.length && previousSummaries.length < 2) return false;
             const indexes = turns.flatMap(turn => turn.indexes);
             const finishedAt = chat.messages.length - 1;
+            let finished;
+            pendingCompaction = new Promise(resolve => { finished = resolve; });
             contextCompactionRunning = true;
             const row = chat.id === activeChatId ? appendContextCompactionStatus(document.getElementById('messages-wrapper'), 'running') : null;
             updateSettingsLocks();
@@ -5362,6 +5349,8 @@
                 return false;
             } finally {
                 contextCompactionRunning = false;
+                pendingCompaction = null;
+                finished();
                 updateSettingsLocks();
             }
         }
@@ -6516,12 +6505,69 @@
             return currentDebug;
         }
 
-        let largeChatHistory = window.electronAPI?.readLargeChatHistory?.() ?? null;
+        let largeChatHistory = null;
+        function loadChatHistory() {
+            const preferences = new URLSearchParams(location.search).has('preferences');
+            let raw;
+            let recovered = [];
+            let damaged = false;
+            try {
+                largeChatHistory = window.electronAPI?.readLargeChatHistory?.() ?? null;
+                raw = readChatsFromStorage();
+                if (raw == null) return [];
+                let records;
+                try { records = JSON.parse(raw); } catch { damaged = true; }
+                if (!Array.isArray(records)) damaged = true;
+                else for (const chat of records) {
+                    if (!chat || !['number', 'string'].includes(typeof chat.id) || !Array.isArray(chat.messages)) {
+                        damaged = true;
+                        continue;
+                    }
+                    if (chat.agentFixedPrompt != null && typeof chat.agentFixedPrompt !== 'string') {
+                        delete chat.agentFixedPrompt;
+                        damaged = true;
+                    }
+                    if (chat.canvasCode != null && !Array.isArray(chat.canvasCode)) {
+                        chat.canvasCode = [String(chat.canvasCode)];
+                        damaged = true;
+                    }
+                    const valid = chat.messages.filter(message => {
+                        if (!message || typeof message.role !== 'string') return false;
+                        if (message.attachments != null && (!Array.isArray(message.attachments) ||
+                            message.attachments.some(item => !item || typeof item !== 'object' ||
+                                (item.fullDataUrl != null && typeof item.fullDataUrl !== 'string')))) return false;
+                        return true;
+                    });
+                    if (valid.length !== chat.messages.length) {
+                        damaged = true;
+                        chat.messages = valid;
+                    }
+                    recovered.push(chat);
+                }
+                if (!damaged || preferences) return recovered;
+                const revision = crypto.randomUUID();
+                if (window.electronAPI?.backupDamagedHistory) window.electronAPI.backupDamagedHistory(raw);
+                else localStorage.setItem('ai_chats_damaged_' + revision, raw);
+                // Re-read the cloud directory before planning any local deletions.
+                localStorage.setItem('history_recovery', revision);
+                saveChatsToStorage(recovered, false);
+                window.historyNotice = '部分聊天记录损坏，已备份原始数据并保留可读取的会话。';
+            } catch {
+                window.historyReadOnly = true;
+                window.historyNotice = '无法读取或备份聊天记录。本次更改仅保存在内存中，云同步已暂停。';
+                largeChatHistory = JSON.stringify(recovered);
+            }
+            return recovered;
+        }
         function readChatsFromStorage() {
             return largeChatHistory ?? localStorage.getItem('ai_chats');
         }
-        let chats = JSON.parse(readChatsFromStorage() || '[]');
+        let chats = loadChatHistory();
         function saveChatsToStorage(value = chats, notifyCloud = true) {
+            if (window.historyReadOnly) {
+                largeChatHistory = JSON.stringify(value);
+                return;
+            }
             if (notifyCloud) window.AIUICloudSync?.claimChats(value);
             const json = JSON.stringify(value);
             if (largeChatHistory != null) {
@@ -6546,7 +6592,6 @@
         }
         let activeChatId = null;
         let systemPrompt = localStorage.getItem('sys_prompt') || "";
-        let currentTemp = parseFloat(localStorage.getItem('chat_temp')) || 0.7;
         let currentFontSize = localStorage.getItem('font_size') || 'medium';
         let currentCanvasFontSize = localStorage.getItem('canvas_font_size') || 'medium';
         let selectedBackgroundImage = parseInt(localStorage.getItem('bg_image')) || 1;
@@ -7669,11 +7714,15 @@
 
         // 渲染消息列表，自动解析图片引用
         async function renderMessagesWithResolvedRefs(messages, forceRender = false) {
+            const revision = chatSelection;
             const resolved = [];
             for (const msg of messages) {
                 resolved.push(await resolveMessageReferences(msg));
             }
-            renderMessages(resolved, forceRender);
+            if (revision === chatSelection) {
+                renderMessages(resolved, forceRender);
+                contextReservation?.restore();
+            }
         }
 
         const userMessageObserver = new ResizeObserver(entries => {
@@ -8268,9 +8317,9 @@
             const autoRead = document.getElementById('voice-auto-read');
             if (autoRead) autoRead.checked = localStorage.getItem('voice_auto_read') === 'true';
             const values = {
-                'voice-xf-appid-input': localStorage.getItem('voice_xf_appid') || DEFAULT_XF_APPID,
-                'voice-xf-key-input': localStorage.getItem('voice_xf_key') || DEFAULT_XF_API_KEY,
-                'voice-xf-secret-input': localStorage.getItem('voice_xf_secret') || DEFAULT_XF_API_SECRET
+                'voice-xf-appid-input': settingStorage.getItem('voice_xf_appid') || DEFAULT_XF_APPID,
+                'voice-xf-key-input': settingStorage.getItem('voice_xf_key') || DEFAULT_XF_API_KEY,
+                'voice-xf-secret-input': settingStorage.getItem('voice_xf_secret') || DEFAULT_XF_API_SECRET
             };
             Object.entries(values).forEach(([id, value]) => {
                 const element = document.getElementById(id);
@@ -8303,7 +8352,7 @@
 
         function readVoiceFishProfiles() {
             try {
-                const saved = JSON.parse(localStorage.getItem(VOICE_FISH_PROFILES_KEY));
+                const saved = JSON.parse(settingStorage.getItem(VOICE_FISH_PROFILES_KEY));
                 if (Array.isArray(saved?.profiles)) {
                     const profiles = saved.profiles.filter(profile => typeof profile?.id === 'string' &&
                         typeof profile.name === 'string' && profile.endpoints?.domestic && profile.endpoints?.international);
@@ -8313,16 +8362,16 @@
                 }
             } catch {}
 
-            const apiBase = localStorage.getItem('voice_fish_base');
-            const endpoint = FishAudio.endpointFor(localStorage.getItem('voice_fish_endpoint'), apiBase);
+            const apiBase = settingStorage.getItem('voice_fish_base');
+            const endpoint = FishAudio.endpointFor(settingStorage.getItem('voice_fish_endpoint'), apiBase);
             const profile = createVoiceFishProfileRecord(DEFAULT_VOICE_FISH_PROFILE, '默认配置', endpoint);
-            const legacy = FishAudio.normalizeConfig({ endpoint, apiBase, model: localStorage.getItem('voice_fish_model') });
+            const legacy = FishAudio.normalizeConfig({ endpoint, apiBase, model: settingStorage.getItem('voice_fish_model') });
             profile.endpoints[endpoint].apiBase = legacy.apiBase;
             profile.endpoints[endpoint].model = legacy.model;
             for (const [type, settings] of Object.entries(profile.endpoints)) {
-                settings.apiKey = localStorage.getItem(type === 'international' ? 'voice_fish_international_key' : 'voice_fish_key');
-                settings.voiceName = localStorage.getItem('voice_fish_name') ?? settings.voiceName;
-                settings.voiceId = localStorage.getItem('voice_fish_id') ?? settings.voiceId;
+                settings.apiKey = settingStorage.getItem(type === 'international' ? 'voice_fish_international_key' : 'voice_fish_key');
+                settings.voiceName = settingStorage.getItem('voice_fish_name') ?? settings.voiceName;
+                settings.voiceId = settingStorage.getItem('voice_fish_id') ?? settings.voiceId;
             }
             return { activeId: profile.id, profiles: [profile] };
         }
@@ -8346,7 +8395,7 @@
 
         function writeVoiceFishProfiles(state) {
             try {
-                localStorage.setItem(VOICE_FISH_PROFILES_KEY, JSON.stringify(state));
+                settingStorage.setItem(VOICE_FISH_PROFILES_KEY, JSON.stringify(state));
                 return true;
             } catch {
                 showVoiceNotification(I18N.t("Fish Audio 配置保存失败"), true, 3000);
@@ -9128,13 +9177,6 @@
             }
         }
 
-        function setTemp(val, btn) {
-            currentTemp = val;
-            if (!isGenerating) localStorage.setItem('chat_temp', currentTemp);
-            document.querySelectorAll('.temp-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-        }
-
         function setFontSize(size, btn) {
             currentFontSize = size;
             document.body.classList.remove('font-size-small', 'font-size-medium', 'font-size-large', 'font-size-extra-large', 'font-size-huge');
@@ -9287,13 +9329,9 @@
             const apiKeyInput = document.getElementById('api-key-input');
             if (!apiKeyInput) return;
             apiKeyInput.value = value;
-            apiKeyInput.type = 'text';
-            if (value) localStorage.setItem('api_key', value);
-            else localStorage.removeItem('api_key');
-            clearTimeout(apiKeyInput._presetRevealTimer);
-            apiKeyInput._presetRevealTimer = setTimeout(() => {
-                apiKeyInput.type = 'password';
-            }, 3000);
+            apiKeyInput.type = 'password';
+            if (value) settingStorage.setItem('api_key', value);
+            else settingStorage.removeItem('api_key');
         }
 
         // ========== API 配置档案（多组 Key / 端点切换） ==========
@@ -9305,7 +9343,7 @@
 
         function readApiProfiles() {
             try {
-                const parsed = JSON.parse(localStorage.getItem(API_PROFILES_KEY) || '{}');
+                const parsed = JSON.parse(settingStorage.getItem(API_PROFILES_KEY) || '{}');
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
                 const profiles = Object.create(null);
                 for (const [name, value] of Object.entries(parsed)) {
@@ -9328,7 +9366,7 @@
 
         function writeApiProfiles(profiles) {
             try {
-                localStorage.setItem(API_PROFILES_KEY, JSON.stringify(profiles));
+                settingStorage.setItem(API_PROFILES_KEY, JSON.stringify(profiles));
                 return true;
             } catch (error) {
                 showVoiceNotification(I18N.t("API 配置档案保存失败：{}", (error.message)), true, 4000);
@@ -9339,7 +9377,7 @@
         function captureCurrentApiSettings() {
             const settings = {};
             for (const field of API_PROFILE_FIELDS) {
-                const value = localStorage.getItem(field);
+                const value = settingStorage.getItem(field);
                 if (value === null) continue;
                 settings[field] = value;
             }
@@ -9348,16 +9386,18 @@
 
         function populateApiSettingsEditor() {
             document.getElementById('api-key-input').value = getAPIKey();
-            document.getElementById('base-url-input').value = localStorage.getItem('base_url') ?? getBaseURL();
+            document.getElementById('base-url-input').value = settingStorage.getItem('base_url') ?? getBaseURL();
             document.getElementById('max-tokens-input').value = localStorage.getItem('max_tokens_limit') || '0';
             populateRequestEndpointSettings();
             populateModelListEditor();
         }
 
         function applyApiSettings(settings) {
+            settingStorage.writeConnection?.(settings || {});
             for (const field of API_PROFILE_FIELDS) {
-                if (typeof settings?.[field] === 'string') localStorage.setItem(field, settings[field]);
-                else localStorage.removeItem(field);
+                if (settingStorage.writeConnection && (field === 'api_key' || field === 'base_url')) continue;
+                if (typeof settings?.[field] === 'string') settingStorage.setItem(field, settings[field]);
+                else settingStorage.removeItem(field);
             }
             maxTokensLimit = parseInt(localStorage.getItem('max_tokens_limit') || '0') || 0;
             applyTextModelList(loadModelList(), localStorage.getItem(SELECTED_MODEL_STORAGE_KEY));
@@ -9414,7 +9454,7 @@
         }
 
         function readDefaultApiSettings() {
-            try { return JSON.parse(localStorage.getItem(DEFAULT_API_PROFILE_KEY) || '{}'); }
+            try { return JSON.parse(settingStorage.getItem(DEFAULT_API_PROFILE_KEY) || '{}'); }
             catch (_) { return {}; }
         }
 
@@ -9434,7 +9474,7 @@
             }
             // Preserve the default configuration before the first switch away.
             if (!localStorage.getItem(ACTIVE_PROFILE_KEY)) {
-                localStorage.setItem(DEFAULT_API_PROFILE_KEY, JSON.stringify(captureCurrentApiSettings()));
+                settingStorage.setItem(DEFAULT_API_PROFILE_KEY, JSON.stringify(captureCurrentApiSettings()));
             }
             creatingApiProfile = false;
             if (target) {
@@ -9500,10 +9540,10 @@
                 profiles[next] = { settings, updatedAt: Date.now() };
                 if (!creatingApiProfile && next !== active) delete profiles[active];
                 if (!writeApiProfiles(profiles)) return false;
-                if (!active) localStorage.setItem(DEFAULT_API_PROFILE_KEY, JSON.stringify(captureCurrentApiSettings()));
+                if (!active) settingStorage.setItem(DEFAULT_API_PROFILE_KEY, JSON.stringify(captureCurrentApiSettings()));
                 localStorage.setItem(ACTIVE_PROFILE_KEY, next);
             } else {
-                localStorage.setItem(DEFAULT_API_PROFILE_KEY, JSON.stringify(settings));
+                settingStorage.setItem(DEFAULT_API_PROFILE_KEY, JSON.stringify(settings));
             }
             creatingApiProfile = false;
             applyApiSettings(settings);
@@ -9535,7 +9575,6 @@
             }
             systemPrompt = document.getElementById('sys-prompt').value;
             localStorage.setItem('sys_prompt', systemPrompt);
-            localStorage.setItem('chat_temp', currentTemp);
             localStorage.setItem('font_size', currentFontSize);
             localStorage.setItem('accent_color', document.body.dataset.accentColor || 'green');
             localStorage.setItem('bg_image', selectedBackgroundImage);
@@ -9560,7 +9599,7 @@
             };
             Object.entries(voiceChatFields).forEach(([storageKey, inputId]) => {
                 const element = document.getElementById(inputId);
-                if (element) localStorage.setItem(storageKey, element.value.trim());
+                if (element) settingStorage.setItem(storageKey, element.value.trim());
             });
             const voicePresetProbability = document.getElementById('voice-preset-probability');
             if (voicePresetProbability) localStorage.setItem('voice_preset_probability', voicePresetProbability.value);
@@ -9663,7 +9702,7 @@
         function guideSetFont(value, btn) { setFontSize(value, btn); document.querySelectorAll('[data-guide-font]').forEach(b => b.classList.toggle('active', b.dataset.guideFont === value)); }
         function guideSetBackground(value, btn) { selectedBackgroundImage = value; setBackgroundImage(value, btn); document.querySelectorAll('[data-guide-bg]').forEach(b => { const active = Number(b.dataset.guideBg) === value; b.classList.toggle('active', active); b.classList.toggle('border-emerald-500', active); b.classList.toggle('border-gray-700', !active); }); }
         function syncSetupGuidePage() {
-            if (setupGuidePage === 1) { const b = document.getElementById('guide-base-url')?.value.trim(); const k = document.getElementById('guide-api-key')?.value.trim(); const mt = Number(document.getElementById('guide-max-tokens')?.value || 0); if (b) localStorage.setItem('base_url', b); if (k) localStorage.setItem('api_key', k); localStorage.setItem('max_tokens_limit', String(Number.isFinite(mt) ? Math.max(0, mt) : 0)); maxTokensLimit = Math.max(0, mt) || 0; const maxInput = document.getElementById('max-tokens-input'); if (maxInput) maxInput.value = String(maxTokensLimit); const baseInput = document.getElementById('base-url-input'); if (baseInput && b) baseInput.value = b; const keyInput = document.getElementById('api-key-input'); if (keyInput && k) keyInput.value = k; if (window._guideEndpoint) { localStorage.setItem('request_endpoint', window._guideEndpoint); const endpointInput = document.querySelector(`input[name="request-endpoint"][value="${window._guideEndpoint}"]`); if (endpointInput) endpointInput.checked = true; } }
+            if (setupGuidePage === 1) { const b = document.getElementById('guide-base-url')?.value.trim(); const k = document.getElementById('guide-api-key')?.value.trim(); const mt = Number(document.getElementById('guide-max-tokens')?.value || 0); if (b && k && settingStorage.writeConnection) settingStorage.writeConnection({ base_url: b, api_key: k }); else { if (b) settingStorage.setItem('base_url', b); if (k) settingStorage.setItem('api_key', k); } localStorage.setItem('max_tokens_limit', String(Number.isFinite(mt) ? Math.max(0, mt) : 0)); maxTokensLimit = Math.max(0, mt) || 0; const maxInput = document.getElementById('max-tokens-input'); if (maxInput) maxInput.value = String(maxTokensLimit); const baseInput = document.getElementById('base-url-input'); if (baseInput && b) baseInput.value = b; const keyInput = document.getElementById('api-key-input'); if (keyInput && k) keyInput.value = k; if (window._guideEndpoint) { localStorage.setItem('request_endpoint', window._guideEndpoint); const endpointInput = document.querySelector(`input[name="request-endpoint"][value="${window._guideEndpoint}"]`); if (endpointInput) endpointInput.checked = true; } }
             if (setupGuidePage === 3) { const i = document.getElementById('guide-summary-interval')?.value; const m = document.getElementById('guide-summary-model')?.value; if (i) { autoSummaryInterval = Number(i); localStorage.setItem('auto_summary_interval', i); const radio = document.querySelector(`input[name="auto-summary-interval"][value="${i}"]`); if (radio) radio.checked = true; } if (m) { localStorage.setItem('context_compaction_model', m); const select = document.getElementById('context-compaction-model-select'); if (select) select.value = m; } }
             if (setupGuidePage === 6) { const s = document.getElementById('guide-desktop-shortcut')?.value.trim(); const q = document.getElementById('guide-desktop-quality')?.value; if (s) { localStorage.setItem('desktop_shortcut', s); const input = document.getElementById('desktop-shortcut-input'); if (input) input.value = s; } if (q) { localStorage.setItem('desktop_image_quality', q); const select = document.getElementById('desktop-image-quality-input'); if (select) select.value = q; } const auto = document.getElementById('guide-desktop-auto')?.checked ? 'true' : 'false'; localStorage.setItem('desktop_auto_screenshot', auto); const toggle = document.getElementById('desktop-auto-screenshot-input'); if (toggle) toggle.checked = auto === 'true'; }
             if (setupGuidePage === 7) { ['guide-agent-detail', 'guide-agent-timeout', 'guide-agent-image'].forEach((id, i) => { const v = document.getElementById(id)?.value; if (v) localStorage.setItem(['agent_detail_default_behavior', 'agent_shell_timeout_seconds', 'agent_view_image_detail'][i], v); }); const guideEngine = document.getElementById('guide-agent-search-engine')?.value; if (guideEngine) localStorage.setItem('agent_search_engine', guideEngine === 'duckduckgo' ? 'duckduckgo' : 'bing'); }
@@ -9733,21 +9772,34 @@
         }
 
         async function retryLastResponse(event) {
-            if (isGenerating || contextCompactionRunning) return;
+            if (isGenerating || contextReservation || pendingChatLoad) return;
+            const button = event.currentTarget;
+            const reservation = reserveContext();
+            try {
+                if (await reservation.ready()) await retryPreparedResponse(button);
+            } finally { reservation.release(); }
+        }
+
+        async function retryPreparedResponse(button) {
             const model = getSelectedModelName();
             const chat = chats.find(c => c.id === activeChatId);
             if (!chat || !model) return;
             const last = chat.messages.at(-1);
             const user = last?.role === 'assistant' ? chat.messages.at(-2) : last;
-            if (user?.role !== 'user') return;
-            event.currentTarget.disabled = true;
+            if (user?.role !== 'user' || last.agentFinal) return;
+            if (chat.agentEnabled && !(await ensureAgentWorkspaceAvailable(chat))) return;
+            if (chat.id !== activeChatId || !chats.includes(chat) || chat.messages.at(-1) !== last) return;
+            button.disabled = true;
             if (last !== user) {
                 chat.messages.pop();
                 saveChatsToStorage();
             }
             await renderMessagesWithResolvedRefs(chat.messages);
             if (activeChatId !== chat.id || isGenerating) return;
-            if (isImageMode) {
+            if (chat.agentEnabled) {
+                await requestAgentLoop(model, chat);
+            } else if (isImageMode) {
+                window.contextPrepared();
                 await sendImageMessage(chat, user.imagePrompt ?? (user.content === '(无文本)' ? '' : user.content), model, user);
             } else {
                 await requestAI(user.content, model, chat, user.attachments || []);
@@ -10041,6 +10093,60 @@
         }
 
         let chatSelection = 0;
+        let pendingChatLoad;
+        let pendingRender;
+        let pendingCompaction;
+        let contextReservation;
+        let finishStartup;
+        const startupReady = new Promise(resolve => { finishStartup = resolve; });
+
+        // One reservation spans mode changes and the first request's preparation.
+        // Subsequent Agent messages still use the running task's normal queue.
+        function reserveContext() {
+            if (contextReservation) return null;
+            const row = document.createElement('div');
+            row.className = 'chat-row agent-round-summary-wrapper context-preparing';
+            row.innerHTML = '<div class="agent-round-summary running" role="status"><span class="agent-tool-summary-text"></span></div>';
+            row.querySelector('span').textContent = I18N.t('正在准备上下文……');
+            document.getElementById('messages-wrapper').append(row);
+            scrollChatToBottom();
+            const reservation = {
+                placeAfter(element) { element.after(row); },
+                restore() { if (!row.isConnected) document.getElementById('messages-wrapper').append(row); },
+                release() {
+                    row.remove();
+                    if (contextReservation === reservation) contextReservation = null;
+                },
+                async ready() {
+                    const load = pendingChatLoad;
+                    const expected = load?.id ?? activeChatId;
+                    const selection = chatSelection;
+                    await startupReady;
+                    if (load && !await load.promise) return null;
+                    if (!load && expected != null && selection !== chatSelection) return null;
+                    const chat = chats.find(item => item.id === activeChatId);
+                    if (!chat || (expected != null && chat.id !== expected) || chat.cloudPlaceholder) return null;
+                    const revision = chatSelection;
+                    const binding = window.pendingAgentBinding?.(chat);
+                    if (binding && !await binding) return null;
+                    await pendingRender;
+                    if (chat.agentEnabled) {
+                        await window.agentHistoryReady;
+                        if (await window.AgentComputerUse?.ready?.(chat.id) === false) return null;
+                    }
+                    if (pendingCompaction) await pendingCompaction;
+                    if (revision !== chatSelection || activeChatId !== chat.id || !chats.includes(chat) || document.body.inert) return null;
+                    return chat;
+                }
+            };
+            contextReservation = reservation;
+            return reservation;
+        }
+        window.finishContextStartup = finishStartup;
+        window.loadingCloudConversation = () => Boolean(pendingChatLoad);
+        window.preparingContext = () => Boolean(contextReservation);
+        window.contextPrepared = () => contextReservation?.release();
+
         function switchChat(id, { preserveDraft = false, fromHistory = false } = {}) {
             if (typeof isAgentTaskRunning === 'function' && isAgentTaskRunning() && id !== activeChatId) {
                 showVoiceNotification(I18N.t("Agent 正在运行，暂时不能切换会话"), true, 3000);
@@ -10053,10 +10159,18 @@
                 showVoiceNotification(I18N.t("请先退出图像生成或编辑状态，再切换到 Agent 会话"), true, 3500);
                 return;
             }
+            pendingChatLoad = null;
             if (chat.cloudPlaceholder) {
-                if (fromHistory) void window.AIUICloudSync?.openChat(chat).then(loaded => {
-                    if (loaded && selection === chatSelection) switchChat(id, { preserveDraft });
-                });
+                if (fromHistory && window.AIUICloudSync) {
+                    const promise = window.AIUICloudSync.openChat(chat).then(loaded => {
+                        if (!loaded || selection !== chatSelection) return false;
+                        switchChat(id, { preserveDraft: preserveDraft || Boolean(contextReservation) });
+                        return activeChatId === id;
+                    }).finally(() => {
+                        if (pendingChatLoad?.promise === promise) pendingChatLoad = null;
+                    });
+                    pendingChatLoad = { id, promise };
+                }
                 return;
             }
             if (id !== activeChatId) voiceReplayController.stop();
@@ -10066,7 +10180,7 @@
             if (!chat.canvasCode || !Array.isArray(chat.canvasCode)) chat.canvasCode = [''];
             ensureContextCompactionState(chat);
             document.getElementById('active-chat-title').textContent = chatDisplayTitle(chat);
-            renderMessagesWithResolvedRefs(chat.messages);
+            pendingRender = renderMessagesWithResolvedRefs(chat.messages);
             renderChatHistory();
             if (!preserveDraft) clearAttachments();
             updateTokenEstimate();
@@ -10090,28 +10204,46 @@
         }
 
         async function sendMessage({ agentFollowup = false } = {}) {
-            if (document.body.inert || (contextCompactionRunning && !window.isAgentTaskRunning?.())) return;
+            if (document.body.inert || contextReservation) return;
             const text = agentFollowup
                 ? 'Please continue any unfinished work, including required tests and verification. Use tool calls for the remaining steps. Only send a plain-text reply when all required work is complete and you are ready to give your final answer.'
                 : document.getElementById('user-input').value.trim();
             if (!text && (agentFollowup || currentAttachments.length === 0)) return;
-            const chat = chats.find(c => c.id === activeChatId);
-            if (!chat || (agentFollowup && !chat.agentEnabled)) return;
+            if (isGenerating) {
+                const compact = text.match(/^\/compact(?:\s+([\s\S]*))?$/i);
+                if (compact && window.isAgentTaskRunning?.()) {
+                    resetInputState();
+                    await requestManualCompaction(compact[1]?.trim() || '');
+                    return;
+                }
+                const running = chats.find(c => c.id === activeChatId);
+                if (running?.agentEnabled && window.queueAgentUserMessage?.(running, text, agentFollowup ? [] : getComposerAttachments()) && !agentFollowup) {
+                    resetInputState();
+                    clearAttachments();
+                }
+                return;
+            }
+            const reservation = reserveContext();
+            const input = document.getElementById('user-input');
+            const draft = input.value;
+            const files = currentAttachments.slice();
+            try {
+                const chat = await reservation.ready();
+                if (!chat || isGenerating || (agentFollowup && !chat.agentEnabled)) return;
+                const revision = chatSelection;
+                if (chat.agentEnabled && !(await ensureAgentWorkspaceAvailable(chat))) return;
+                if (revision !== chatSelection || activeChatId !== chat.id || !chats.includes(chat) || isGenerating ||
+                    (!agentFollowup && (input.value !== draft || files.length !== currentAttachments.length ||
+                        files.some((file, index) => file !== currentAttachments[index])))) return;
+                await sendPreparedMessage(chat, text, agentFollowup, reservation);
+            } finally { reservation.release(); }
+        }
+
+        async function sendPreparedMessage(chat, text, agentFollowup, reservation) {
             const compactCommand = text.match(/^\/compact(?:\s+([\s\S]*))?$/i);
             if (compactCommand) {
                 resetInputState();
                 await requestManualCompaction(compactCommand[1]?.trim() || '');
-                return;
-            }
-            if (!isGenerating && chat.agentEnabled && typeof ensureAgentWorkspaceAvailable === 'function'
-                && !(await ensureAgentWorkspaceAvailable(chat))) return;
-            if (chat.id !== activeChatId) return;
-            if (isGenerating) {
-                const queued = window.queueAgentUserMessage?.(chat, text, agentFollowup ? [] : getComposerAttachments());
-                if (queued && !agentFollowup) {
-                    resetInputState();
-                    clearAttachments();
-                }
                 return;
             }
             const model = document.getElementById('model-select').value;
@@ -10121,6 +10253,7 @@
                     showVoiceNotification(I18N.t("Agent 会话不能使用图像生成或编辑模式"), true, 3000);
                     return;
                 }
+                reservation.release();
                 await sendImageMessage(chat, text, model);
                 return;
             }
@@ -10176,11 +10309,13 @@
                 clearAttachments();
             }
             updateCanvasPanelForChat(chat);
+            reservation.placeAfter(sentRow);
             window.chatScroll?.sent(sentRow);
             renderChatHistory();
             saveChatsToStorage();
             const computerUseId = window.AgentComputerUse?.selection(chat.id);
             await performAutomaticCompaction(chat);
+            if (activeChatId !== chat.id || !chats.includes(chat)) return;
             if (chat.agentEnabled) await requestAgentLoop(model, chat, { computerUseId });
             else await requestAI(actualMessage, model, chat, attachmentsToSend);
         }
@@ -10290,9 +10425,9 @@
                 fishModel: fish.model,
                 fishVoiceName: fish.voiceName,
                 fishVoiceId: fish.voiceId,
-                xfAppId: localStorage.getItem('voice_xf_appid') || DEFAULT_XF_APPID,
-                xfApiKey: localStorage.getItem('voice_xf_key') || DEFAULT_XF_API_KEY,
-                xfApiSecret: localStorage.getItem('voice_xf_secret') || DEFAULT_XF_API_SECRET,
+                xfAppId: settingStorage.getItem('voice_xf_appid') || DEFAULT_XF_APPID,
+                xfApiKey: settingStorage.getItem('voice_xf_key') || DEFAULT_XF_API_KEY,
+                xfApiSecret: settingStorage.getItem('voice_xf_secret') || DEFAULT_XF_API_SECRET,
                 presetBProbability: parseInt(localStorage.getItem('voice_preset_probability') || '50', 10) || 0,
                 ttsIgnoreParentheses: localStorage.getItem('voice_tts_ignore_parentheses') !== 'false',
                 requestEndpoint: getRequestEndpoint(),
@@ -10305,7 +10440,17 @@
             };
         }
 
-        async function startConversationMode(mode, requestedChatId = activeChatId) {
+        async function startConversationMode(mode, requestedChatId) {
+            if (contextReservation || document.body.inert) return;
+            const reservation = reserveContext();
+            try {
+                const chat = await reservation.ready();
+                if (!chat || (requestedChatId != null && chat.id !== requestedChatId)) return;
+                await openPreparedConversation(mode, chat.id);
+            } finally { reservation.release(); }
+        }
+
+        async function openPreparedConversation(mode, requestedChatId) {
             if (document.body.inert) return;
             if (!window.electronAPI?.isElectron) {
                 showVoiceNotification(I18N.t("语音聊天和桌面协作只支持 Electron 桌面端"), true);
@@ -10335,6 +10480,7 @@
                 const open = mode === 'desktop' ? window.electronAPI.openDesktopWork : window.electronAPI.openAudioChat;
                 voiceReplayController.stop();
                 const settings = getVoiceChatSettingsSnapshot();
+                if (typeof chat.promptPrefix === 'string') settings.systemPrompt = chat.promptPrefix;
                 // The model is captured once; changing it later in the main
                 // selector must not switch an in-flight voice session.
                 window._voiceSessionModel = settings.model;
@@ -10816,7 +10962,10 @@
 
         window.onload = async () => {
             const preferencesPage = new URLSearchParams(location.search).has('preferences');
-            if (!preferencesPage) await migrateOldChats();
+            if (!preferencesPage) {
+                try { await migrateOldChats(); }
+                catch { window.historyNotice = '部分旧图片暂时无法迁移，下次启动时将重试。'; }
+            }
             getTokenizerConfig(true);
             window.electronAPI?.onTokenizerConfigChanged?.(config => setTokenizerConfigCache(config));
             const savedTheme = localStorage.getItem('theme') || 'light';
@@ -10849,7 +10998,6 @@
             const savedDetail = localStorage.getItem('image_detail_level') || 'medium';
             const detailSelect = document.getElementById('image-detail-select');
             if (detailSelect) detailSelect.value = savedDetail;
-            updateTempUI();
             updateBackgroundImage();
             highlightBackgroundThumb();
             renderChatHistory();
@@ -10931,14 +11079,11 @@
                     appendLog('warn', I18N.t("无法读取当前应用版本：{}", (error.message)));
                 }
             }
-            if (!preferencesPage) openFirstSetupGuide();
+            if (!preferencesPage) {
+                openFirstSetupGuide();
+                if (window.historyNotice) showVoiceNotification(I18N.t(window.historyNotice), true, 10000);
+            }
         };
-
-        function updateTempUI() {
-            document.querySelectorAll('.temp-btn').forEach(btn => {
-                btn.classList.toggle('active', parseFloat(btn.dataset.temp) === currentTemp);
-            });
-        }
 
         function highlightFontBtn(size) {
             document.querySelectorAll('.font-btn').forEach(btn => {
@@ -11008,6 +11153,7 @@
         }
 
         function recordBodyLog(entry, requestKey) {
+            entry.body = redactCredentials(entry.body);
             return bodyLogTransaction('readwrite', store => {
                 const append = () => {
                     const request = store.add(entry);
@@ -11057,8 +11203,18 @@
             }
         }
 
+        function redactCredentials(value) {
+            if (!window.electronAPI?.isElectron || typeof value !== 'string') return value;
+            for (const secret of [getAPIKey(), settingStorage.getItem('voice_xf_secret'), settingStorage.getItem('voice_xf_key')]) {
+                if (secret && secret.length >= 5) value = value.replaceAll(secret, '[redacted]');
+            }
+            return value.replace(/(https?:\/\/)[^/\s@]+@/gi, '$1[redacted]@')
+                .replace(/([?&](?:key|api[_-]?key|token|access_token|secret)=)[^&\s"']+/gi, '$1[redacted]');
+        }
+
         function appendLog(level, message) {
             if (!shouldLog(level)) return;
+            message = redactCredentials(message);
             const entry = {
                 time: new Date().toISOString(),
                 level,
@@ -11244,6 +11400,7 @@
         }
 
         async function requestAI(userText, model, chat, sendAttachments = []) {
+            if (chat.agentEnabled) return requestAgentLoop(model, chat);
             const requestMetrics = window.AIUIRequestMetrics?.create();
             let usageMetrics;
             chat.lastRequestFailed = false;
@@ -11313,7 +11470,6 @@
                 appendLog('trace', I18N.t("AI 请求 URL: {}{}", (getBaseURL()), (preferredEndpoint)));
                 const basePayload = {
                     model,
-                    temperature: currentTemp,
                     __aiuiStructuredResponsesInput: true,
                     messages: [{
                         role: 'system',
@@ -11338,6 +11494,7 @@
                 } : {};
                 const debugStream = developerModeEnabled && (logLevel === 'debug' || logLevel === 'trace');
                 const traceStream = !memoryContext && developerModeEnabled && logLevel === 'trace';
+                window.contextPrepared?.();
                 let requestResult = await fetchEndpointWithFallback(basePayload, preferredEndpoint, signal, memoryOptions);
                 for (let round = 0; ; round += 1) {
                     const { response, endpoint, requestBody, requestDecorated } = requestResult;

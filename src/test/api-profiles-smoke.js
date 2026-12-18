@@ -77,7 +77,7 @@ app.whenReady().then(async () => {
         await until(() => evaluate(main, "Boolean(document.getElementById('input-max-lines'))"), 'main ready');
         await evaluate(main, `closeSetupGuide(); localStorage.setItem('first_setup_guide_shown', '1');
             applyApiSettings(${JSON.stringify(fixtures.default)});
-            localStorage.setItem('api_profiles', JSON.stringify({
+            settingStorage.setItem('api_profiles', JSON.stringify({
                 A: { settings: ${JSON.stringify(fixtures.A)}, updatedAt: 123 },
                 B: ${JSON.stringify(fixtures.B)}
             })); toggleSettings();`);
@@ -225,8 +225,8 @@ app.whenReady().then(async () => {
             voice_fish_key:'test-legacy-domestic', voice_fish_international_key:legacyVoice.apiKey,
             voice_fish_model:legacyVoice.model, voice_fish_name:legacyVoice.voiceName, voice_fish_id:legacyVoice.voiceId
         };
-        await evaluate(main,`localStorage.removeItem('voice_fish_profiles');
-            Object.entries(${JSON.stringify(oldVoiceStorage)}).forEach(([key,value]) => localStorage.setItem(key,value));`);
+        await evaluate(main,`settingStorage.removeItem('voice_fish_profiles');
+            Object.entries(${JSON.stringify(oldVoiceStorage)}).forEach(([key,value]) => settingStorage.setItem(key,value));`);
         const showVoice = `document.querySelector('[data-section="voice-chat"]').click()`;
         await evaluate(prefs,showVoice);
         await assertVoiceValues(prefs,voiceForm,{...legacyVoice,profile:'default'},'legacy settings appear in the default voice profile');

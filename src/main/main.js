@@ -662,7 +662,7 @@ async function requestFishAudio(text, config, cancelSignal) {
 
             const detail = await response.text();
             lastError = new Error(`Fish Audio 请求失败 (${response.status}): ${detail.slice(0, 500)}`);
-            if (attempt === 0 && (response.status === 401 || response.status >= 500)) continue;
+            if (attempt === 0 && [408, 425, 429, 500, 502, 503, 504].includes(response.status)) continue;
             lastError.retryable = false;
             throw lastError;
         } catch (error) {

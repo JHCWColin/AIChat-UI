@@ -247,6 +247,8 @@ if (process.env.AIUI_AGENT_LIVE_TEST !== "1") {
         const storage = path.join(sourceProfile, "Local Storage");
         assert(fs.existsSync(storage), "Existing AIUI Local Storage is required");
         await fsp.cp(storage, path.join(profile, "Local Storage"), { recursive: true, filter: source => path.basename(source) !== "LOCK" });
+        const protectedFile = path.join(sourceProfile, "protected-settings.bin");
+        if (fs.existsSync(protectedFile)) await fsp.copyFile(protectedFile, path.join(profile, "protected-settings.bin"));
         await fsp.mkdir(path.join(workspace, "src"), { recursive: true });
         await fsp.writeFile(path.join(workspace, "src", "计算器.cjs"), "exports.add = (a, b) => a - b;\nexports.label = '未完成';\nexports.version = 0;\n", "utf8");
         await fsp.writeFile(path.join(workspace, "verify.cjs"), "const a=require('node:assert/strict');const fs=require('node:fs');const c=require('./src/计算器.cjs');a.equal(c.add(2,3),5);a.equal(c.add(-2,2),0);a.equal(c.label,'已验证🙂');a.equal(c.version,1);a.equal(fs.readFileSync('docs/结果.md','utf8').includes('验证通过'),true);console.log('VERIFY_OK');", "utf8");
@@ -288,7 +290,7 @@ if (process.env.AIUI_AGENT_LIVE_TEST !== "1") {
             return state.hasLoop && state.hasElectron && state.readyState === "complete";
         }, "Agent renderer did not initialize");
         const config = await evaluate((id, boundWorkspace) => {
-            const configured = Boolean(localStorage.getItem("api_key")?.trim() && localStorage.getItem("base_url")?.trim());
+            const configured = Boolean(settingStorage.getItem("api_key")?.trim() && settingStorage.getItem("base_url")?.trim());
             if (!configured) return { configured: false };
             localStorage.setItem("request_endpoint", "/responses");
             localStorage.setItem("record_logs", "false");

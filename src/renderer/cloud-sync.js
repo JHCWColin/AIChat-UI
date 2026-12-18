@@ -38,6 +38,7 @@
 
     const call = (operation, argument, account = owner) => api.cloudRequest(operation, account, argument);
     const isBusy = () => Boolean(isGenerating || contextCompactionRunning || window.isAgentTaskRunning?.()
+        || (window.preparingContext?.() && !window.loadingCloudConversation?.())
         || window.AIUIChatArchive?.isBusy() || window._audioChatRunning || window._desktopWorkRunning);
     const kindOf = key => key.split(':', 1)[0];
     async function pack(value) {
@@ -425,7 +426,12 @@
     }
     async function loadAccount(account) {
         const saved = await local.read(stateKey + ':' + account);
-        return saved || { owner: account, cursor: 0, records: {}, lastSync: null };
+        const recovery = localStorage.getItem('history_recovery');
+        if (saved && recovery && saved.recovery !== recovery) {
+            const records = Object.fromEntries(Object.entries(saved.records).filter(([key]) => key === memoryKey));
+            return { ...saved, recovery, cursor: 0, records, clearChats: false };
+        }
+        return saved || { owner: account, cursor: 0, records: {}, lastSync: null, recovery };
     }
     async function migrateLegacyState() {
         const legacy = await local.read(stateKey);
@@ -750,7 +756,7 @@
             if (!running) schedule(1800);
         },
         async start() {
-            if (initialized) return;
+            if (initialized || window.historyReadOnly) return;
             const button = document.getElementById('account-btn');
             thumbnail.onload = () => { if (thumbnailSource) thumbnail.hidden = false; };
             thumbnail.onerror = () => { thumbnail.hidden = true; };

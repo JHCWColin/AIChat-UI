@@ -92,8 +92,8 @@ app.whenReady().then(async () => {
         await evaluate(main, `(() => {
             setTheme('dark');
             localStorage.setItem('first_setup_guide_shown','1');
-            localStorage.setItem('base_url', 'http://127.0.0.1:${server.address().port}/v1');
-            localStorage.setItem('api_key', 'local-test');
+            settingStorage.setItem('base_url', 'http://127.0.0.1:${server.address().port}/v1');
+            settingStorage.setItem('api_key', 'local-test');
             localStorage.setItem('request_endpoint', '/responses');
             localStorage.setItem('agent_native_notifications', 'false');
             closeSetupGuide();

@@ -288,7 +288,7 @@ app.whenReady().then(async () => {
         assert.equal(prefs.getParentWindow(),main); assert.equal(prefs.isModal(),true); assert.equal(main.isEnabled(),false);
         assert.equal(await evaluate(main,'chats.length'),countBefore);
         assert.equal(await evaluate(prefs,'chats.length'),countBefore);
-        assert.equal(await evaluate(prefs,"(() => { const saved=localStorage.getItem('api_key'); const key=document.getElementById('api-key-input'); const value=key.value; key.value='unsaved-api-draft'; key.dispatchEvent(new Event('input',{bubbles:true})); const lines=document.getElementById('input-max-lines'); lines.value='4'; lines.dispatchEvent(new Event('change',{bubbles:true})); const unchanged=localStorage.getItem('api_key')===saved && apiSettingsDirty; key.value=value; apiSettingsDirty=false; document.getElementById('api-unsaved-hint').classList.add('hidden'); return unchanged; })()"),true);
+        assert.equal(await evaluate(prefs,"(() => { const saved=settingStorage.getItem('api_key'); const key=document.getElementById('api-key-input'); const value=key.value; key.value='unsaved-api-draft'; key.dispatchEvent(new Event('input',{bubbles:true})); const lines=document.getElementById('input-max-lines'); lines.value='4'; lines.dispatchEvent(new Event('change',{bubbles:true})); const unchanged=settingStorage.getItem('api_key')===saved && apiSettingsDirty; key.value=value; apiSettingsDirty=false; document.getElementById('api-unsaved-hint').classList.add('hidden'); return unchanged; })()"),true);
         await evaluate(prefs,"setTheme('dark'); setAccentColor('rose');");
         await sleep(300);
         assert.equal(await evaluate(main,"document.body.classList.contains('theme-dark')"),true);
@@ -392,7 +392,7 @@ app.whenReady().then(async () => {
         const base = `http://127.0.0.1:${server.address().port}/v1`;
         dialog.showOpenDialog = async () => ({ canceled:false,filePaths:[artifacts] });
         await evaluate(main,`(async () => {
-            localStorage.setItem('base_url',${JSON.stringify(base)}); localStorage.setItem('api_key','test-only'); localStorage.setItem('request_endpoint','/responses'); localStorage.setItem('agent_native_notifications','false');
+            settingStorage.setItem('base_url',${JSON.stringify(base)}); settingStorage.setItem('api_key','test-only'); localStorage.setItem('request_endpoint','/responses'); localStorage.setItem('agent_native_notifications','false');
             const chat=chats.find(c=>c.id===activeChatId); const selected=await electronAPI.selectAgentWorkspace(chat.id); await electronAPI.confirmAgentWorkspace(chat.id,selected.path,selected.selectionId); chat.agentWorkspace=selected.path; chat.agentWorkspaceAvailable=true; chat.messages=[{role:'user',content:'测试询问暂停'}]; chat.agentEnabled=true; chat.modelRequestSteps=0; chat.agentCompletedRounds=0; document.getElementById('model-select').value='gpt-6.1-sol'; onModelSelectionChange(); document.getElementById('model-select').dispatchEvent(new Event('change'));
             const transcript = document.getElementById('messages-wrapper');
             const history = document.createElement('div');
@@ -505,7 +505,7 @@ app.whenReady().then(async () => {
         assert.notEqual(requests[1].max_output_tokens,1234);
         await until(() => evaluate(main,'maxTokensLimit === 1234'),'deferred settings applied');
         assert.equal(await evaluate(main,'getAPIKey()'),'updated-key');
-        await evaluate(main,`localStorage.setItem('base_url',${JSON.stringify(base)}); localStorage.setItem('api_key','test-only');`);
+        await evaluate(main,`settingStorage.setItem('base_url',${JSON.stringify(base)}); settingStorage.setItem('api_key','test-only');`);
         const stats = await evaluate(main,"(() => { const c=chats.find(c=>c.id===activeChatId); return {rounds:c.agentCompletedRounds,steps:c.modelRequestSteps,metrics:c.agentTaskMetrics,time:document.querySelector('.message-time')?.textContent}; })()");
         assert.equal(stats.rounds,1); assert.equal(stats.steps,2); assert.equal(stats.metrics.input,200); assert.equal(stats.metrics.cached,100); assert.equal(stats.metrics.output,20); assert.ok(stats.metrics.streamMs>0); assert.match(stats.time,/^\d{2}:\d{2}$/);
         await evaluate(main,"document.getElementById('user-input').value=''; updateTokenEstimate();"); await sleep(200);
@@ -756,7 +756,7 @@ app.whenReady().then(async () => {
         assert.deepEqual(await evaluate(main,"[document.getElementById('agent-info-toggle').hidden,document.body.classList.contains('agent-info-open')]"),[false,false]);
         await evaluate(main,`(() => {
             AIUIEnhancements.closeChoices();
-            localStorage.setItem('base_url',${JSON.stringify(base)});
+            settingStorage.setItem('base_url',${JSON.stringify(base)});
             createNewChat();
             switchToImageGeneration();
             document.getElementById('user-input').value = '生成测试图片';

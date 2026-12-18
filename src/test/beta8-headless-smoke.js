@@ -104,8 +104,8 @@ app.whenReady().then(async () => {
     assert.equal(win.isVisible(), false);
     await run(`(async () => {
         localStorage.setItem('first_setup_guide_shown', 'true');
-        localStorage.setItem('base_url', 'http://127.0.0.1:${server.address().port}/v1');
-        localStorage.setItem('api_key', 'test-only');
+        settingStorage.setItem('base_url', 'http://127.0.0.1:${server.address().port}/v1');
+        settingStorage.setItem('api_key', 'test-only');
         localStorage.setItem('request_endpoint', '/responses');
         localStorage.setItem('agent_native_notifications', 'false');
         window.cardFades = [];

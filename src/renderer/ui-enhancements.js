@@ -463,7 +463,6 @@
         if (isGenerating || contextCompactionRunning || window._audioChatRunning || window._desktopWorkRunning) { settingsPending = true; return; }
         settingsPending = false;
         systemPrompt = localStorage.getItem('sys_prompt') || '';
-        currentTemp = Number(localStorage.getItem('chat_temp') || '1');
         maxTokensLimit = Number(localStorage.getItem('max_tokens_limit') || '0');
         autoSummaryInterval = Number(localStorage.getItem('auto_summary_interval') || '0');
         developerModeEnabled = localStorage.getItem('developer_mode') === 'true';
@@ -644,7 +643,7 @@
             if (key) {
                 const value = input.type === 'checkbox' ? String(input.checked) : input.id === 'input-max-lines'
                     ? String(Math.max(1,Math.min(30,Math.round(Number(input.value) || 6)))) : input.value;
-                localStorage.setItem(key,value);
+                settingStorage.setItem(key,value);
                 if (key === 'voice_auto_read') window.stopDisabledAutoRead?.();
                 if (key === 'agent_keep_awake' && event.type === 'change') window.electronAPI?.setAgentKeepAwake?.(input.checked);
                 if (input.id === 'sys-prompt') systemPrompt = input.value;
@@ -658,7 +657,6 @@
         $('settings-modal').addEventListener('click',event => {
             const button = event.target.closest('button'), image = event.target.closest('[id^="bg-thumb-"]');
             if (image) localStorage.setItem('bg_image',String(selectedBackgroundImage));
-            if (button?.classList.contains('temp-btn')) localStorage.setItem('chat_temp',String(currentTemp));
             if (button?.classList.contains('layout-btn')) localStorage.setItem('layout_mode',currentLayoutMode);
             if (image || button?.closest('.settings-content-section:not(#section-api, #section-usage)')) window.electronAPI?.preferencesChanged();
         });

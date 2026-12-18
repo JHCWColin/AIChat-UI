@@ -8,6 +8,11 @@ function largeChatHistory(action, value) {
 
 contextBridge.exposeInMainWorld("electronAPI", {
     isElectron: true,
+    protectedSettings(operation, data) {
+        const reply = ipcRenderer.sendSync('settings:protected', operation, data);
+        if (!reply || reply.denied) throw new Error('Protected settings unavailable');
+        return reply.result;
+    },
     countContextTokens: (text, model) => ipcRenderer.invoke('context:count', [text], model).then(result => result.counts[0]),
     countContextBatch: (texts, model) => ipcRenderer.invoke('context:count', texts, model),
     getTokenizerConfigSync: () => ipcRenderer.sendSync('tokenizer:config-sync'),
@@ -27,6 +32,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     openAccount: () => ipcRenderer.invoke('cloud:open-account'),
     getCloudStatus: () => ipcRenderer.invoke('cloud:status'),
     readLargeChatHistory: () => largeChatHistory('read'),
+    backupDamagedHistory: value => largeChatHistory('backup', value),
     saveLargeChatHistory: value => largeChatHistory('write', value),
     clearLargeChatHistory: () => largeChatHistory('clear'),
     clearVoiceRecordHistory: () => ipcRenderer.invoke('cloud:clear-voice-records'),

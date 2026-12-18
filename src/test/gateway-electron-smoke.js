@@ -113,7 +113,7 @@ app.whenReady().then(async () => {
             updateAgentUIForChat(chat);
             document.getElementById("user-input").value = "LOCAL_DRAFT";
             currentAttachments = [{ name: "LOCAL_ATTACHMENT", isText: true, data: "PRIVATE_ATTACHMENT" }];
-            localStorage.setItem("api_key", "PRIVATE_API_KEY");
+            settingStorage.setItem("api_key", "PRIVATE_API_KEY");
             localStorage.setItem("request_endpoint", "/chat/completions");
             localStorage.setItem("agent_message_insertion", "queue");
             window.__gatewayModelBodies = [];

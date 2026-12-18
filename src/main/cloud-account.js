@@ -41,6 +41,18 @@ function registerCloudAccount({ getMainWindow, getAppearance, getLocale, memoryS
     const assertAccount = event => {
         if (!isTopPage(event, window, accountPage)) throw new Error('无权访问账号');
     };
+    let protectedSettings;
+    ipcMain.on('settings:protected', (event, operation, data) => {
+        try {
+            if (!isTopPage(event, getMainWindow(), chatPage) &&
+                !(isPreferences(event) && event.senderFrame.url === fileURL(chatPage) + '?preferences=1')) {
+                event.returnValue = { denied: true };
+                return;
+            }
+            protectedSettings ??= require('./protected-settings').createProtectedSettings(app.getPath('userData'), safeStorage);
+            event.returnValue = { result: protectedSettings(operation, data) };
+        } catch { event.returnValue = { denied: true }; }
+    });
     ipcMain.on('cloud:large-history', (event, operation, value) => {
         const main = isTopPage(event, getMainWindow(), chatPage);
         if (!main && !(operation === 'read' && isPreferences(event))) {
@@ -55,6 +67,10 @@ function registerCloudAccount({ getMainWindow, getAppearance, getLocale, memoryS
                     if (error.code !== 'ENOENT') throw error;
                     event.returnValue = { value: null };
                 }
+            } else if (operation === 'backup' && typeof value === 'string') {
+                const backup = path.join(app.getPath('userData'), 'damaged-history-' + randomUUID() + '.json');
+                fs.writeFileSync(backup, value, { flag: 'wx', mode: 0o600 });
+                event.returnValue = {};
             } else if (operation === 'write' && typeof value === 'string') {
                 fs.writeFileSync(file + '.tmp', value, { mode: 0o600 });
                 fs.renameSync(file + '.tmp', file);

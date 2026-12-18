@@ -111,8 +111,8 @@ if (process.platform !== "win32") {
             assert.equal(await evaluate(() => window.electronAPI.computerUse.available()), true);
             await until(() => model.address(), "test model listener");
             await evaluate((url, workspace) => {
-                localStorage.setItem("api_key", "desktop-smoke");
-                localStorage.setItem("base_url", url);
+                settingStorage.setItem("api_key", "desktop-smoke");
+                settingStorage.setItem("base_url", url);
                 localStorage.setItem("request_endpoint", "/responses");
                 localStorage.setItem("auto_update", "false");
                 I18N.setLocale("en");

@@ -253,7 +253,18 @@
         window.AIUIEnhancements?.changed();
     }
 
-    async function enterAgentMode() {
+    const bindings = new WeakMap();
+    window.pendingAgentBinding = chat => bindings.get(chat);
+    function enterAgentMode() {
+        const chat = currentAgentChat();
+        if (!chat || window.preparingContext?.() || window.loadingCloudConversation?.()) return;
+        if (bindings.has(chat)) return bindings.get(chat);
+        const task = bindAgentMode(chat).finally(() => bindings.delete(chat));
+        bindings.set(chat, task);
+        return task;
+    }
+
+    async function bindAgentMode(chat) {
         if (!window.electronAPI?.isElectron) {
             showVoiceNotification(I18N.t("Agent 模式只支持 Electron 桌面端"), true, 3000);
             return;
@@ -262,11 +273,9 @@
             showVoiceNotification(I18N.t("请先停止当前回复，再进入 Agent 模式"), true, 3000);
             return;
         }
-        const chat = currentAgentChat();
-        if (!chat) return;
         if (chat.agentEnabled) {
             showVoiceNotification(I18N.t("当前会话已经是 Agent，会话模式不可退出"), true, 3000);
-            return;
+            return true;
         }
         if (chat.canvasEnabled) {
             showVoiceNotification(I18N.t("已启用 Canvas 的会话不能进入 Agent 模式"), true, 3500);
@@ -288,6 +297,7 @@
                 binding = await window.electronAPI.confirmAgentWorkspace(chat.id, selection.path, selection.selectionId);
             }
             if (!binding.path || binding.exists === false) throw new Error("工作区不可用");
+            if (currentAgentChat() !== chat || isGenerating || isImageMode || chat.canvasEnabled || window.loadingCloudConversation?.()) return false;
             chat.agentEnabled = true;
             chat.agentWorkspace = binding.path;
             chat.agentEnvironment = binding.environment || "";
@@ -307,15 +317,27 @@
             renderChatHistory();
             updateAgentUIForChat(chat);
             showVoiceNotification(I18N.t("已进入 Agent 模式，当前会话不可退出"), false, 3000);
+            return true;
         } catch (error) {
             showVoiceNotification(I18N.t("Agent 工作区绑定失败：{}", (error.message)), true, 5000);
         }
     }
 
-    async function refreshAgentWorkspace(chat) {
+    const pendingWorkspaces = new WeakMap();
+    function refreshAgentWorkspace(chat) {
+        if (!chat) return Promise.resolve(false);
+        if (!pendingWorkspaces.has(chat)) {
+            const check = readAgentWorkspace(chat).finally(() => pendingWorkspaces.delete(chat));
+            pendingWorkspaces.set(chat, check);
+        }
+        return pendingWorkspaces.get(chat);
+    }
+
+    async function readAgentWorkspace(chat) {
         if (!chat?.agentEnabled || !window.electronAPI?.getAgentWorkspace) return true;
         try {
             const binding = await window.electronAPI.getAgentWorkspace(chat.id);
+            if (currentAgentChat() !== chat) return false;
             chat.agentWorkspaceAvailable = Boolean(binding?.exists);
             if (binding?.path) chat.agentWorkspace = binding.path;
             if (binding?.environment && chat.agentEnvironment !== binding.environment) {
@@ -1391,7 +1413,7 @@
         const isClaude = AgentProtocol.isClaudeModel(options.model || chat.agentModel);
         const latestUser = [...(chat.messages || [])].reverse().find(message => message?.role === "user" && message.hidden !== true);
         const compacted = buildCompactedChatMessages(chat);
-        if (!chat.agentFixedPrompt?.includes(AgentProtocol.CORE_AGENT_RULES) ||
+        if (!chat.agentFixedPrompt?.includes("Tool Definitions") || !chat.agentFixedPrompt.includes(AgentProtocol.CORE_AGENT_RULES) ||
             !chat.agentFixedPrompt.includes(AgentProtocol.SKILL_PROMPT)) {
             chat.agentSessionStartedAt = chat.agentSessionStartedAt || Date.now();
             chat.agentFixedPrompt = AgentProtocol.buildFixedAgentPrompt({
@@ -1410,7 +1432,7 @@
         const result = [{
             role: "system",
             content: memoryContext ? [fixedPrompt, memoryContext,
-                "The JSON-only Agent rules apply to workspace tools. When the optional native manage_memory tool is available, use it only after the complete user-facing answer and keep its call out of prose and the Agent JSON protocol."
+                "You have the workspace tools listed in Tool Definitions. They are executed by AIUI from standalone JSON tool_call objects in your response, even when manage_memory is the only native function listed. Use the Agent JSON protocol for workspace tasks. When the optional native manage_memory tool is available, use it only after the complete user-facing answer and keep its call out of prose and the Agent JSON protocol."
             ].join("\n\n") : fixedPrompt
         }];
         let lastPlanResult;
@@ -1502,7 +1524,6 @@
         const cacheControl = String(localStorage.getItem("cache_control") || "").trim();
         const basePayload = {
             model,
-            temperature: currentTemp,
             messages: desktopRequest?.messages ?? options.messages,
             stream: true,
             __aiuiStructuredResponsesInput: true,
@@ -1542,7 +1563,17 @@
         if (!memoryEnabled && !computerUse) appendLog("trace", I18N.t("Agent 请求体: {}", (JSON.stringify(requestBody))));
         if (!response.ok) {
             void response.body?.cancel?.().catch(() => {});
-            throw new AgentBackendError("http", getAgentHttpErrorReason(response.status, response.statusText));
+            const status = response.status;
+            const reason = getAgentHttpErrorReason(status, response.statusText);
+            if (![408, 425, 429, 500, 502, 503, 504].includes(status)) throw new Error(reason);
+            const failure = new AgentBackendError("http", reason);
+            const retryAfter = response.headers?.get?.("Retry-After");
+            if (retryAfter) {
+                const delay = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+                if (delay > 120000) throw new Error(reason);
+                if (delay >= 0) failure.retryAfter = delay;
+            }
+            throw failure;
         }
         appendLog("trace", I18N.t("Agent AI 接口响应状态: {} {}", (response.status), (response.statusText || "")));
         const memoryCollector = memoryTool && requestDecorated ? transport.createCollector(endpoint) : null;
@@ -1739,7 +1770,7 @@
     function getAgentHttpErrorReason(status, statusText) {
         const descriptions = {
             400: "请求无效", 401: "身份验证失败", 403: "访问被拒绝", 404: "未找到接口或模型", 408: "请求超时",
-            429: "请求过于频繁", 500: "服务器内部错误", 501: "接口不受支持", 502: "网关错误", 503: "服务暂不可用", 504: "网关超时"
+            425: I18N.t("请求过早"), 429: "请求过于频繁", 500: "服务器内部错误", 501: "接口不受支持", 502: "网关错误", 503: "服务暂不可用", 504: "网关超时"
         };
         return [`HTTP ${status}`, descriptions[status] || statusText].filter(Boolean).join(" ");
     }
@@ -1769,14 +1800,14 @@
         return row;
     }
 
-    function waitForAgentRetry(signal) {
+    function waitForAgentRetry(signal, delay) {
         return new Promise(resolve => {
             const finish = () => {
                 clearTimeout(timer);
                 signal.removeEventListener("abort", finish);
                 resolve();
             };
-            const timer = setTimeout(finish, BACKEND_RETRY_DELAY_MS);
+            const timer = setTimeout(finish, delay);
             signal.addEventListener("abort", finish, { once: true });
         });
     }
@@ -1954,6 +1985,7 @@
                 messages = await buildMessages();
             }
             if (signal.aborted) return null;
+            window.contextPrepared?.();
             thinkingRow = appendAgentThinkingRow();
             const retriesByKind = new Map();
             while (!signal.aborted) {
@@ -1995,7 +2027,7 @@
                     if (retries === MAX_BACKEND_RETRIES) throw new Error(`后端错误：${reason}，已重试 ${MAX_BACKEND_RETRIES} 次`);
                     retriesByKind.set(failure.kind, retries + 1);
                     retryRow = showAgentBackendRetry(retryRow, reason, retries + 1);
-                    await waitForAgentRetry(signal);
+                    await waitForAgentRetry(signal, failure.retryAfter ?? Math.min(30000, BACKEND_RETRY_DELAY_MS * 2 ** retries));
                     if (signal.aborted) return null;
                 }
             }
@@ -2671,7 +2703,7 @@
     }
 
     async function requestAgentLoop(model, chat, options = {}) {
-        if (!chat?.agentEnabled) return requestAI("", model, chat);
+        if (!chat?.agentEnabled) return options.onReady?.(false);
         if (!options.computerUseId) options.computerUseId = window.AgentComputerUse?.selection(chat.id);
         if (isAgentTaskRunning()) {
             options.onReady?.(false);
@@ -2759,6 +2791,8 @@
         const claudeRoute = { nativeUnavailable: false };
         const preview = createAgentTextPreview(model, retainedPlanProgress);
         try {
+            await window.agentHistoryReady;
+            if (agentStopRequested) return;
             if (options.computerUseId && !await window.AgentComputerUse?.begin(chat.id, options.computerUseId)) {
                 if (!agentStopRequested) appendAgentFailure(chat, I18N.t("无法开启电脑操控"), model);
                 return;
@@ -2930,7 +2964,7 @@
         if (contextCompactionRunning || isImageMode || window._audioChatRunning || window._desktopWorkRunning) {
             return reject("电脑端正在执行其他操作，请稍后重试");
         }
-        if (agentTaskPreparing || (isGenerating && !isAgentTaskRunning(chat.id))) {
+        if (window.preparingContext?.() || agentTaskPreparing || (isGenerating && !isAgentTaskRunning(chat.id))) {
             return reject("电脑端正在准备任务，请稍后重试");
         }
         if (agentStopRequested && isAgentTaskRunning(chat.id)) return reject("Agent 正在停止，请稍后重试");
@@ -3056,10 +3090,10 @@
                 current.stderrBytes = progress.stderrBytes;
             });
         }
-        hydrateAgentToolResults().then(() => {
+        window.agentHistoryReady = hydrateAgentToolResults().then(() => {
             if (activeChatId) {
                 const chat = chats.find(item => item.id === activeChatId);
-                if (chat?.agentEnabled) renderMessagesWithResolvedRefs(chat.messages);
+                if (chat?.agentEnabled) return renderMessagesWithResolvedRefs(chat.messages);
             }
         });
         const chat = currentAgentChat();
@@ -3069,7 +3103,10 @@
     const originalOnload = window.onload;
     window.onload = async function (event) {
         if (typeof originalOnload === "function") await originalOnload(event);
-        if (!new URLSearchParams(location.search).has('preferences')) initializeAgentUI();
+        if (!new URLSearchParams(location.search).has('preferences')) {
+            initializeAgentUI();
+            window.finishContextStartup?.();
+        }
     };
 
     window.isAgentTaskRunning = isAgentTaskRunning;
@@ -3111,7 +3148,8 @@
     window.clearCloudAgentHistory = () => agentPlansByChat.clear();
     window.restoreCloudAgentHistory = async () => {
         window.clearCloudAgentHistory();
-        await hydrateAgentToolResults();
+        window.agentHistoryReady = hydrateAgentToolResults();
+        await window.agentHistoryReady;
         const chat = chats.find(item => item.id === activeChatId);
         if (chat?.agentEnabled) await renderMessagesWithResolvedRefs(chat.messages, true);
     };
