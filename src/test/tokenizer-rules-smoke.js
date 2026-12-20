@@ -25,7 +25,7 @@ const WORD_LEVEL = JSON.stringify({
 app.whenReady().then(async () => {
     try {
         const main = await until(() => BrowserWindow.getAllWindows().find(w => /index\.html$/.test(w.webContents.getURL())), 'main');
-        await run(main, "closeSetupGuide(); localStorage.setItem('first_setup_guide_shown','1'); window.electronAPI.openPreferences()");
+        await run(main, "I18N.setLocale('zh-CN'); closeSetupGuide(); localStorage.setItem('first_setup_guide_shown','1'); window.electronAPI.openPreferences()");
         const prefs = await until(() => BrowserWindow.getAllWindows().find(w => /preferences=1/.test(w.webContents.getURL())), 'prefs');
         await until(() => run(prefs, "Boolean(document.getElementById('tokenizer-rule-list'))"), 'ready');
         await run(prefs, "switchSettingsSection('tokenizer', document.querySelector('[data-section=tokenizer]'))");
@@ -62,12 +62,11 @@ app.whenReady().then(async () => {
             const rows = [...list.querySelectorAll('.rule-row[data-id]')];
             const from = rows[rows.length - 1];
             const to = rows[0];
-            from.querySelector('.rule-drag').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-            const dataTransfer = new DataTransfer();
-            from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
-            const rect = to.getBoundingClientRect();
-            to.dispatchEvent(new DragEvent('dragover', { bubbles: true, dataTransfer, clientY: rect.top + 2 }));
-            from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
+            const start = from.getBoundingClientRect().top + 2;
+            const end = to.getBoundingClientRect().top + 2;
+            from.querySelector('.rule-drag').dispatchEvent(new PointerEvent('pointerdown', { bubbles:true, button:0, clientY:start }));
+            window.dispatchEvent(new PointerEvent('pointermove', { clientY:end }));
+            window.dispatchEvent(new PointerEvent('pointerup', { clientY:end }));
         })()`);
         await until(() => run(prefs, "getTokenizerConfig().tokenizerRules[0].pattern === 'Qwen'"), 'drag reorder applied');
         assert.equal(await run(prefs, "document.querySelector('#tokenizer-rule-list .rule-row[data-id] .rule-pattern-input').value"), 'Qwen');
@@ -96,12 +95,11 @@ app.whenReady().then(async () => {
             const rows = [...list.querySelectorAll('.rule-row[data-id]')];
             const from = rows[rows.length - 1];
             const to = rows[0];
-            from.querySelector('.rule-drag').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-            const dataTransfer = new DataTransfer();
-            from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
-            const rect = to.getBoundingClientRect();
-            to.dispatchEvent(new DragEvent('dragover', { bubbles: true, dataTransfer, clientY: rect.top + 2 }));
-            from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
+            const start = from.getBoundingClientRect().top + 2;
+            const end = to.getBoundingClientRect().top + 2;
+            from.querySelector('.rule-drag').dispatchEvent(new PointerEvent('pointerdown', { bubbles:true, button:0, clientY:start }));
+            window.dispatchEvent(new PointerEvent('pointermove', { clientY:end }));
+            window.dispatchEvent(new PointerEvent('pointerup', { clientY:end }));
         })()`);
         await until(() => run(prefs, "getTokenizerConfig().contextRules[0].pattern === 'MiniMax'"), 'context drag reorder');
         assert.equal(await run(main, "getContextWindowForModel('MiniMax-M2')"), 512000);
@@ -125,7 +123,8 @@ app.whenReady().then(async () => {
         assert.equal(await run(prefs, "document.getElementById('context-conflict-banner').classList.contains('hidden')"), false);
 
         // Moving it above the specific claude rules changes resolution.
-        for (let guard = 0; guard < 40; guard += 1) {
+        const ruleCount = await run(prefs, "getTokenizerConfig().contextRules.length");
+        for (let guard = 0; guard < ruleCount; guard += 1) {
             const index = await run(prefs, "getTokenizerConfig().contextRules.findIndex(r => r.pattern === 'claude-opus')");
             if (index <= 0) break;
             const id = await run(prefs, "getTokenizerConfig().contextRules.find(r => r.pattern === 'claude-opus').id");
@@ -165,6 +164,7 @@ app.whenReady().then(async () => {
         await run(main, `(() => {
             const chat = chats.find(c => c.id === activeChatId);
             chat.agentEnabled = true;
+            chat.messages.push({ role: 'user', content: 'Running task' });
             window.isAgentTaskRunning = () => true;
             window.__estimateWindows = [];
             const original = window.estimateContextAccurately;

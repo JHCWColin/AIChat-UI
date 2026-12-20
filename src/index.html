@@ -6785,17 +6785,15 @@
             return messages;
         }
 
-        async function buildContextMessagesForEstimate() {
-            const source = activeChatId ? chats.find(item => item.id === activeChatId) : null;
-            const chat = source ? {
+        async function buildContextMessagesForEstimate(source, model) {
+            const chat = {
                 ...source,
                 messages: (source.messages || []).map(message => ({
                     ...message,
                     ...(Array.isArray(message.attachments) ? { attachments: message.attachments.map(attachment => ({ ...attachment })) } : {})
                 }))
-            } : { messages: [], agentEnabled: false };
+            };
             const input = document.getElementById('user-input')?.value || '';
-            const model = String(chat.agentEnabled && window.isAgentTaskRunning?.(chat.id) ? chat.agentModel || getSelectedModelName() : getSelectedModelName());
             const normalize = messages => buildContextRequestMessages(messages, model);
             if (input.trim() || currentAttachments.length) {
                 chat.messages.push({
@@ -6836,11 +6834,23 @@
             if (!span) return;
             const runId = ++tokenEstimateRunId;
             clearTimeout(tokenEstimateTimer);
+            // Only committed user turns count. Drafts and attachments must not build a prompt.
+            const chat = chats.find(item => item.id === activeChatId);
+            if (!chat?.messages.some(message => message.role === 'user')) {
+                if (span.style.display !== 'none' || document.getElementById('context-meter')?.classList.contains('visible')) {
+                    span.replaceChildren();
+                    span.style.display = 'none';
+                    hideContextBreakdown();
+                    updateContextMeter(null);
+                    window.AIUIEnhancements?.context();
+                }
+                return;
+            }
             tokenEstimateTimer = setTimeout(async () => {
                 try {
-                    const chat = activeChatId ? chats.find(item => item.id === activeChatId) : null;
                     const model = String(chat?.agentEnabled && window.isAgentTaskRunning?.(chat.id) ? chat.agentModel || getSelectedModelName() : getSelectedModelName());
-                    const messages = await buildContextMessagesForEstimate();
+                    const messages = await buildContextMessagesForEstimate(chat, model);
+                    if (runId !== tokenEstimateRunId || chat.id !== activeChatId) return;
                     const breakdown = await window.estimateContextAccurately(messages, {
                         model,
                         contextWindow: getContextWindowForModel(model),
@@ -6925,8 +6935,6 @@
         function positionContextBreakdown() {
             const popover = document.getElementById('context-breakdown');
             if (!popover) return false;
-            // An empty/new chat can hide the token label until counting finishes.
-            // Keep its detail popup anchored to the visible usage row in that state.
             const triggerRect = ['context-meter','token-estimate','context-estimate-shell']
                 .map(id => document.getElementById(id)?.getBoundingClientRect())
                 .find(rect => rect && rect.width > 0 && rect.top > 0);
@@ -6949,6 +6957,7 @@
         let contextBreakdownCloseTimer = null;
         function showContextBreakdown() {
             clearTimeout(contextBreakdownCloseTimer);
+            if (!document.getElementById('context-meter')?.classList.contains('visible')) return;
             if (document.querySelector('.choice-popover.open, #attach-menu.visible') || !positionContextBreakdown()) return;
             contextBreakdownPopover?.classList.add('is-open');
             for (const id of ['token-estimate', 'context-meter']) document.getElementById(id)?.setAttribute('aria-expanded', 'true');
@@ -9541,6 +9550,36 @@
         }
         const INPUT_EXPAND_THRESHOLD = 100;
 
+        // Chat and Agent share one blank conversation. Keep its text out of history,
+        // cloud records and archives, and never persist the attachment payloads here.
+        const composerDraftKey = 'new_chat_text_draft';
+        let composerDraft = null;
+        function readComposerDraft() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(composerDraftKey));
+                if (typeof saved?.text === 'string' && chats.some(chat => chat.id === saved.id && isBlankChat(chat))) {
+                    return saved;
+                }
+                if (saved) localStorage.removeItem(composerDraftKey);
+            } catch { /* Local storage may be unavailable. */ }
+            return null;
+        }
+
+        function saveComposerDraft(chat, text) {
+            if (!isBlankChat(chat) || pendingChatLoad) return;
+            if (!text) return clearComposerDraft(chat.id);
+            if (composerDraft?.id === chat.id && composerDraft.text === text) return;
+            composerDraft = { id: chat.id, text };
+            try { localStorage.setItem(composerDraftKey, JSON.stringify(composerDraft)); }
+            catch { /* Keep the in-memory copy if storage is full. */ }
+        }
+
+        function clearComposerDraft(id) {
+            if (!composerDraft || (id != null && composerDraft.id !== id)) return;
+            composerDraft = null;
+            try { localStorage.removeItem(composerDraftKey); } catch { /* Storage unavailable. */ }
+        }
+
         function autoResize(t) {
             t.style.height = 'auto';
             const style = getComputedStyle(t);
@@ -9555,6 +9594,7 @@
         }
 
         function resetInputState() {
+            clearComposerDraft(activeChatId);
             const input = document.getElementById('user-input');
             const footer = document.getElementById('input-footer');
             input.style.height = 'auto';
@@ -9829,12 +9869,13 @@
                 entry.append(select, remove);
                 const cloud = window.AIUICloudSync?.cloudButton(chat);
                 if (cloud) entry.append(cloud);
-                const path = chat.agentEnabled && chat.messages?.length && chat.agentWorkspace;
+                const path = AIUIHome.historyProject(chat);
                 if (!path) {
                     entries.append(entry);
                     continue;
                 }
-                if (!projects.has(path)) {
+                const key = AIUIHome.projectKey(path);
+                if (!projects.has(key)) {
                     const group = document.createElement('section');
                     group.className = 'project-history';
                     const heading = document.createElement('button');
@@ -9849,16 +9890,16 @@
                         heading.setAttribute('aria-expanded', String(open));
                         panel.inert = !open;
                     }
-                    expand(!collapsedProjects.has(path));
+                    expand(!collapsedProjects.has(key));
                     heading.onclick = () => {
-                        if (!collapsedProjects.delete(path)) collapsedProjects.add(path);
-                        expand(!collapsedProjects.has(path));
+                        if (!collapsedProjects.delete(key)) collapsedProjects.add(key);
+                        expand(!collapsedProjects.has(key));
                     };
                     group.append(heading, panel);
                     entries.append(group);
-                    projects.set(path, list);
+                    projects.set(key, list);
                 }
-                projects.get(path).append(entry);
+                projects.get(key).append(entry);
             }
             container.replaceChildren(entries);
             lucide.createIcons();
@@ -9874,6 +9915,7 @@
             if (!chat) return;
             const index = chats.findIndex(c => c.id === chatId);
             if (index !== -1) chats.splice(index, 1);
+            clearComposerDraft(chatId);
             window.AIUIMemory.removeSnapshot(chatId);
             if ((chat.agentEnabled || chat.agentWorkspace) && window.electronAPI?.removeAgentWorkspace) {
                 window.electronAPI.removeAgentWorkspace(chat.id).catch(() => { });
@@ -9999,7 +10041,8 @@
             }
             const chat = chats.find(c => c.id === id);
             if (!chat) return;
-            if (chat.agentWorkspace) collapsedProjects.delete(chat.agentWorkspace);
+            const project = AIUIHome.historyProject(chat);
+            if (project) collapsedProjects.delete(AIUIHome.projectKey(project));
             const selection = ++chatSelection;
             if (chat.agentEnabled && isImageMode) exitImageMode();
             pendingChatLoad = null;
@@ -10016,8 +10059,16 @@
                 }
                 return;
             }
-            if (id !== activeChatId) voiceReplayController.stop();
+            const changed = id !== activeChatId;
+            if (changed) voiceReplayController.stop();
+            const previous = chats.find(item => item.id === activeChatId);
+            const input = document.getElementById('user-input');
+            if (changed && !preserveDraft && isBlankChat(previous)) saveComposerDraft(previous, input.value);
             activeChatId = id;
+            if (changed && !preserveDraft && (isBlankChat(chat) || isBlankChat(previous) || !previous)) {
+                input.value = composerDraft?.id === id ? composerDraft.text : '';
+                autoResize(input);
+            }
             if (chat.canvasEnabled === undefined) chat.canvasEnabled = false;
             if (chat.agentEnabled === undefined) chat.agentEnabled = false;
             if (!chat.canvasCode || !Array.isArray(chat.canvasCode)) chat.canvasCode = [''];
@@ -10801,7 +10852,8 @@
             chats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             const latestChat = chats.find(chat => !chat.cloudPlaceholder);
             if (!preferencesPage) {
-                const unique = deduplicateDrafts(chats);
+                composerDraft = readComposerDraft();
+                const unique = deduplicateDrafts(chats, composerDraft?.id);
                 if (unique.length !== chats.length) {
                     chats = unique;
                     saveChatsToStorage(chats, false);
@@ -10818,6 +10870,9 @@
                 }
             });
             input.addEventListener('paste', handlePaste);
+            if (!preferencesPage) input.addEventListener('input', () => {
+                saveComposerDraft(chats.find(chat => chat.id === activeChatId), input.value);
+            });
             if (!preferencesPage) setupAttachmentDrop();
             highlightFontBtn(currentFontSize);
             highlightThemeBtn(savedTheme);

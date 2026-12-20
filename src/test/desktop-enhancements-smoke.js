@@ -213,11 +213,15 @@ app.whenReady().then(async () => {
         assert.equal((await evaluate(main,"window.electronAPI.countContextBatch(['hello'],'gemini-4-argon')")).generic,true);
         dialog.showOpenDialog = async () => ({ canceled:false,filePaths:[artifacts] });
         await evaluate(main,"createNewChat(); document.getElementById('model-select').value='deepseek-flash'; onModelSelectionChange(); document.getElementById('model-select').dispatchEvent(new Event('change'));");
-        await until(() => evaluate(main,"document.getElementById('context-breakdown-model').textContent==='deepseek-flash' && document.getElementById('token-estimate').style.display==='none'"),'empty ordinary chat estimate');
+        assert.equal(await evaluate(main,"document.getElementById('token-estimate').style.display"),'none');
         await evaluate(main,"document.getElementById('mode-agent').click(); showContextBreakdown(); window.testEnterAgent=chooseAgentProject(); true;");
         await until(() => evaluate(main,"document.getElementById('agent-workspace-trust-modal').classList.contains('visible')"),'new agent workspace trust');
         await evaluate(main,"resolveAgentWorkspaceTrust(true); window.testEnterAgent");
-        await until(() => evaluate(main,"document.getElementById('token-estimate').textContent.startsWith('Toks:') && document.getElementById('context-breakdown-rows').textContent.includes('系统工具')"),'initial Agent tool and prompt tokens without switching chats');
+        await sleep(200);
+        assert.equal(await evaluate(main,"document.getElementById('token-estimate').textContent"),'');
+        await evaluate(main,"chats.find(c=>c.id===activeChatId).messages.push({role:'user',content:'测试任务'}); switchChat(activeChatId)");
+        await until(() => evaluate(main,"document.getElementById('token-estimate').textContent.startsWith('Toks:') && document.getElementById('context-breakdown-rows').textContent.includes('系统工具')"),'Agent tool and prompt tokens after the first user message');
+        await evaluate(main,"showContextBreakdown()");
         const initialUsage = await evaluate(main,"(() => { const trigger=document.getElementById('context-meter').getBoundingClientRect(); const popup=document.getElementById('context-breakdown').getBoundingClientRect(); return {text:document.getElementById('token-estimate').textContent,visible:trigger.width>0 && trigger.height>0,meter:document.getElementById('context-meter').classList.contains('visible'),left:popup.left,anchor:trigger.left,top:popup.top,bottom:popup.bottom,anchorTop:trigger.top}; })()");
         assert.ok(initialUsage.visible && initialUsage.meter && initialUsage.left<=initialUsage.anchor+1 && initialUsage.top>12 && initialUsage.bottom<=initialUsage.anchorTop,JSON.stringify(initialUsage));
         await evaluate(main,"document.getElementById('agent-info-toggle').click();"); await sleep(250);
@@ -237,7 +241,7 @@ app.whenReady().then(async () => {
         const reasoningOptions = await evaluate(main,"[...document.querySelector('.choice-popover[aria-label=\"Reasoning depth\"]').querySelectorAll('.choice-option')].map(item=>item.textContent.replace('✓','').trim())");
         assert.ok(reasoningOptions.includes('medium (default)'),JSON.stringify(reasoningOptions));
         assert.ok(reasoningOptions.every(label=>label!=='Default' && label!=='Automatic' && !/[\u4e00-\u9fff]/.test(label)),JSON.stringify(reasoningOptions));
-        await evaluate(main,"document.querySelector('.choice-popover.open:last-of-type .choice-option')?.click(); document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); document.getElementById('user-input').value=''; autoResize(document.getElementById('user-input')); const chat=chats.find(c=>c.id===activeChatId); chat.agentEnabled=true; chat.agentPlan={steps:[{step:'检查侧栏数据',status:'in_progress'}]}; updateAgentUIForChat(chat); window.AIUIEnhancements.changed(); document.getElementById('agent-info-toggle').click();");
+        await evaluate(main,"document.querySelector('.choice-popover.open:last-of-type .choice-option')?.click(); document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); document.getElementById('user-input').value=''; autoResize(document.getElementById('user-input')); const chat=chats.find(c=>c.agentEnabled && c.messages.length); switchChat(chat.id); chat.agentPlan={steps:[{step:'检查侧栏数据',status:'in_progress'}]}; updateAgentUIForChat(chat); window.AIUIEnhancements.changed(); document.getElementById('agent-info-toggle').click();");
         await sleep(300);
         assert.equal(await evaluate(main,"document.getElementById('agent-info-toggle').hidden"),false);
         assert.equal(await evaluate(main,"document.getElementById('agent-sidebar-plan').textContent.includes('检查侧栏数据')"),true);

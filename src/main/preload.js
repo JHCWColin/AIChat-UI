@@ -101,7 +101,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     getUpdateLog: () => ipcRenderer.invoke("app:get-update-log"),
     getAppVersion: () => ipcRenderer.invoke("app:get-version"),
     checkForUpdates: () => ipcRenderer.invoke("app:check-for-updates"),
-    recentAgentWorkspaces: () => ipcRenderer.invoke("agent:recent-workspaces"),
+    agentWorkspaceHistory: () => ipcRenderer.invoke("agent:workspace-history"),
     selectAgentWorkspace: (chatId, options) => ipcRenderer.invoke("agent:select-workspace", chatId, options),
     confirmAgentWorkspace: (chatId, workspacePath, selectionId) => ipcRenderer.invoke("agent:confirm-workspace", chatId, workspacePath, selectionId),
     getAgentWorkspace: (chatId) => ipcRenderer.invoke("agent:get-workspace", chatId),

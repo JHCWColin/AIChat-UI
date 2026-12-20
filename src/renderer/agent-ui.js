@@ -334,7 +334,7 @@
             const binding = await window.electronAPI.getAgentWorkspace(chat.id);
             if (currentAgentChat() !== chat || !chat.agentEnabled || bindings.has(chat)) return false;
             chat.agentWorkspaceAvailable = Boolean(binding?.exists);
-            chat.agentWorkspace = binding?.path || "";
+            if (binding?.path || !chat.messages.length) chat.agentWorkspace = binding?.path || "";
             if (binding?.environment && chat.agentEnvironment !== binding.environment) {
                 chat.agentEnvironment = binding.environment;
                 delete chat.agentFixedPrompt;

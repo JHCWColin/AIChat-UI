@@ -14,6 +14,13 @@ app.setPath('userData', profile);
 app.commandLine.appendSwitch('disable-gpu');
 let folder = path.join(profile, 'POV片头');
 fs.mkdirSync(folder);
+const legacy = { old: 'D:\\Code\\ai-fn', remote: 'd:/code/AI-FN/' };
+for (let i = 0; i < 13; i++) legacy['later' + i] = 'D:\\later' + i;
+fs.writeFileSync(path.join(profile, 'agent-workspaces.json'), JSON.stringify(legacy));
+let counts = 0;
+const handle = electron.ipcMain.handle.bind(electron.ipcMain);
+electron.ipcMain.handle = (channel, handler) => handle(channel, channel !== 'context:count' ? handler :
+    (...args) => { counts++; return handler(...args); });
 const load = Module._load;
 Module._load = function(id, ...args) {
     if (id !== 'electron') return load.call(this, id, ...args);
@@ -75,6 +82,13 @@ app.whenReady().then(async () => {
     ],2).map(chat=>chat.id)`),[2,3,4,5]);
     await click('profile-trigger');
     await shot('menu');
+    const glass = `(() => {
+        const menu = getComputedStyle(document.getElementById('profile-menu'));
+        const model = getComputedStyle(document.querySelector('.model-choice-popover'));
+        return menu.backgroundColor.startsWith('rgba') && menu.backgroundColor === model.backgroundColor &&
+            menu.backdropFilter.includes('blur') && menu.backdropFilter === model.backdropFilter;
+    })()`;
+    assert.ok(await run(glass));
     await click('language-btn');
     assert.equal(await run("document.querySelectorAll('#language-dialog[open] [aria-pressed=true]').length"), 1);
     await shot('language');
@@ -82,7 +96,11 @@ app.whenReady().then(async () => {
     assert.equal(await run("I18N.getLocale()"), 'zh-CN');
     await click('history-new-chat');
     assert.equal(await run("document.getElementById('voice-notification').textContent"), '当前已经是新对话了');
-    await run("hideVoiceNotification(); document.getElementById('user-input').value='测试草稿'");
+    await run("hideVoiceNotification(); const t=document.getElementById('user-input'); t.value='测试草稿'; t.dispatchEvent(new Event('input'))");
+    assert.ok(await run("!readChatsFromStorage().includes('测试草稿') && !AIUICloudRecords.isHistory(chats[0])"));
+    await win.loadFile(path.resolve(__dirname, '../index.html'));
+    await wait("!!document.getElementById('mode-agent') && !document.documentElement.hasAttribute('data-ui-pending')");
+    assert.equal(await run("document.getElementById('user-input').value"),'测试草稿');
     const previousHeading = await run("document.getElementById('welcome-prompt').textContent");
     await click('mode-agent');
     assert.notEqual(await run("document.getElementById('welcome-prompt').textContent"), previousHeading);
@@ -108,8 +126,40 @@ app.whenReady().then(async () => {
     await bind();
     await run("AIUIHome.setUser({nickname:'Colin'}); setTheme('light',false)");
     await shot('light');
+    assert.ok(await run(glass));
+    assert.ok(await run(`(() => {
+        const a = getComputedStyle(document.getElementById('personal-greeting'));
+        const b = getComputedStyle(document.getElementById('welcome-prompt'));
+        return a.fontFamily === b.fontFamily && a.fontWeight === b.fontWeight && parseFloat(a.fontSize) > 15;
+    })()`));
     assert.ok(await run("document.querySelector('.chat-welcome').textContent.includes('Colin')"));
+    await run(`(() => {
+        const add = (id, title, extra) => chats.push({ id, title, agentEnabled:true, messages:[{role:'user',content:title}], ...extra });
+        add('old', '这是个什么项目');
+        add('remote', '克隆旧项目', {messages:[], cloudPlaceholder:'hash'});
+        add('other', '同名的另一个目录', {agentEnvironment:'OS: Windows\\nWorkspace: D:/other/ai-fn\\nNode: v22'});
+        add('loose', '读取桌面上的两个文件');
+        add('current', '同一个专案', {agentWorkspace:'D:/Code/ai-fn'});
+        renderChatHistory();
+    })()`);
+    await shot('history');
+    assert.deepEqual(await run(`(() => {
+        const groups = [...document.querySelectorAll('.project-history')];
+        const gap = group => group.nextElementSibling.getBoundingClientRect().top - group.getBoundingClientRect().bottom;
+        return [groups.length, groups[0].querySelectorAll('.history-entry').length,
+            groups[1].nextElementSibling.dataset.chatId, ...groups.map(group => gap(group) >= 16)];
+    })()`), [2,3,'loose',true,true]);
+    await run("switchChat('loose');");
+    assert.equal(await run("document.getElementById('user-input').value"),'');
+    await run("switchChat(chats[0].id); chats.splice(1); renderChatHistory()");
+    assert.equal(await run("document.getElementById('user-input').value"),'测试草稿');
+    await new Promise(resolve => setTimeout(resolve, 250));
+    assert.equal(counts, 0, 'no counting on startup, drafts, switching modes or binding workspaces');
+    await run("resetInputState()");
+    assert.equal(await run("localStorage.getItem(composerDraftKey)"),null);
     await run("chats[0].messages.push({role:'user',content:'task'}); chats[0].title='task'; switchChat(activeChatId)");
+    await wait("document.getElementById('token-estimate').textContent.startsWith('Toks:')");
+    assert.ok(counts > 0);
     await wait("!!document.querySelector('.project-history')");
     await run("document.querySelector('.project-history>button').click()");
     assert.equal(await run("document.querySelector('.project-history>div').inert"),true);
@@ -139,9 +189,10 @@ app.whenReady().then(async () => {
     await shot('mobile');
     assert.equal(await run("document.querySelector('.input-selector-row').scrollWidth <= document.querySelector('.input-selector-row').clientWidth"),true);
     win.setContentSize(1260,804);
-    await run("setTheme('dark',false); document.getElementById('user-input').value='测试接口转接'; window.firstSend=sendMessage(); void 0");
+    await run("setTheme('dark',false); const t=document.getElementById('user-input'); t.value='测试接口转接'; t.dispatchEvent(new Event('input')); window.firstSend=sendMessage(); void 0");
     await wait("!!document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)')");
     await run('resolveAgentWorkspaceTrust(false); firstSend');
+    assert.equal(await run("JSON.parse(localStorage.getItem(composerDraftKey)).text"), '测试接口转接');
     assert.deepEqual(await run("[chats[0].messages.length,document.getElementById('user-input').value]"), [0,'测试接口转接']);
     await run(`
         localStorage.setItem('request_endpoint','/responses');
@@ -159,6 +210,7 @@ app.whenReady().then(async () => {
     await wait("!!document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)')");
     await run('resolveAgentWorkspaceTrust(true)');
     await wait("!!window.finishReply");
+    assert.equal(await run("localStorage.getItem(composerDraftKey)"),null);
     assert.deepEqual(await run("[requests, chats[0].messages[0].role,document.getElementById('project-trigger').hidden]"),[2,'user',true]);
     assert.equal(await run(`(() => {
         const notice = document.querySelector('.agent-endpoint-fallback-row .agent-round-summary');

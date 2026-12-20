@@ -1090,9 +1090,11 @@ ipcMain.handle("app:get-version", (event) => {
     return formatDisplayVersion(app.getVersion());
 });
 
-ipcMain.handle("agent:recent-workspaces", async event => {
-    if (!isMainSender(event)) throw new Error("非法的 Agent 工作区请求");
-    return getAgentWorkspaceStore().recentPaths();
+ipcMain.handle("agent:workspace-history", async event => {
+    if (!isMainSender(event) || event.senderFrame !== event.sender.mainFrame) throw new Error("非法的 Agent 工作区请求");
+    const store = getAgentWorkspaceStore();
+    // History needs all local bindings, even beyond the twelve recent folders.
+    return { bindings: await store.load(), recent: await store.recentPaths() };
 });
 
 ipcMain.handle("agent:select-workspace", async (event, chatId, options = {}) => {

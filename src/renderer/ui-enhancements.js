@@ -218,7 +218,7 @@
         const token = $('token-estimate'), meter = $('context-meter');
         const parts = [];
         let speed = '';
-        if (chat?.lastRequestFailed) {
+        if (!chat?.messages.length || chat.lastRequestFailed) {
             token.style.display = 'none';
             meter.classList.remove('visible');
         } else if (!isImageMode && (isGenerating || !lastAnswer?.generatedImages?.length)) {
@@ -245,6 +245,9 @@
     }
     function renderSidebarContext() {
         const container = $('agent-sidebar-context'); if (!container) return;
+        const available = $('context-meter').classList.contains('visible');
+        container.parentElement.hidden = !available;
+        if (!available) { container.replaceChildren(); return; }
         const original = $('context-breakdown'); const clone = original.cloneNode(true);
         clone.removeAttribute('id'); clone.removeAttribute('role'); clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
         clone.querySelector('.context-breakdown-metrics')?.remove();

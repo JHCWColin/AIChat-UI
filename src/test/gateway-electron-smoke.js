@@ -32,7 +32,7 @@ ipcMain.on("settings:protected", (event, operation, data) => {
     event.returnValue = { result: operation === "keys" ? ["api_key","base_url"] :
         operation === "read" ? testSettings.get(data) ?? null : {persistent:true} };
 });
-ipcMain.handle("agent:recent-workspaces", () => []);
+ipcMain.handle("agent:workspace-history", () => ({ bindings: {}, recent: [] }));
 ipcMain.on("renderer:ready", () => { rendererReady = true; });
 ipcMain.on("cloud:large-history", event => { event.returnValue = { value: null }; });
 ipcMain.on("tokenizer:config-sync", event => { event.returnValue = null; });

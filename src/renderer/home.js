@@ -16,6 +16,7 @@
     ];
     let nickname = '';
     let recent = [];
+    let workspaceBindings = new Map();
     let revision = 0;
     let previousMode;
     let previousId;
@@ -123,12 +124,36 @@
             !chat.messages.length && !chat.agentWorkspace ? recent[0] : '';
     }
 
+    // For display only. Tool access still requires a confirmed main-process binding.
+    function historyProject(chat) {
+        if (!chat.agentEnabled || (!chat.messages?.length && !chat.cloudPlaceholder)) return '';
+        const path = workspaceBindings.get(String(chat.id)) || chat.agentWorkspace ||
+            /^Workspace: (.+)$/m.exec(chat.agentEnvironment || '')?.[1];
+        return typeof path === 'string' ? path : '';
+    }
+
+    function projectKey(path) {
+        if (/^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path)) {
+            return path.replace(/\\/g, '/').replace(/^\/\/\?\/(UNC\/)?/i, (_, unc) => unc ? '//' : '')
+                .replace(/\/+$/, '').toLowerCase();
+        }
+        return path.replace(/\/+$/, '') || '/';
+    }
+
     async function loadProjects() {
         const request = ++revision;
         try {
-            const paths = await window.electronAPI?.recentAgentWorkspaces?.();
-            if (revision === request) {
-                recent = paths || [];
+            const history = await window.electronAPI?.agentWorkspaceHistory?.();
+            if (history && revision === request) {
+                workspaceBindings = new Map(Object.entries(history.bindings));
+                const seen = new Set();
+                recent = history.recent.filter(path => {
+                    const key = projectKey(path);
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+                if (current()?.agentEnabled) renderChatHistory();
                 refresh();
             }
         } catch (error) { console.warn(error.message); }
@@ -229,5 +254,5 @@
         refresh();
     }
 
-    window.AIUIHome = { refresh, folderName, install, setUser, loadProjects, suggestedProject: () => recent[0] };
+    window.AIUIHome = { refresh, folderName, historyProject, projectKey, install, setUser, loadProjects, suggestedProject: () => recent[0] };
 })();

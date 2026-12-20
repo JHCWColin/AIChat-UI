@@ -235,6 +235,7 @@ app.whenReady().then(async () => {
             closeSetupGuide();
             const input = document.getElementById('user-input');
             input.value = '验证上下文 token 估算';
+            chats.find(chat => chat.id === activeChatId).messages.push({role:'user',content:'已发送'});
             updateTokenEstimate();
             await new Promise(resolve => setTimeout(resolve, 450));
             document.getElementById('token-estimate')?.focus();
@@ -243,6 +244,7 @@ app.whenReady().then(async () => {
             closeSetupGuide();
             const input = document.getElementById('user-input');
             input.value = '移动端上下文估算';
+            chats.find(chat => chat.id === activeChatId).messages.push({role:'user',content:'已发送'});
             updateTokenEstimate();
             await new Promise(resolve => setTimeout(resolve, 450));
             document.getElementById('token-estimate')?.focus();

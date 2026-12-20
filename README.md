@@ -4,7 +4,7 @@
 <h1 align="center">Your Next Gen Vibe Coding Toolkit</h2>
 
 <p align="center">
-  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.5.0"><img src="https://img.shields.io/badge/version-V11.5.0-blue" alt="Version"></a>
+  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.5.1"><img src="https://img.shields.io/badge/version-V11.5.1-blue" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License"></a>
 </p>
 
@@ -70,7 +70,7 @@ Press **Esc** during the task or click **Esc to stop** in the indicator to revok
 
 We've reintroduced cloud data storage. This time it's a completely revamped user-facing cloud — "Aqueous Cloud" — that brings a unified experience of fast login and multi-device sync. **Except for sensitive data such as API configuration**, your data is stored **privately** in the cloud, and we **transparently** provide a channel to view recent syncs, as well as flows to cancel your account and delete records.
 
-Signing in syncs user memories. The recent project list stays on this device. The bottom-left menu also opens Language and Agent Gateway.
+Signing in syncs user memories. Recent projects and unsent text in a new chat stay on this device. Token counting starts after you send the first message. The bottom-left menu also opens Language and Agent Gateway.
 
 **Don't want to sign in to Aqueous Cloud?**
 
@@ -193,7 +193,7 @@ Developer: JHCWColin
 
 我们重新加入了云端数据存储的功能。这一次是改头换面的用户态云端"溶液云"可以带来快速登录，多端同步的一体化体验。**除了API配置等敏感数据以外**，你的数据**私密**地存在了云端中，并且我们**透明**地提供了最近同步的查看渠道、以及注销账号、删除记录的流程。
 
-登录后，用户记忆会随溶液云同步，最近专案列表仅保存在本机。点击左下角的头像或设置图标，还可以切换语言、打开 Agent 网关。
+登录后，用户记忆会随溶液云同步，最近专案列表和新会话的文字草稿仅保存在本机。发送首条消息后才开始统计上下文用量。点击左下角的头像或设置图标，还可以切换语言、打开 Agent 网关。
 
 **不想登录Aqueous Cloud？**
 
