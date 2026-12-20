@@ -463,6 +463,7 @@
     }
     function refreshPreferences() {
         setTheme(localStorage.getItem('theme') || 'light',false); setAccentColor(localStorage.getItem('accent_color') || 'green',false);
+        window.applyLiquidGlassPreference?.();
         appearance();
         window.stopDisabledAutoRead?.();
         if (isGenerating || contextCompactionRunning || window._audioChatRunning || window._desktopWorkRunning) { settingsPending = true; return; }
@@ -648,7 +649,8 @@
             'developer-mode-toggle':'developer_mode', 'record-logs-toggle':'record_logs',
             'input-max-lines':'input_max_lines',
             'agent-native-notifications':'agent_native_notifications', 'agent-keep-awake':'agent_keep_awake',
-            'agent-tool-prompt-default':'agent_tool_prompt_default', 'enhanced-tool-parser':'enhanced_tool_parser'
+            'agent-tool-prompt-default':'agent_tool_prompt_default', 'enhanced-tool-parser':'enhanced_tool_parser',
+            'liquid-glass-toggle':'liquid_glass_enabled'
         };
         function persistImmediateSetting(event) {
             const input = event.target;

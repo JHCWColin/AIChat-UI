@@ -5,8 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="renderer/i18n.css">
+    <link rel="stylesheet" href="renderer/liquid-glass.css">
     <script src="renderer/i18n-translations.js"></script>
     <script src="renderer/i18n.js"></script>
+    <script src="renderer/liquid-glass.js"></script>
     <script>
         if (new URLSearchParams(window.location.search).get('mode') === 'desktop') {
             document.documentElement.classList.add('desktop-work');
@@ -1925,6 +1927,7 @@
             }
         }
 
+        bridge?.onPreferencesChanged?.(() => window.applyLiquidGlassPreference?.());
         const controller = new AudioChatController();
         controller.init().catch(error => {
             controller.setStatus('error', '语音聊天启动失败');

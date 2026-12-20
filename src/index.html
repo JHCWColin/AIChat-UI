@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="renderer/i18n.css">
     <script src="renderer/i18n-translations.js"></script>
     <script src="renderer/i18n.js"></script>
+    <script src="renderer/liquid-glass.js"></script>
     <script src="renderer/readme-content.js"></script>
     <script src="vendor/tailwindcss.js"></script>
     <script src="vendor/lucide.js"></script>
@@ -2875,6 +2876,7 @@
 </style>
     <link rel="stylesheet" href="renderer/ui-enhancements.css">
     <link rel="stylesheet" href="renderer/home.css">
+    <link rel="stylesheet" href="renderer/liquid-glass.css">
     <script src="renderer/protected-settings.js"></script>
     <script src="renderer/model-catalog.js"></script>
     <script src="renderer/model-capabilities.js"></script>
@@ -3342,6 +3344,18 @@
                                 onclick="setTheme('light')" data-i18n="浅色"></button>
                             <button class="theme-btn rounded-xl" data-theme="dark"
                                 onclick="setTheme('dark')" data-i18n="深色"></button>
+                        </div>
+                        <div class="flex items-center justify-between gap-4 mt-3">
+                            <div class="min-w-0">
+                                <label for="liquid-glass-toggle" class="block text-sm font-medium text-gray-300" data-i18n="启用液态玻璃"></label>
+                                <p class="text-[11px] text-gray-500 mt-1" data-i18n="关闭后所有模糊、液态玻璃和毛玻璃效果将变为纯半透明，不再施加模糊；动画不受影响。"></p>
+                            </div>
+                            <label class="cloud-toggle shrink-0">
+                                <input type="checkbox" id="liquid-glass-toggle" checked
+                                    data-i18n-aria-label="启用液态玻璃"
+                                    onchange="setLiquidGlass(this.checked)">
+                                <span class="slider" aria-hidden="true"></span>
+                            </label>
                         </div>
                     </div>
                     <div>
@@ -10822,6 +10836,7 @@
             const savedAccentColor = localStorage.getItem('accent_color') || 'green';
             setAccentColor(savedAccentColor, false);
             setTheme(savedTheme, false);
+            window.applyLiquidGlassPreference?.();
             applyTextModelList(loadModelList(), localStorage.getItem(SELECTED_MODEL_STORAGE_KEY) || DEFAULT_CHAT_MODEL);
             document.body.classList.add(`font-size-${currentFontSize}`);
             lucide.createIcons();
