@@ -14,8 +14,10 @@ FFmpeg 8.1.4 (Windows x64, LGPL shared build), the FFmpeg developers.
 AIUI invokes the FFmpeg or FFprobe standalone executable through its
 Agent Shell. The binaries use the shared libraries in ffmpeg/bin.
 The upstream binary distribution's notices and licenses are under ffmpeg/.
-Release:
+Original build:
 https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-03-12-48
+Preserved in resources/agent-runtime/ffmpeg/ in the AIUI 11.3.1 portable archive:
+https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.3.1
 Corresponding FFmpeg release source:
 ffmpeg/source/ffmpeg-8.1.4.tar.xz
 https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz

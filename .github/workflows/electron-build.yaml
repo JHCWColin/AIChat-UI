@@ -535,7 +535,7 @@ jobs:
             fi
           else
             notes="$(mktemp)"
-            awk -v title="$tag Release" '/^## / { if (found) exit; found = index($0, "## " title " ") == 1; next } found { print }' ../UPDATE.md > "$notes"
-            gh release create "$tag" ./* --draft --target "$GITHUB_SHA" --title "$tag Release" --notes-file "$notes" "${prerelease[@]}"
+            awk -v title="V${version} Release" '/^## / { if (found) exit; found = index($0, "## " title " ") == 1; next } found { print }' ../UPDATE.md > "$notes"
+            gh release create "$tag" ./* --draft --target "$GITHUB_SHA" --title "V${version} Release" --notes-file "$notes" "${prerelease[@]}"
             gh release edit "$tag" --draft=false "${prerelease[@]}"
           fi

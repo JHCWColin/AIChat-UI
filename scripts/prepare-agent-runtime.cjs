@@ -21,20 +21,13 @@ const python = {
     url: "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
     hash: "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
 };
-const ffmpeg = {
-    name: "ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip",
-    url: "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip",
-    hash: "9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f"
-};
-const ffmpegBuild = {
-    name: "ffmpeg-build-scripts.tar.gz",
-    url: "https://codeload.github.com/FFmpeg-Builds/FFmpeg-Builds/tar.gz/451e14d68f79cb7aa7916ff7f50961fc306ffb1f",
-    hash: "5be93bc3eb7be9bb2000ef2094dc53ac0e05232bae72e26bab094549b3b52c54"
-};
-const ffmpegSource = {
-    name: "ffmpeg-8.1.4.tar.xz",
-    url: "https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz",
-    hash: "8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac"
+// Daily FFmpeg-Builds archives expire. This published portable archive contains the
+// identical LGPL build, its license, and the corresponding source and build files.
+// Verify the archive before extracting only that directory. Never run the old app.
+const ffmpegBundle = {
+    name: "AIUI11.3.1-Portable.exe",
+    url: "https://github.com/JHCWColin/AIChat-UI/releases/download/V11.3.1/AIUI11.3.1-Portable.exe",
+    hash: "73cbbf2f148d82a9d9f14c9bd9c18f2bf3d1655c01df354f4436e11efcc2eff5"
 };
 
 async function digest(file) {
@@ -109,16 +102,15 @@ async function installPython(destination) {
 }
 
 async function installFfmpeg(destination) {
-    await fs.mkdir(destination);
-    const [binary, buildSource, upstreamSource] = await Promise.all([
-        acquire(ffmpeg), acquire(ffmpegBuild), acquire(ffmpegSource)
-    ]);
-    await run(windowsTar, ["-xf", binary, "-C", destination, "--strip-components", "1"]);
-    await fs.rm(path.join(destination, "bin", "ffplay.exe"), { force: true });
-    const sources = path.join(destination, "source");
-    await fs.mkdir(sources);
-    await fs.copyFile(buildSource, path.join(sources, ffmpegBuild.name));
-    await fs.copyFile(upstreamSource, path.join(sources, ffmpegSource.name));
+    const archive = await acquire(ffmpegBundle);
+    const temp = await fs.mkdtemp(path.join(path.dirname(destination), "ffmpeg-"));
+    const folder = path.join("resources", "agent-runtime", "ffmpeg");
+    try {
+        await run(require("7zip-bin").path7za, ["x", "-y", "-o" + temp, archive, path.join(folder, "*")]);
+        await fs.rename(path.join(temp, folder), destination);
+    } finally {
+        await fs.rm(temp, { recursive: true, force: true });
+    }
     for (const tool of ["ffmpeg.exe", "ffprobe.exe"]) {
         await run(path.join(destination, "bin", tool), ["-version"]);
     }
