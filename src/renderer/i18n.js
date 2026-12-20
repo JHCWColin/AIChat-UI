@@ -8,9 +8,14 @@
         ? require('./i18n-translations') : window.I18N_TRANSLATIONS;
     const normalizeLocale = value => locales.includes(value) ? value : defaultLocale;
 
+    const pluralRules = new Map();
     function translate(locale, key, ...args) {
         if (typeof key !== 'string') return key;
-        const pattern = messages[key]?.[columns.indexOf(locale)] || key;
+        let pattern = messages[key]?.[columns.indexOf(locale)] || key;
+        if (typeof pattern !== 'string') {
+            if (!pluralRules.has(locale)) pluralRules.set(locale, new Intl.PluralRules(locale));
+            pattern = pattern[pluralRules.get(locale).select(args[0])] || pattern.other;
+        }
         let index = 0;
         return pattern.replace(/\{(\d*)\}/g, (token, position) => {
             const value = args[position === '' ? index++ : Number(position)];

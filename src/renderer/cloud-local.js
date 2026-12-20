@@ -14,7 +14,9 @@
         if (!connections.has(kind)) {
             const promise = new Promise((resolve, reject) => {
                 const [name, store, options] = stores[kind];
-                const request = indexedDB.open(name, 1);
+                // Follow the owning feature's schema (e.g. Agent adds a documents store in v2).
+                // Omitting the version only triggers onupgradeneeded for a new database.
+                const request = indexedDB.open(name);
                 request.onupgradeneeded = () => request.result.createObjectStore(store, options);
                 request.onsuccess = () => {
                     const db = request.result;

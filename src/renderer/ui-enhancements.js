@@ -56,7 +56,7 @@
             selectedModel = model;
         }
         selectedCapability = next;
-        modelTrigger.querySelector('span').textContent = model;
+        modelTrigger.querySelector('span').textContent = capabilities.displayName(model);
         modelTrigger.title = model ? I18N.t("选择模型 · {}", (model)) : I18N.t("选择模型");
         updateReasoningLabel();
     }
@@ -129,10 +129,11 @@
         function renderModels() {
             list.replaceChildren();
             for (const item of select.options) {
-                const choice = option(item.value,item.textContent,'',select.value === item.value,value => {
+                const choice = option(item.value,item.value,'',select.value === item.value,value => {
                     select.value = value; select.dispatchEvent(new Event('change')); closeChoices(true);
                 });
-                choice.translate = item.translate;
+                choice.translate = false;
+                if (item.textContent !== item.value) choice.title = item.textContent;
                 list.append(choice);
             }
             reasoningTrigger.hidden = isImageMode;
@@ -479,6 +480,8 @@
         const transcript = $('messages-wrapper');
         const button = $('scroll-to-bottom');
         let pendingFrame = false;
+        let lastFollowFrame = 0;
+        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
         // Only deliberate navigation to the end or a new send resumes following.
         let following = true;
         let lastTop = transcript.scrollTop;
@@ -511,12 +514,13 @@
         function pause() {
             stopFlight();
             following = false;
-            // Cancel any pending native smooth scroll before the wheel moves.
-            transcript.scrollTo({ top:transcript.scrollTop, behavior:'instant' });
+            lastFollowFrame = 0;
+            scheduleUpdate();
         }
         function reset() {
             stopFlight();
             following = true;
+            lastFollowFrame = 0;
             anchor = null;
             transcript.style.removeProperty('--reply-space');
             lastTop = transcript.scrollTop;
@@ -530,18 +534,17 @@
             reserveReplySpace();
             const top = row.offsetTop - parseFloat(getComputedStyle(transcript).paddingTop);
             const distance = Math.max(0, transcript.clientHeight - row.offsetHeight - 48);
-            const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
             const start = performance.now();
             row.classList.add('sending-message');
             function advance(now) {
-                const progress = reduced ? 1 : Math.min(1, Math.max(0, now - start) / 420);
+                const progress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, now - start) / 420);
                 const position = top - distance * (1 - progress) ** 3;
                 // In a short conversation there is no history to scroll through.
                 transcript.style.setProperty('--send-offset', Math.max(0, -position) + 'px');
                 transcript.scrollTop = Math.max(0, position);
                 lastTop = transcript.scrollTop;
                 if (progress < 1) flight = requestAnimationFrame(advance);
-                else stopFlight();
+                else { stopFlight(); scheduleUpdate(); }
             }
             advance(start);
         }
@@ -558,10 +561,23 @@
                 lastTop = transcript.scrollTop;
             };
         }
-        window.chatScroll = { sent, beforeRender, get following() { return following; } };
-        function updateButton() {
-            const hasMoreBelow = transcript.clientHeight > 0 &&
-                transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop > 2;
+        window.chatScroll = { sent, beforeRender, scheduleUpdate, get following() { return following; } };
+        function updateScroll(now) {
+            pendingFrame = false;
+            const top = transcript.scrollTop;
+            const remaining = transcript.scrollHeight - transcript.clientHeight - top;
+            // Track the changing bottom with one animation. Restarting a native smooth
+            // scroll for every token repeatedly resets its acceleration.
+            if (following && remaining > 1) {
+                const elapsed = lastFollowFrame ? now - lastFollowFrame : 16;
+                const step = reducedMotion.matches || remaining < 4 ? remaining :
+                    Math.min(remaining, Math.max(1, remaining * (1 - Math.exp(-elapsed / 60))));
+                transcript.scrollTop = top + step;
+                lastTop = transcript.scrollTop;
+                lastFollowFrame = now;
+                if (step < remaining && lastTop > top) scheduleUpdate();
+            } else lastFollowFrame = 0;
+            const hasMoreBelow = !following && !flight && transcript.clientHeight > 0 && remaining > 2;
             transcript.classList.toggle('has-more-below',hasMoreBelow);
             if (!hasMoreBelow && document.activeElement === button) transcript.focus({ preventScroll:true });
             button.inert = !hasMoreBelow;
@@ -569,10 +585,7 @@
         function scheduleUpdate() {
             if (pendingFrame) return;
             pendingFrame = true;
-            requestAnimationFrame(() => {
-                pendingFrame = false;
-                updateButton();
-            });
+            requestAnimationFrame(updateScroll);
         }
         const sizes = new ResizeObserver(() => {
             reserveReplySpace();
@@ -590,7 +603,7 @@
         transcript.addEventListener('scroll', () => {
             const top = transcript.scrollTop;
             const remaining = transcript.scrollHeight - transcript.clientHeight - top;
-            if (top < lastTop && remaining > 2) pause();
+            if (!flight && top < lastTop - 1 && remaining > 2) pause();
             if (!flight && top > lastTop && remaining <= 2) following = true;
             lastTop = top;
             scheduleUpdate();
@@ -790,11 +803,12 @@
         if (activePopover) positionPopover(activePopover.node,activePopover.trigger);
     });
     const originalOnload = window.onload;
-    window.onload = async event => {
+    async function initializeUI(event) {
         await originalOnload?.(event);
         initializeSelectors(); initializeSidebar(); initializeSettings();
         if (preferences) {
             const modal = $('settings-modal'); modal.classList.add('flex','modal-active');
+            for (const image of modal.querySelectorAll('img[id^="bg-thumb-"]')) image.loading = 'eager';
             populateAutoSummarySettings(); populateModelListEditor(); populateVoiceChatSettings(); populateDesktopWorkSettings(); populateOtherSettings(); populateAdvancedSettings(); populateAgentSettings(); updateSettingsPortraitMode();
             const state = await window.electronAPI?.getPreferencesState();
             if (state) { isGenerating = state.generating; contextCompactionRunning = state.compaction; window._audioChatRunning = state.audio; window._desktopWorkRunning = state.desktop; window.isAgentTaskRunning = () => state.agentRunning; updateSettingsLocks(); }
@@ -803,5 +817,24 @@
             void window.AIUICloudSync?.start();
         }
         lucide.createIcons();
+    }
+    window.onload = async event => {
+        try {
+            await initializeUI(event);
+        } finally {
+            // Release the window even if an optional feature failed during initialization.
+            document.documentElement.removeAttribute('data-ui-pending');
+            if (!preferences && window.electronAPI?.signalRendererReady) {
+                // Let the first complete frame paint. Hidden windows may throttle or suspend rAF.
+                await new Promise(resolve => {
+                    const fallback = setTimeout(resolve, 100);
+                    requestAnimationFrame(() => requestAnimationFrame(() => {
+                        clearTimeout(fallback);
+                        resolve();
+                    }));
+                });
+                window.electronAPI.signalRendererReady();
+            }
+        }
     };
 })();

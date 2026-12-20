@@ -541,10 +541,10 @@
         } else row.remove();
     }
 
-    function formatAgentWorkingTime(milliseconds) {
+    function bindAgentWorkingTime(element, milliseconds) {
         const seconds = Math.max(0, Math.floor(Number(milliseconds || 0) / 1000));
-        const duration = seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
-        return `Worked for ${duration}`;
+        if (seconds >= 60) I18N.bind(element, "textContent", "用时 {} 分 {} 秒", Math.floor(seconds / 60), seconds % 60);
+        else I18N.bind(element, "textContent", "用时 {} 秒", seconds);
     }
 
     function currentAgentTaskDuration() {
@@ -554,8 +554,7 @@
     function updateAgentTaskTimer() {
         const elapsed = agentTaskFooter?.querySelector(".response-worked-duration");
         if (!elapsed) return;
-        const text = formatAgentWorkingTime(currentAgentTaskDuration());
-        if (elapsed.textContent !== text) elapsed.textContent = text;
+        bindAgentWorkingTime(elapsed, currentAgentTaskDuration());
     }
 
     function placeAgentTaskFooter() {
@@ -590,7 +589,7 @@
 
     function appendAgentTaskDuration(container, durationMs, time = null) {
         const row = createAgentTaskFooter();
-        row.querySelector(".response-worked-duration").textContent = formatAgentWorkingTime(durationMs);
+        bindAgentWorkingTime(row.querySelector(".response-worked-duration"), durationMs);
         if (time) row.querySelector(".message-footer").append(time);
         container.append(row);
     }
@@ -616,15 +615,17 @@
         return durationMs;
     }
 
-    function appendAgentThinkingRow(text = "Thinking", options = {}) {
+    function appendAgentThinkingRow(options = {}) {
         const wrapper = options.container || document.getElementById("messages-wrapper");
         const row = document.createElement("div");
         row.className = "chat-row agent-tool-row-wrapper agent-thinking-row";
         const running = options.running !== false;
         const grouped = options.grouped || running && options.activate !== false || Boolean(options.container?.closest?.(".agent-round-detail"));
-        row.innerHTML = `<div class="agent-tool-row${running ? " running" : ""}"><div class="agent-tool-summary"><i data-lucide="bot"></i><span class="agent-tool-summary-text">${escapeHtml(text)}</span><i class="agent-tool-toggle" data-lucide="chevron-down"></i></div><div class="agent-tool-preview"><div class="agent-tool-preview-content"><div class="thinking-text"></div></div></div></div>`;
+        row.innerHTML = `<div class="agent-tool-row${running ? " running" : ""}"><div class="agent-tool-summary"><i data-lucide="bot"></i><span class="agent-tool-summary-text"></span><i class="agent-tool-toggle" data-lucide="chevron-down"></i></div><div class="agent-tool-preview"><div class="agent-tool-preview-content"><div class="thinking-text"></div></div></div></div>`;
         const toolRow = row.querySelector(".agent-tool-row");
         const summary = row.querySelector(".agent-tool-summary");
+        const label = row.querySelector(".agent-tool-summary-text");
+        I18N.bind(label, "textContent", "正在思考");
         const thinkingText = row.querySelector(".thinking-text");
         row.thinkingStartedAt = Number(options.startedAt || Date.now());
         row.gatewayThinkingId = options.gatewayThinkingId || `${agentTaskChatId || activeChatId}:thinking:${row.thinkingStartedAt}:${agentThinkingSequence += 1}`;
@@ -658,7 +659,8 @@
             }
             const seconds = Math.max(0, Math.round(Number(durationMs || 0) / 1000));
             toolRow.classList.remove("running");
-            row.querySelector(".agent-tool-summary-text").textContent = durationMs > 0 ? `Thought for ${seconds}s` : "Thought";
+            if (durationMs > 0) I18N.bind(label, "textContent", "已思考 {} 秒", seconds);
+            else I18N.bind(label, "textContent", "已思考");
             return true;
         };
         const toggleReasoning = () => {
@@ -699,7 +701,7 @@
 
     function appendAgentThinkingMessageToUI(message, options = {}) {
         if (!message?.reasoning) return null;
-        return appendAgentThinkingRow("", { running: false, activate: false, reasoning: message.reasoning, durationMs: message.thinkingDurationMs, gatewayThinkingId: message.gatewayThinkingId, container: options.container });
+        return appendAgentThinkingRow({ running: false, activate: false, reasoning: message.reasoning, durationMs: message.thinkingDurationMs, gatewayThinkingId: message.gatewayThinkingId, container: options.container });
     }
 
     function appendAgentEndpointFallbackRow(info) {
@@ -1037,6 +1039,7 @@
         if (detail || (message.toolName === "run_shell" && message.status === "running")) {
             const info = document.createElement("div");
             info.className = "agent-preview-meta";
+            if (message.toolName === "run_shell") info._agentShellMessage = message;
             info.textContent = detail;
             info.hidden = !detail;
             previewContent.append(info);
@@ -1050,7 +1053,7 @@
         summary.tabIndex = canToggle ? 0 : -1;
         summary.setAttribute("role", canToggle ? "button" : "presentation");
         summary.setAttribute("aria-expanded", String(canToggle && !shouldCollapse));
-        summary.title = canToggle ? I18N.t("显示或隐藏工具详情") : "";
+        I18N.bind(summary, "title", canToggle ? "显示或隐藏工具详情" : "");
         const toggle = summary.querySelector(".agent-tool-toggle");
         if (toggle) toggle.style.display = canToggle ? "block" : "none";
         summary.onclick = canToggle ? () => toggleAgentToolPreview(row) : null;
@@ -1081,38 +1084,38 @@
         const end = result.actualEndLine ?? args.end_line;
         const range = start && end ? ` (${start}–${end})` : "";
         switch (message.toolName || message.name) {
-            case "run_shell": return description ? ["", "", description] : ["Running command", command ? "Ran" : "Ran a command", command];
-            case "start_process": return description ? ["", "", description] : ["Starting process", "Started process", command];
-            case "read_file_range": return ["Reading file", "Read", path, range];
-            case "read_pdf": return ["Reading PDF", "Read PDF", path];
-            case "view_document_page": return [I18N.t("正在查看文档页面"), I18N.t("查看了文档页面"), path];
-            case "load_skill": return ["Loading skill", "Loaded skill", args.name];
-            case "write_file": return [result.created === true ? "Creating file" : result.created === false ? "Editing file" : "Writing file", result.created ? "Created" : "Wrote", path];
+            case "run_shell": return description ? ["", "", description] : ["正在运行命令", command ? "运行了命令" : "运行了一条命令", command];
+            case "start_process": return description ? ["", "", description] : ["正在启动进程", "已启动进程", command];
+            case "read_file_range": return ["正在读取文件", "读取了", path, range];
+            case "read_pdf": return ["正在读取 PDF", "读取了 PDF", path];
+            case "view_document_page": return ["正在查看文档页面", "查看了文档页面", path];
+            case "load_skill": return ["正在加载技能", "已加载技能", args.name];
+            case "write_file": return [result.created === true ? "正在创建文件" : result.created === false ? "正在编辑文件" : "正在写入文件", result.created ? "创建了" : "写入了", path];
             case "edit_file":
             case "multi_edit_file":
-            case "_claude_insert_text": return ["Editing file", "Edited", path];
-            case "_codex_apply_patch": return ["Applying patch", "Applied patch",
+            case "_claude_insert_text": return ["正在编辑文件", "编辑了", path];
+            case "_codex_apply_patch": return ["正在应用补丁", "应用了补丁",
                 Array.isArray(result.operations) ? result.operations.map(item => item?.path).filter(Boolean).join(", ") :
                     String(args.input || args.patch || args.diff || "").match(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/m)?.[1]];
-            case "_claude_undo_edit": return ["Undoing edit", "Undid edit", path];
-            case "list_dir": return ["Listing directory", "Listed", path || args.dir_path || "."];
-            case "glob_files": return ["Finding files", "Matched", args.pattern];
-            case "grep_files": return ["Searching files", "Searched for", args.pattern];
-            case "view_image": return ["Viewing image", "Viewed", path];
-            case "computer_use": return [I18N.t("操控电脑"), I18N.t("操控电脑"), args.action];
-            case "deliver_file": return ["Preparing deliverable", "Prepared deliverable", path];
-            case "delete_path": return ["Deleting path", "Deleted", path];
-            case "move_path": return ["Moving path", "Moved", args.from && `${args.from} → ${args.to || "?"}`];
-            case "copy_path": return ["Copying path", "Copied", args.from && `${args.from} → ${args.to || "?"}`];
-            case "web_search": return ["Searching the web", "Searched the web", args.query];
-            case "browse_web": return ["Browsing page", "Opened", result.url || args.url];
-            case "read_process_output": return ["Reading process output", "Read process output", args.process_id];
-            case "wait": return ["Waiting", "Waited", typeof args.seconds === "number" ? `${args.seconds}s` : ""];
-            case "stop_process": return ["Stopping process", "Stopped process", args.process_id];
-            case "list_processes": return ["Listing processes", "Listed processes"];
-            case "update_plan": return ["Updating plan", "Updated plan", args.plan?.find?.(item => item?.status === "in_progress")?.step];
-            case "ask_user_question": return ["Waiting for your answer", "Asked a question", args.questions?.[0]?.question];
-            default: return ["Running tool", "Called", message.toolName || message.name];
+            case "_claude_undo_edit": return ["正在撤销编辑", "撤销了编辑", path];
+            case "list_dir": return ["正在列出目录", "列出了", path || args.dir_path || "."];
+            case "glob_files": return ["正在查找文件", "匹配了", args.pattern];
+            case "grep_files": return ["正在搜索文件", "搜索了", args.pattern];
+            case "view_image": return ["正在查看图片", "查看了", path];
+            case "computer_use": return ["操控电脑", "操控电脑", args.action];
+            case "deliver_file": return ["正在准备交付文件", "已准备交付文件", path];
+            case "delete_path": return ["正在删除路径", "删除了", path];
+            case "move_path": return ["正在移动路径", "移动了", args.from && `${args.from} → ${args.to || "?"}`];
+            case "copy_path": return ["正在复制路径", "复制了", args.from && `${args.from} → ${args.to || "?"}`];
+            case "web_search": return ["正在搜索网页", "搜索了网页", args.query];
+            case "browse_web": return ["正在浏览网页", "打开了", result.url || args.url];
+            case "read_process_output": return ["正在读取进程输出", "读取了进程输出", args.process_id];
+            case "wait": return ["正在等待", "等待了", typeof args.seconds === "number" ? I18N.t("{} 秒", args.seconds) : ""];
+            case "stop_process": return ["正在停止进程", "已停止进程", args.process_id];
+            case "list_processes": return ["正在列出进程", "列出了进程"];
+            case "update_plan": return ["正在更新计划", "更新了计划", args.plan?.find?.(item => item?.status === "in_progress")?.step];
+            case "ask_user_question": return ["正在等待你的回答", "提出了问题", args.questions?.[0]?.question];
+            default: return ["正在运行工具", "调用了", message.toolName || message.name];
         }
     }
 
@@ -1123,9 +1126,9 @@
             const progress = agentShellProgressByExecution.get(message.executionId) || {};
             const ms = progress.elapsedMs ?? result.durationMs;
             const bytes = Number(progress.stdoutBytes ?? result.stdoutBytes ?? 0) + Number(progress.stderrBytes ?? result.stderrBytes ?? 0);
-            return [Number.isFinite(ms) ? `${Math.round(ms)} ms` : "", bytes ? `${bytes} bytes` : "",
-                Number.isInteger(result.exitCode) ? `Exit code ${result.exitCode}` : "",
-                result.timedOut ? "Timed out" : ""].filter(Boolean).join(" · ");
+            return [Number.isFinite(ms) ? `${Math.round(ms)} ms` : "", bytes ? I18N.t("{} 字节", bytes) : "",
+                Number.isInteger(result.exitCode) ? I18N.t("退出码 {}", result.exitCode) : "",
+                result.timedOut ? I18N.t("已超时") : ""].filter(Boolean).join(" · ");
         }
         if (message.toolName === "ask_user_question" && result.answers) return Object.values(result.answers).join("\n");
         if (message.toolName === "start_process" && result.processId) return result.processId;
@@ -1166,11 +1169,18 @@
         toolRow.classList.toggle("running", running && !queued);
         toolRow.classList.toggle("failed", Boolean(failed));
         const title = row.querySelector(".agent-tool-summary-text");
-        title.querySelector(".agent-step-action").textContent = running ? action : done;
-        title.querySelector(".agent-step-subject").textContent = subject || "";
+        I18N.bind(title.querySelector(".agent-step-action"), "textContent", running ? action : done);
+        const subjectLabel = title.querySelector(".agent-step-subject");
+        if ((message.toolName || message.name) === "wait" && subject) {
+            const seconds = toolArguments(message).seconds;
+            I18N.bind(subjectLabel, "textContent", "{} 秒", seconds);
+            I18N.bind(title, "title", "{} 秒", seconds);
+        } else {
+            subjectLabel.textContent = subject || "";
+            title.title = [subject, suffix].filter(Boolean).join("");
+        }
         title.querySelector(".agent-step-extra").textContent = suffix || "";
-        title.title = [subject, suffix].filter(Boolean).join("");
-        row.querySelector(".agent-step-status").textContent = queued ? "Queued" : stopped ? "Stopped" : failed ? "Failed" : "";
+        I18N.bind(row.querySelector(".agent-step-status"), "textContent", queued ? "排队中" : stopped ? "已停止" : failed ? "失败" : "");
         writeDiffCounts(row, agentDiffCounts(message), message.streaming);
         renderAgentToolPreview(row, message);
         lucide.createIcons();
@@ -1211,18 +1221,19 @@
             removed += diff.removed;
         }
         const parts = [];
-        const count = (n, singular) => `${n} ${singular}${n === 1 ? "" : "s"}`;
-        if (commands) parts.push(`Ran ${count(commands, "command")}`);
-        if (files) parts.push(`Read ${count(files, "file")}`);
-        if (searches) parts.push(`Explored ${count(searches, "result set")}`);
-        if (created) parts.push(`Created ${count(created, "file")}`);
-        if (edits) parts.push(`Edited ${count(edits, "file")}`);
-        if (web) parts.push(`Made ${count(web, "web request")}`);
-        if (tools) parts.push(`Used ${count(tools, "tool")}`);
-        if (failed) parts.push(`${failed} failed`);
-        if (stopped) parts.push(`${stopped} stopped`);
-        if (!parts.length && thinking) parts.push("Thought");
-        return { label: parts.map((part, i) => i ? part[0].toLowerCase() + part.slice(1) : part).join(", "), added, removed };
+        if (commands) parts.push(I18N.t("运行了 {} 条命令", commands));
+        if (files) parts.push(I18N.t("读取了 {} 个文件", files));
+        if (searches) parts.push(I18N.t("查看了 {} 组结果", searches));
+        if (created) parts.push(I18N.t("创建了 {} 个文件", created));
+        if (edits) parts.push(I18N.t("编辑了 {} 个文件", edits));
+        if (web) parts.push(I18N.t("发出了 {} 次网络请求", web));
+        if (tools) parts.push(I18N.t("调用了 {} 次工具", tools));
+        if (failed) parts.push(I18N.t("{} 项失败", failed));
+        if (stopped) parts.push(I18N.t("{} 项已停止", stopped));
+        if (!parts.length && thinking) parts.push(I18N.t("已思考"));
+        const locale = I18N.getLocale?.() || "zh-CN";
+        const separator = locale.startsWith("zh") ? "，" : locale === "ja" ? "、" : ", ";
+        return { label: parts.map((part, i) => i ? part[0].toLowerCase() + part.slice(1) : part).join(separator), added, removed };
     }
 
     function activityKey(message) {
@@ -1294,14 +1305,14 @@
         const unfinished = row._agentLive && messages.some(message => message.status === "running");
         const active = unfinished ? messages.findLast(message => message.streaming) || messages.find(message =>
             message.status === "running" && (message.agentThinking || activeToolMessages.has(message))) : null;
-        const summary = unfinished ? { label: "Waiting for tools", added: 0, removed: 0 } : summarizeAgentRound(messages);
+        const summary = unfinished ? { label: I18N.t("正在等待工具"), added: 0, removed: 0 } : summarizeAgentRound(messages);
         const bar = row.querySelector(".agent-round-summary");
         let label = summary.label;
         if (active?.agentThinking) {
-            label = active.activityLabel || "Thinking";
+            label = I18N.t(active.activityLabel || "正在思考");
         } else if (active) {
             const [action, , subject, suffix] = describeAgentTool(active);
-            label = [action, subject].filter(Boolean).join(" ") + (suffix || "");
+            label = [I18N.t(action), subject].filter(Boolean).join(" ") + (suffix || "");
         }
         const text = bar.querySelector(".agent-tool-summary-text");
         if (text.textContent !== label) {
@@ -1317,6 +1328,16 @@
         writeDiffCounts(bar, counts, streaming);
         row.hidden = !messages.length;
     }
+
+    document.addEventListener?.("aiui:localechange", () => {
+        for (const row of document.querySelectorAll("#messages-wrapper .agent-round-summary-wrapper")) {
+            if (row._agentRoundMessages) refreshAgentRoundSummary(row);
+            else if (row._agentRetry) refreshAgentRetry(row);
+        }
+        for (const info of document.querySelectorAll("#messages-wrapper .agent-preview-meta")) {
+            if (info._agentShellMessage) info.textContent = formatAgentToolDetail(info._agentShellMessage);
+        }
+    });
 
     function appendAgentRoundSummaryUI(options = {}) {
         const wrapper = options.container || document.getElementById("messages-wrapper");
@@ -1373,7 +1394,7 @@
         if (!footer || !Number.isFinite(durationMs)) return;
         const duration = footer.querySelector(".response-worked-duration") || document.createElement("span");
         duration.className = "response-worked-duration";
-        duration.textContent = formatAgentWorkingTime(durationMs);
+        bindAgentWorkingTime(duration, durationMs);
         footer.prepend(duration);
     }
 
@@ -1383,7 +1404,7 @@
         const block = appendAgentRoundSummaryUI({ messages: [message], container, live: running });
         block.classList.add("response-activity");
         if (!running) return null;
-        const step = appendAgentThinkingRow("Thinking", {
+        const step = appendAgentThinkingRow({
             activate: false, grouped: true, container: document.createDocumentFragment()
         });
         block._agentThinkingRows = new WeakMap([[message, step]]);
@@ -1394,7 +1415,7 @@
             replying: () => {
                 if (message.activityLabel) return;
                 replyStartedAt = Date.now();
-                message.activityLabel = "Responding";
+                message.activityLabel = "正在回复";
                 refreshAgentRoundSummary(block);
             },
             finish: () => {
@@ -1589,7 +1610,7 @@
             void response.body?.cancel?.().catch(() => {});
             const status = response.status;
             const reason = getAgentHttpErrorReason(status, response.statusText);
-            if (![408, 425, 429, 500, 502, 503, 504].includes(status)) throw new Error(reason);
+            if (![408, 425, 429, 500, 502, 503, 504].includes(status)) throw new Error(localizedAgentReason(reason));
             const failure = new AgentBackendError("http", reason);
             const retryAfter = response.headers?.get?.("Retry-After");
             if (retryAfter) {
@@ -1794,7 +1815,7 @@
     function getAgentHttpErrorReason(status, statusText) {
         const descriptions = {
             400: "请求无效", 401: "身份验证失败", 403: "访问被拒绝", 404: "未找到接口或模型", 408: "请求超时",
-            425: I18N.t("请求过早"), 429: "请求过于频繁", 500: "服务器内部错误", 501: "接口不受支持", 502: "网关错误", 503: "服务暂不可用", 504: "网关超时"
+            425: "请求过早", 429: "请求过于频繁", 500: "服务器内部错误", 501: "接口不受支持", 502: "网关错误", 503: "服务暂不可用", 504: "网关超时"
         };
         return [`HTTP ${status}`, descriptions[status] || statusText].filter(Boolean).join(" ");
     }
@@ -1809,6 +1830,17 @@
         return null;
     }
 
+    function localizedAgentReason(reason) {
+        const http = /^(HTTP \d{3} )(.+)$/.exec(reason);
+        return http ? http[1] + I18N.t(http[2]) : I18N.t(reason);
+    }
+
+    function refreshAgentRetry(row) {
+        const { reason, attempt } = row._agentRetry;
+        window.agentReconnectNotice = I18N.t("后端错误：{} 正在重试 （{}/{}）", localizedAgentReason(reason), attempt, MAX_BACKEND_RETRIES);
+        row.querySelector(".agent-tool-summary-text").textContent = window.agentReconnectNotice;
+    }
+
     function showAgentBackendRetry(row, reason, attempt) {
         const wrapper = document.getElementById("messages-wrapper");
         if (!row) {
@@ -1817,8 +1849,8 @@
             row.innerHTML = '<div class="agent-retry-summary running" role="status"><span class="agent-tool-summary-text"></span></div>';
             wrapper.append(row);
         }
-        window.agentReconnectNotice = `后端错误：${reason} 正在重试 （${attempt}/${MAX_BACKEND_RETRIES}）`;
-        row.querySelector(".agent-tool-summary-text").textContent = window.agentReconnectNotice;
+        row._agentRetry = { reason, attempt };
+        refreshAgentRetry(row);
         placeAgentTaskFooter();
         scrollChatToBottom();
         return row;
@@ -2048,7 +2080,7 @@
                     const reason = failure.message.replace(/\s+/g, " ").trim().slice(0, 120);
                     const retries = retriesByKind.get(failure.kind) ?? 0;
                     appendLog("warn", I18N.t("Agent 后端请求失败：{}", (reason)));
-                    if (retries === MAX_BACKEND_RETRIES) throw new Error(`后端错误：${reason}，已重试 ${MAX_BACKEND_RETRIES} 次`);
+                    if (retries === MAX_BACKEND_RETRIES) throw new Error(I18N.t("后端错误：{}，已重试 {} 次", localizedAgentReason(reason), MAX_BACKEND_RETRIES));
                     retriesByKind.set(failure.kind, retries + 1);
                     retryRow = showAgentBackendRetry(retryRow, reason, retries + 1);
                     await waitForAgentRetry(signal, failure.retryAfter ?? Math.min(30000, BACKEND_RETRY_DELAY_MS * 2 ** retries));

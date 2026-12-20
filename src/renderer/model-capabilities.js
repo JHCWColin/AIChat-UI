@@ -84,6 +84,18 @@
         return parts.find(family) || parts.at(-1) || '';
     }
 
+    // Preserve routing prefixes and suffixes so similarly named models remain distinguishable.
+    function displayName(model) {
+        return String(model || '').split('/').map(part => {
+            if (/^claude-/i.test(part)) {
+                part = part.replace(/-(\d{1,2})-(\d{1,2})(?=$|[-:@+])/, '-$1.$2');
+            }
+            return part.split(/[-\s]+/).filter(Boolean).map(word =>
+                /^gpt$/i.test(word) ? 'GPT' : word[0].toUpperCase() + word.slice(1)
+            ).join(' ');
+        }).join('/');
+    }
+
     function candidates(name) {
         const result = [name];
         const snapshot = name.replace(/(?:[-@](?:20\d{6}|20\d\d-\d\d-\d\d)|@default)(?=$|[:+])/, '');
@@ -300,6 +312,6 @@
     for (const name of new Set([...legacy.keys(), ...families.flatMap(([, , keys]) => keys.flatMap(key => [...providers[key].keys()]))])) {
         if (family(name)) registry[name] = get(name);
     }
-    return { registry, get, primaryModelName, preferredEndpoint, normalizeDepth, accepts, compatible, map,
+    return { registry, get, primaryModelName, displayName, preferredEndpoint, normalizeDepth, accepts, compatible, map,
         label: value => value === 'default' ? 'Automatic' : /^\d+$/.test(value) ? `${Number(value).toLocaleString()} tokens` : value };
 });

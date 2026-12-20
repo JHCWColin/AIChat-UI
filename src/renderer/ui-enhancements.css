@@ -1,3 +1,6 @@
+/* Keep the initial native controls out of view on reload and in the preferences window. */
+html[data-ui-pending] body { opacity:0; pointer-events:none; }
+
 /* Shared surface: the Context detail popover is the source of these tokens. */
 body { --detail-bg:rgba(30,30,35,.88); --detail-line:rgba(255,255,255,.12); --detail-text:#e5e7eb; --detail-muted:#9ca3af; --detail-shadow:0 16px 48px rgba(0,0,0,.28); }
 body.theme-light { --detail-bg:rgba(240,240,245,.9); --detail-line:rgba(0,0,0,.12); --detail-text:#242424; --detail-muted:#737373; --detail-shadow:0 16px 48px rgba(0,0,0,.13); }
@@ -81,7 +84,7 @@ body main>header { height:48px!important; min-height:48px!important; max-height:
     #header-new-chat { display:inline-flex; }
     #active-chat-workspace { max-width:35vw; }
 }
-#user-input { min-width:0; flex:1 1 0; scrollbar-width:none; -ms-overflow-style:none; }
+#user-input { scrollbar-width:none; -ms-overflow-style:none; }
 #user-input::-webkit-scrollbar { display:none; width:0; height:0; }
 body.preferences-window>aside,body.preferences-window>main,body.preferences-window>#sidebar-overlay { display:none!important; }
 body.preferences-window #settings-modal { display:flex!important; position:fixed; inset:0; padding:0; opacity:1!important; visibility:visible!important; pointer-events:auto; transition:none; animation:none; }
@@ -127,7 +130,7 @@ body.preferences-window #settings-modal.portrait-layout .settings-sidebar-header
 /* Main-window surfaces: change tint opacity without changing layout or edges. */
 body:not(.preferences-window) { --main-surface-bg:rgba(30,30,35,.4); --detail-bg:rgba(30,30,35,.58); --detail-shadow:none; }
 body.theme-light:not(.preferences-window) { --main-surface-bg:rgba(255,255,255,.4); --detail-bg:rgba(240,240,245,.65); }
-body:not(.preferences-window) :is(#sidebar,main>header,.agent-info-sidebar section,.attachment-card,#canvas-panel) {
+body:not(.preferences-window) :is(#sidebar,main>header,.agent-info-sidebar section,#canvas-panel) {
     background:var(--main-surface-bg)!important;
 }
 
@@ -136,8 +139,6 @@ body:not(.preferences-window) *,
 body:not(.preferences-window) *::before,
 body:not(.preferences-window) *::after { box-shadow:none!important; text-shadow:none!important; }
 body:not(.preferences-window) :is(button,select,.action-btn,.delete-chat-btn):hover { filter:none!important; }
-body:not(.preferences-window) .attachment-card::before { display:none; }
-body:not(.preferences-window) .attachment-remove { background:#dc2626; }
 
 /* Preserve .chat-row's original 1000px limit, centering, and left padding. */
 .agent-tool-row { min-width:0; }
@@ -187,6 +188,7 @@ body.theme-light {
 }
 #chat-column #messages-wrapper { position:relative; padding-inline:var(--conversation-gutter); }
 #messages-wrapper::after { content:""; display:block; height:var(--reply-space,0); }
+#messages-wrapper:not(.has-more-below) { overflow-anchor:none; }
 #messages-wrapper > .sending-message,
 #messages-wrapper > .sending-message ~ * { translate:0 var(--send-offset,0); }
 #messages-wrapper.has-more-below {
@@ -319,9 +321,11 @@ body.theme-light .agent-continue-btn { --agent-continue-color:#a64d00; }
 
 #input-footer { container-type:inline-size; padding:10px var(--conversation-gutter) 12px; }
 body #input-footer .input-area {
-    min-height:48px;
-    gap:6px;
-    padding:6px 8px;
+    display:grid;
+    grid-template-columns:34px minmax(0,1fr) 34px;
+    align-items:center;
+    gap:4px;
+    padding:9px 7px 6px;
     border:1px solid var(--composer-border)!important;
     border-radius:14px;
     background:var(--main-surface-bg)!important;
@@ -329,7 +333,7 @@ body #input-footer .input-area {
     backdrop-filter:blur(16px);
 }
 #input-footer .input-area:focus-within { border-color:var(--conversation-muted)!important; }
-#user-input { min-width:0; padding:6px 3px; line-height:22px; font-size:15px; }
+#user-input { grid-column:1 / -1; min-width:0; width:100%; padding:5px 8px; line-height:22px; font-size:15px; }
 #user-input::placeholder { color:var(--conversation-muted); }
 #input-footer .input-area > button {
     display:grid;
@@ -341,13 +345,133 @@ body #input-footer .input-area {
 }
 #input-footer .input-area > button.hidden { display:none; }
 #input-footer .input-area > button:hover { background:var(--composer-hover); }
+#input-footer :is(#send-btn,#stop-btn) { grid-column:3; }
 #input-footer :is(#send-btn,#stop-btn) svg { width:16px; height:16px; }
-#input-footer .input-area:has(#user-input:placeholder-shown):not(:has(#attach-plus-btn.has-files)) #send-btn { visibility:hidden; }
+#input-footer .input-area:has(#user-input:placeholder-shown):not(:has(#attach-plus-btn.has-files)) #send-btn { opacity:.45; }
 #input-footer #send-btn { background:transparent; }
 #input-footer #send-btn:hover { background:var(--control-hover-glass); }
 #input-footer #send-btn svg { width:19px; height:19px; }
 #input-footer #stop-btn svg { fill:currentColor; }
-#input-footer #attachments-preview:empty { display:none; }
+#image-detail-select {
+    max-width:100%;
+    border-radius:7px;
+    background:transparent;
+    padding:4px 6px;
+    color:var(--conversation-muted);
+    font-size:12px;
+    text-overflow:ellipsis;
+}
+#image-detail-select:hover { background:var(--control-hover-glass); }
+#image-detail-select option { color:CanvasText; background:Canvas; }
+#attachment-drop-hint:not([hidden]) {
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    border:2px dashed var(--accent-primary);
+    border-radius:inherit;
+    background:var(--detail-bg);
+    backdrop-filter:blur(18px);
+    font-weight:500;
+    pointer-events:none;
+    z-index:1;
+}
+#attachments-preview {
+    grid-column:1 / -1;
+    display:flex;
+    gap:9px;
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+    padding:10px 12px 8px 5px;
+    margin-top:-7px;
+}
+#attachments-preview:empty { display:none; }
+#attachments-preview::-webkit-scrollbar { height:5px; }
+#attachments-preview::-webkit-scrollbar-thumb { background:var(--control-hover-glass); border-radius:4px; }
+.attachment-card {
+    position:relative;
+    flex:none;
+    display:flex;
+    align-items:center;
+    height:68px;
+    max-width:100%;
+    border-radius:11px;
+    background:var(--conversation-line);
+}
+.attachment-image { height:100%; border-radius:inherit; cursor:zoom-in; }
+.attachment-thumb {
+    width:auto;
+    min-width:54px;
+    max-width:min(160px,32cqw);
+    height:100%;
+    object-fit:cover;
+    border-radius:inherit;
+}
+.attachment-file { flex:0 1 254px; min-width:min(196px,100%); padding:9px 14px 9px 9px; gap:11px; }
+.attachment-file-icon {
+    flex:none;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:space-between;
+    width:39px;
+    height:49px;
+    padding:7px 0 4px;
+    border:1px solid color-mix(in srgb,currentColor 50%,transparent);
+    border-radius:6px;
+    font:600 10px/1.2 system-ui,sans-serif;
+    color:var(--conversation-muted);
+}
+.attachment-file-icon::before {
+    content:"";
+    width:25px;
+    height:16px;
+    opacity:.42;
+    background:repeating-linear-gradient(currentColor 0 2px,transparent 2px 6px);
+    clip-path:polygon(0 0,65% 0,65% 25%,100% 25%,100% 65%,80% 65%,80% 100%,0 100%);
+}
+.attachment-info { flex:1; min-width:0; color:var(--conversation-muted); font-size:12px; line-height:18px; }
+.attachment-name { display:flex; color:var(--conversation-text); font-size:14px; font-weight:500; line-height:21px; white-space:pre; }
+.attachment-name > span { overflow:hidden; text-overflow:ellipsis; }
+.attachment-name > span + span { flex-shrink:0; max-width:75%; }
+.attachment-remove {
+    position:absolute;
+    top:-9px;
+    right:-9px;
+    z-index:1;
+    display:grid;
+    place-items:center;
+    width:21px;
+    height:21px;
+    border:1px solid var(--conversation-line);
+    border-radius:50%;
+    background:color-mix(in srgb,var(--detail-bg) 30%,var(--composer-hover));
+    color:var(--conversation-text);
+    opacity:0;
+    transition:opacity .15s;
+}
+.attachment-card:is(:hover,:focus-within) .attachment-remove { opacity:1; }
+.attachment-remove:hover { background:var(--composer-hover); }
+#attachment-remove-tip {
+    position:fixed;
+    z-index:200;
+    pointer-events:none;
+    max-width:min(208px,calc(100vw - 16px));
+    padding:4px 8px;
+    border-radius:7px;
+    border:1px solid var(--conversation-line);
+    background:var(--composer-hover);
+    color:var(--conversation-text);
+    font-size:13px;
+    line-height:1.4;
+    overflow-wrap:anywhere;
+}
+#attachments-preview button:focus-visible { outline:2px solid var(--composer-check); outline-offset:1px; }
+@media (hover:none) {
+    .attachment-remove { opacity:1; }
+}
 #input-footer .input-selector-row {
     --composer-control-height:28px;
     --composer-control-font-size:13px;

@@ -38,7 +38,7 @@ const server = http.createServer(async (req, res) => {
     res.on("close", () => { entry.cancelled = !res.writableEnded; });
     requestLog.push(entry);
     if (requestLog.length === 2) {
-        res.writeHead(404, { "Content-Type": "application/json" }).end(JSON.stringify({ error: { message: "Model unavailable" } }));
+        res.writeHead(503, { "Content-Type": "application/json" }).end(JSON.stringify({ error: { message: "Service unavailable" } }));
     } else {
         res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
         res.flushHeaders();
@@ -90,6 +90,7 @@ app.whenReady().then(async () => {
         main.webContents.debugger.attach();
         await main.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
         await evaluate(main, `(() => {
+            I18N.setLocale('zh-CN');
             setTheme('dark');
             localStorage.setItem('first_setup_guide_shown','1');
             settingStorage.setItem('base_url', 'http://127.0.0.1:${server.address().port}/v1');
@@ -127,7 +128,7 @@ app.whenReady().then(async () => {
         finish(initial);
 
         await request(2);
-        await until(() => evaluate(main, "document.querySelector('.agent-backend-retry-row')?.textContent.includes('HTTP 404')"), "transcript retry indication");
+        await until(() => evaluate(main, "document.querySelector('.agent-backend-retry-row')?.textContent.includes('HTTP 503')"), "transcript retry indication");
         const retryStyle = () => evaluate(main, `(() => {
             const row = document.querySelector('.agent-backend-retry-row');
             const tools = row.previousElementSibling?.querySelector('.agent-round-summary');
@@ -140,8 +141,11 @@ app.whenReady().then(async () => {
                 color: getComputedStyle(summary).color, animation: getComputedStyle(label).animationName,
                 composerNotice: Boolean(document.getElementById('queued-agent-messages')) };
         })()`);
-        assert.deepEqual(await retryStyle(), { tools: "Read 1 file", retry: "后端错误：HTTP 404 未找到接口或模型 正在重试 （1/6）",
+        assert.deepEqual(await retryStyle(), { tools: "读取了 1 个文件", retry: "后端错误：HTTP 503 服务暂不可用 正在重试 （1/6）",
             below: true, aligned: true, font: true, lineHeight: true, color: "rgb(255, 104, 122)", animation: "agent-activity-shine", composerNotice: false });
+        await evaluate(main, "I18N.useLocale('en')");
+        assert.equal((await retryStyle()).retry, "Backend error: HTTP 503 The service is temporarily unavailable retrying (1/6)");
+        await evaluate(main, "I18N.useLocale('zh-CN')");
         await capture(main, "AIUI-V10.3.0-Agent-retry-dark.png");
         await evaluate(main, "setTheme('light', false)");
         await until(() => evaluate(main, "document.body.classList.contains('theme-light')"), "light theme");
@@ -210,7 +214,7 @@ app.whenReady().then(async () => {
             const elapsed = answer?.querySelector('.response-worked-duration');
             const time = answer?.querySelector('time.message-time');
             return !isGenerating && answer === wrapper.lastElementChild &&
-                elapsed?.textContent.startsWith('Worked for ') && Boolean(time?.textContent && time.dateTime);
+                elapsed?.textContent.startsWith('用时 ') && Boolean(time?.textContent && time.dateTime);
         })()`;
         await until(() => evaluate(main, completionAfterTools), "completion footer after trailing plan update");
         assert.deepEqual(await evaluate(main, "window.observeAnswer.disconnect(); window.answerGaps"), []);
@@ -254,7 +258,7 @@ app.whenReady().then(async () => {
             document.querySelector('[data-section=agent]').click();
             const input = document.getElementById('agent-message-insertion');
             return [input.value, ...Array.from(input.options, item => item.textContent)];
-        })()`), ["queue", "排队发送（默认）", "打断发送"]);
+        })()`), ["queue", "排队发送", "打断发送"]);
         assert.equal(await evaluate(prefs, "document.getElementById('stream-text-fade').checked"), true);
         await evaluate(prefs, "document.getElementById('stream-text-fade').click()");
         await until(() => evaluate(main, "document.body.classList.contains('stream-text-fade-disabled')"), "stream fade setting reaches the chat window");
@@ -282,7 +286,7 @@ app.whenReady().then(async () => {
         writeDelta('{"path":"README.md","content":"replacement\\nsecond');
         await until(async () => await streamText(main) === "正在整理详细计划。", "interruptible preview");
         assert.equal(await evaluate(main, "document.querySelector('.agent-streaming-row .stream-text-fade')"), null);
-        await until(() => evaluate(main, "document.querySelector('.agent-streaming-tools .agent-tool-summary-text')?.textContent === 'Editing file README.md'"), "live file activity");
+        await until(() => evaluate(main, "document.querySelector('.agent-streaming-tools .agent-tool-summary-text')?.textContent === '正在编辑文件 README.md'"), "live file activity");
         const liveCounts = () => evaluate(main, "Array.from(document.querySelectorAll('.agent-streaming-tools .agent-round-summary .metric-roll-cell:first-child'), el => el.textContent)");
         await until(async () => (await liveCounts()).join(',') === '+2,−2', "live additions and removals");
         writeDelta('\\nthird');

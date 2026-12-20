@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-i18n-pending>
+<html lang="en" data-i18n-pending data-ui-pending>
 
 <head>
     <meta charset="UTF-8">
@@ -165,16 +165,14 @@
             color: #1f1f1f;
         }
 
-        body.theme-light #model-select,
-        body.theme-light #image-detail-select {
+        body.theme-light #model-select {
             background: rgba(240, 240, 245, 0.9) !important;
             backdrop-filter: blur(8px);
             border: 1px solid rgba(100, 100, 100, 0.2) !important;
             color: #1f1f1f;
         }
 
-        body.theme-light #model-select:focus,
-        body.theme-light #image-detail-select:focus {
+        body.theme-light #model-select:focus {
             border-color: var(--accent-primary) !important;
         }
 
@@ -388,8 +386,7 @@
             color: #f0f0f0;
         }
 
-        body.theme-dark #model-select,
-        body.theme-dark #image-detail-select {
+        body.theme-dark #model-select {
             background: rgba(30, 30, 35, 0.8) !important;
             backdrop-filter: blur(8px);
             border: 1px solid rgba(255, 255, 255, 0.1) !important;
@@ -467,8 +464,7 @@
         .layout-btn:hover,
         select:hover,
         .model-selector-container select:hover,
-        .delete-chat-btn:hover,
-        #attach-btn:hover {
+        .delete-chat-btn:hover {
             transition: all 0.18s ease !important;
             filter: brightness(1.05) !important;
             box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1) !important;
@@ -629,35 +625,6 @@
             font-size: 0.85rem;
             outline: none;
             cursor: pointer;
-        }
-
-        #image-detail-select {
-            padding: 5px 12px;
-            font-size: 0.8rem;
-            border-radius: 0.75rem;
-            outline: none;
-            cursor: pointer;
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            background: rgba(30, 30, 35, 0.8);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            color: #f0f0f0;
-            transition: border-color 0.2s ease;
-            min-width: 150px;
-        }
-
-        #image-detail-select:focus {
-            border-color: var(--accent-primary) !important;
-        }
-
-        body.theme-light #image-detail-select {
-            background: rgba(240, 240, 245, 0.9) !important;
-            border: 1px solid rgba(100, 100, 100, 0.2) !important;
-            color: #1f1f1f;
-        }
-
-        body.theme-light #image-detail-select:focus {
-            border-color: var(--accent-primary) !important;
         }
 
         @keyframes pulse-ring {
@@ -1092,201 +1059,6 @@
             transform: translateY(-18vh);
         }
 
-        #attachments-preview {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.6rem;
-            padding: 0.6rem 0.75rem;
-            min-height: 0;
-            transition: all 0.3s ease;
-            background: transparent;
-            backdrop-filter: none;
-            -webkit-backdrop-filter: none;
-            border: none;
-            border-radius: 0;
-            box-shadow: none;
-            margin-bottom: 0.5rem;
-        }
-
-        #attachments-preview:empty {
-            display: none;
-        }
-
-        body.theme-light #attachments-preview {
-            background: transparent;
-            backdrop-filter: none;
-            -webkit-backdrop-filter: none;
-            border: none;
-            box-shadow: none;
-        }
-
-        .attachment-card {
-            position: relative;
-            display: inline-flex;
-            flex-direction: column;
-            align-items: center;
-            background: linear-gradient(145deg, rgba(55, 58, 68, 0.7) 0%, rgba(40, 43, 52, 0.65) 40%, rgba(32, 35, 44, 0.7) 100%);
-            backdrop-filter: blur(16px) saturate(170%);
-            -webkit-backdrop-filter: blur(16px) saturate(170%);
-            border: 1px solid rgba(255, 255, 255, 0.22);
-            border-radius: 0.85rem;
-            padding: 0.45rem;
-            gap: 0.3rem;
-            transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
-            max-width: 105px;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -2px 0 rgba(0, 0, 0, 0.06);
-            overflow: visible;
-        }
-
-        .attachment-card::before {
-            content: '';
-            position: absolute;
-            top: 3px;
-            left: 10%;
-            right: 10%;
-            height: 1px;
-            background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.25) 30%, rgba(255, 255, 255, 0.4) 50%, rgba(255, 255, 255, 0.25) 70%, transparent 100%);
-            border-radius: 50%;
-            pointer-events: none;
-            z-index: 2;
-            opacity: 0.7;
-            transition: opacity 0.3s;
-        }
-
-        .attachment-card:hover::before {
-            opacity: 1;
-        }
-
-        body.theme-light .attachment-card {
-            background: linear-gradient(145deg, rgba(255, 255, 255, 0.78) 0%, rgba(248, 249, 252, 0.68) 40%, rgba(240, 242, 248, 0.75) 100%);
-            backdrop-filter: blur(16px) saturate(170%);
-            -webkit-backdrop-filter: blur(16px) saturate(170%);
-            border: 1px solid rgba(255, 255, 255, 0.8);
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -2px 0 rgba(0, 0, 0, 0.03);
-        }
-
-        body.theme-light .attachment-card::before {
-            background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.5) 30%, rgba(255, 255, 255, 0.75) 50%, rgba(255, 255, 255, 0.5) 70%, transparent 100%);
-            opacity: 0.6;
-        }
-
-        body.theme-light .attachment-card:hover::before {
-            opacity: 0.9;
-        }
-
-        .attachment-card:hover {
-            border-color: rgba(var(--accent-rgb), 0.7);
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3), 0 0 0 2px rgba(var(--accent-rgb), 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.04);
-            transform: translateY(-2px);
-        }
-
-        body.theme-light .attachment-card:hover {
-            border-color: rgba(var(--accent-rgb), 0.6);
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.1), 0 0 0 2px rgba(var(--accent-rgb), 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -2px 0 rgba(0, 0, 0, 0.02);
-            transform: translateY(-2px);
-        }
-
-        .attachment-thumb {
-            width: 64px;
-            height: 64px;
-            object-fit: cover;
-            border-radius: 0.55rem;
-            cursor: pointer;
-            background: rgba(0, 0, 0, 0.25);
-            border: 1.5px solid rgba(255, 255, 255, 0.18);
-            transition: all 0.25s ease;
-            position: relative;
-            z-index: 1;
-        }
-
-        body.theme-light .attachment-thumb {
-            background: rgba(0, 0, 0, 0.06);
-            border: 1.5px solid rgba(0, 0, 0, 0.12);
-        }
-
-        .attachment-thumb:hover {
-            border-color: rgba(var(--accent-rgb), 0.55);
-            box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.2);
-        }
-
-        .attachment-file-icon {
-            width: 64px;
-            height: 64px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 0.55rem;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1.5px solid rgba(255, 255, 255, 0.15);
-            backdrop-filter: blur(6px);
-            -webkit-backdrop-filter: blur(6px);
-            transition: all 0.25s ease;
-            position: relative;
-            z-index: 1;
-        }
-
-        body.theme-light .attachment-file-icon {
-            background: rgba(0, 0, 0, 0.04);
-            border: 1.5px solid rgba(0, 0, 0, 0.1);
-        }
-
-        .attachment-card:hover .attachment-file-icon {
-            border-color: rgba(var(--accent-rgb), 0.4);
-            box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.12);
-        }
-
-        .attachment-name {
-            font-size: 0.65rem;
-            color: #b0b0b8;
-            max-width: 90px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            text-align: center;
-            position: relative;
-            z-index: 1;
-            font-weight: 500;
-            letter-spacing: 0.01em;
-        }
-
-        body.theme-light .attachment-name {
-            color: #4a4a52;
-        }
-
-        .attachment-remove {
-            position: absolute;
-            top: -7px;
-            right: -7px;
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #f44 0%, #d33 100%);
-            color: white;
-            border: 1.5px solid rgba(255, 255, 255, 0.3);
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 11px;
-            line-height: 1;
-            padding: 0;
-            transition: all 0.22s ease;
-            z-index: 10;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-        }
-
-        body.theme-light .attachment-remove {
-            border: 1.5px solid rgba(255, 255, 255, 0.5);
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-        }
-
-        .attachment-remove:hover {
-            background: linear-gradient(135deg, #f55 0%, #e22 100%);
-            transform: scale(1.15);
-            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.45);
-            border-color: rgba(255, 255, 255, 0.5);
-        }
-
         .msg-attachments {
             display: flex;
             flex-wrap: wrap;
@@ -1354,46 +1126,6 @@
         .image-lightbox.flex img {
             opacity: 1;
             transform: scale(1);
-        }
-
-        #attach-btn {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: rgba(255, 255, 255, 0.15);
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            color: #ccc;
-            padding: 0.5rem;
-            border-radius: 0.75rem;
-            transition: all 0.2s;
-            cursor: pointer;
-            flex-shrink: 0;
-        }
-
-        body.theme-light #attach-btn {
-            background: rgba(0, 0, 0, 0.08);
-            border-color: rgba(0, 0, 0, 0.18);
-            color: #555;
-        }
-
-        #attach-btn:hover {
-            background: rgba(255, 255, 255, 0.25);
-            filter: brightness(1.05);
-            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
-        }
-
-        body.theme-light #attach-btn:hover {
-            background: rgba(0, 0, 0, 0.14);
-        }
-
-        #attach-btn.has-files {
-            border-color: var(--accent-primary);
-            color: var(--accent-primary);
-            background: rgba(var(--accent-rgb), 0.15);
-        }
-
-        body.theme-light #attach-btn.has-files {
-            background: rgba(var(--accent-rgb), 0.2);
         }
 
         #token-estimate {
@@ -1568,10 +1300,6 @@
         body.theme-light .context-breakdown-note,
         body.theme-light #context-breakdown-window {
             color: #64748b;
-        }
-
-        #image-detail-container {
-            display: none;
         }
 
         #canvas-panel {
@@ -3236,18 +2964,12 @@
                 </div>
                 <footer id="input-footer" class="w-full">
                     <div class="max-w-[1000px] mx-auto relative flex flex-col items-start">
-                        <div id="attachments-preview" class="w-full"></div>
-                        <div id="image-detail-container" class="flex items-center gap-2 mb-1.5 w-full">
-                            <span
-                                class="text-[11px] text-gray-400 font-medium whitespace-nowrap select-none" data-i18n="图片精细度"></span>
-                            <select id="image-detail-select" onchange="onImageDetailChange()">
-                                <option value="low" data-i18n="低精细度 (快速)"></option>
-                                <option value="medium" selected data-i18n="中精细度 (均衡)"></option>
-                                <option value="high" data-i18n="高精细度 (详细)"></option>
-                                <option value="original" data-i18n="原图质量 (无损)"></option>
-                            </select>
-                        </div>
-                        <div class="input-area flex items-end w-full relative">
+                        <div class="input-area w-full relative">
+                            <div id="attachments-preview" role="group" data-i18n-aria-label="附件"></div>
+                            <textarea id="user-input" rows="1"
+                                data-i18n-placeholder="发送消息，或输入 / 使用命令" data-i18n-aria-label="消息"
+                                class="bg-transparent resize-none overflow-y-hidden focus:outline-none"
+                                oninput="autoResize(this)"></textarea>
                             <button id="attach-plus-btn" onclick="toggleAttachMenu(event)" data-i18n-title="添加附件"
                                 data-i18n-aria-label="附件和命令" aria-haspopup="dialog" aria-controls="attach-menu" aria-expanded="false"
                                 class="transition-colors flex-shrink-0">
@@ -3284,10 +3006,15 @@
                                     <i data-lucide="bot" class="w-4 h-4"></i> <span data-i18n="进入Agent模式"></span>
                                 </button>
                             </div>
-                            <textarea id="user-input" rows="1"
-                                data-i18n-placeholder="发送消息，或输入 / 使用命令" data-i18n-aria-label="消息"
-                                class="bg-transparent flex-grow resize-none overflow-y-hidden focus:outline-none"
-                                oninput="autoResize(this)"></textarea>
+                            <div id="image-detail-container" hidden>
+                                <select id="image-detail-select" onchange="onImageDetailChange()"
+                                    data-i18n-aria-label="图片精细度" data-i18n-title="图片精细度">
+                                    <option value="low" data-i18n="低精细度 (快速)"></option>
+                                    <option value="medium" selected data-i18n="中精细度 (均衡)"></option>
+                                    <option value="high" data-i18n="高精细度 (详细)"></option>
+                                    <option value="original" data-i18n="原图质量 (无损)"></option>
+                                </select>
+                            </div>
                             <input type="file" id="hidden-file-input"
                                 accept="image/*,.txt,.md,.json,.csv,.py,.js,.html,.css,.xml,.yaml,.yml,.log"
                                 multiple hidden onchange="handleFileSelect(event)">
@@ -3299,6 +3026,10 @@
                                 class="transition-colors disabled:opacity-50 hidden flex-shrink-0">
                                 <i data-lucide="square" class="w-5 h-5"></i>
                             </button>
+                            <div id="attachment-drop-hint" hidden>
+                                <i data-lucide="paperclip" class="w-5 h-5"></i>
+                                <span data-i18n="松开以添加附件"></span>
+                            </div>
                         </div>
                         <div class="input-selector-row">
                             <div id="context-estimate-shell" class="context-estimate-shell">
@@ -3423,6 +3154,7 @@
                 <div id="canvas-status" data-i18n="行数: 1 | 编码模式"></div>
             </div>
         </div>
+        <div id="attachment-remove-tip" role="tooltip" hidden></div>
         <div id="image-lightbox" class="image-lightbox hidden" onclick="closeLightbox()">
             <img id="lightbox-img" src="" data-i18n-alt="查看大图">
         </div>
@@ -3719,55 +3451,55 @@
                         <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="背景图片"></label>
                         <div class="grid grid-cols-3 gap-3">
                             <div class="flex flex-col items-center gap-2">
-                                <img id="bg-thumb-7" src="assets/backgrounds/7.JPG" alt="Duo Light"
+                                <img loading="lazy" id="bg-thumb-7" src="assets/backgrounds/7.JPG" alt="Duo Light"
                                     class="w-20 h-20 object-cover object-center rounded-xl cursor-pointer border-2 border-gray-600 hover:border-emerald-500 transition-colors"
                                     onclick="setBackgroundImage(7, this)">
                                 <span class="text-xs text-gray-400 text-center">Duo Light</span>
                             </div>
                             <div class="flex flex-col items-center gap-2">
-                                <img id="bg-thumb-8" src="assets/backgrounds/8.JPG" alt="Duo Dark"
+                                <img loading="lazy" id="bg-thumb-8" src="assets/backgrounds/8.JPG" alt="Duo Dark"
                                     class="w-20 h-20 object-cover object-center rounded-xl cursor-pointer border-2 border-gray-600 hover:border-emerald-500 transition-colors"
                                     onclick="setBackgroundImage(8, this)">
                                 <span class="text-xs text-gray-400 text-center">Duo Dark</span>
                             </div>
                             <div class="flex flex-col items-center gap-2">
-                                <img id="bg-thumb-9" src="assets/backgrounds/9.JPG" alt="Golden Gate"
+                                <img loading="lazy" id="bg-thumb-9" src="assets/backgrounds/9.JPG" alt="Golden Gate"
                                     class="w-20 h-20 object-cover object-center rounded-xl cursor-pointer border-2 border-gray-600 hover:border-emerald-500 transition-colors"
                                     onclick="setBackgroundImage(9, this)">
                                 <span class="text-xs text-gray-400 text-center">Golden Gate</span>
                             </div>
                             <div class="flex flex-col items-center gap-2">
-                                <img id="bg-thumb-1" src="assets/backgrounds/1.JPG" alt="1"
+                                <img loading="lazy" id="bg-thumb-1" src="assets/backgrounds/1.JPG" alt="1"
                                     class="w-20 h-20 object-cover object-center rounded-xl cursor-pointer border-2 border-gray-600 hover:border-emerald-500 transition-colors"
                                     onclick="setBackgroundImage(1, this)">
                                 <span class="text-xs text-gray-400 text-center" data-i18n="花谱1"></span>
                             </div>
                             <div class="flex flex-col items-center gap-2">
-                                <img id="bg-thumb-2" src="assets/backgrounds/2.JPG" alt="2"
+                                <img loading="lazy" id="bg-thumb-2" src="assets/backgrounds/2.JPG" alt="2"
                                     class="w-20 h-20 object-cover object-center rounded-xl cursor-pointer border-2 border-gray-600 hover:border-emerald-500 transition-colors"
                                     onclick="setBackgroundImage(2, this)">
                                 <span class="text-xs text-gray-400 text-center" data-i18n="花谱2"></span>
                             </div>
                             <div class="flex flex-col items-center gap-2">
-                                <img id="bg-thumb-3" src="assets/backgrounds/3.JPG" alt="3"
+                                <img loading="lazy" id="bg-thumb-3" src="assets/backgrounds/3.JPG" alt="3"
                                     class="w-20 h-20 object-cover object-center rounded-xl cursor-pointer border-2 border-gray-600 hover:border-emerald-500 transition-colors"
                                     onclick="setBackgroundImage(3, this)">
                                 <span class="text-xs text-gray-400 text-center" data-i18n="洛天依1"></span>
                             </div>
                             <div class="flex flex-col items-center gap-2">
-                                <img id="bg-thumb-4" src="assets/backgrounds/4.JPG" alt="4"
+                                <img loading="lazy" id="bg-thumb-4" src="assets/backgrounds/4.JPG" alt="4"
                                     class="w-20 h-20 object-cover object-center rounded-xl cursor-pointer border-2 border-gray-600 hover:border-emerald-500 transition-colors"
                                     onclick="setBackgroundImage(4, this)">
                                 <span class="text-xs text-gray-400 text-center" data-i18n="洛天依2"></span>
                             </div>
                             <div class="flex flex-col items-center gap-2">
-                                <img id="bg-thumb-5" src="assets/backgrounds/5.JPG" alt="5"
+                                <img loading="lazy" id="bg-thumb-5" src="assets/backgrounds/5.JPG" alt="5"
                                     class="w-20 h-20 object-cover object-center rounded-xl cursor-pointer border-2 border-gray-600 hover:border-emerald-500 transition-colors"
                                     onclick="setBackgroundImage(5, this)">
                                 <span class="text-xs text-gray-400 text-center" data-i18n="初音未来1"></span>
                             </div>
                             <div class="flex flex-col items-center gap-2">
-                                <img id="bg-thumb-6" src="assets/backgrounds/6.JPG" alt="6"
+                                <img loading="lazy" id="bg-thumb-6" src="assets/backgrounds/6.JPG" alt="6"
                                     class="w-20 h-20 object-cover object-center rounded-xl cursor-pointer border-2 border-gray-600 hover:border-emerald-500 transition-colors"
                                     onclick="setBackgroundImage(6, this)">
                                 <span class="text-xs text-gray-400 text-center" data-i18n="初音未来2"></span>
@@ -6831,7 +6563,7 @@
             const container = document.getElementById('image-detail-container');
             if (!container) return;
             const hasImage = currentAttachments.some(att => att.isImage);
-            container.style.display = hasImage ? 'flex' : 'none';
+            container.hidden = !hasImage;
         }
 
         function getGreetingByTime() {
@@ -7384,34 +7116,93 @@
         const attachmentPicker = document.getElementById('hidden-file-input');
         attachmentPicker.accept += ',' + AIUIDocumentVisual.extensions;
 
-        async function handleFileSelect(event) {
+        const MAX_TOTAL_ATTACHMENTS = 8;
+        let pendingAttachments = null;
+
+        function handleFileSelect(event) {
             const files = Array.from(event.target.files);
-            if (files.length === 0) return;
             event.target.value = '';
-            const MAX_TOTAL_ATTACHMENTS = 8;
-            if (currentAttachments.length + files.length > MAX_TOTAL_ATTACHMENTS) {
-                alert(I18N.t("最多只能附加 {} 个文件，当前已有 {} 个", (MAX_TOTAL_ATTACHMENTS), (currentAttachments.length)));
-                return;
-            }
-            for (const file of files) {
-                if (currentAttachments.length >= MAX_TOTAL_ATTACHMENTS) break;
-                if (file.size > AIUIDocumentVisual.maxFileBytes) {
-                    alert(I18N.t("文件 \"{}\" 超过50MB，无法添加", (file.name)));
-                    continue;
-                }
-                try {
-                    const attachment = await readFileAsAttachment(file);
-                    currentAttachments.push(attachment);
-                } catch (err) {
-                    console.error('读取文件失败:', file.name, err);
-                    alert(I18N.t("读取文件 \"{}\" 失败: {}", (file.name), (err.message)));
-                }
-            }
-            renderAttachmentPreviews();
-            updateAttachButtonState();
-            updateImageDetailVisibility();
-            updateTokenEstimate();
+            return addAttachments(files);
         }
+
+        // Serialize batches from all entry points. Clearing or switching drafts detaches in-flight reads.
+        function addAttachments(files) {
+            if (!files.length) return;
+            const draft = currentAttachments;
+            const batch = (pendingAttachments || Promise.resolve()).then(async () => {
+                if (draft !== currentAttachments) return;
+                if (draft.length + files.length > MAX_TOTAL_ATTACHMENTS) {
+                    alert(I18N.t("最多只能附加 {} 个文件，当前已有 {} 个", MAX_TOTAL_ATTACHMENTS, draft.length));
+                    return;
+                }
+                for (const file of files) {
+                    if (file.size > AIUIDocumentVisual.maxFileBytes) {
+                        alert(I18N.t('文件 "{}" 超过50MB，无法添加', file.name));
+                        continue;
+                    }
+                    try {
+                        const attachment = await readFileAsAttachment(file);
+                        if (draft !== currentAttachments) return;
+                        draft.push(attachment);
+                    } catch (err) {
+                        if (draft !== currentAttachments) return;
+                        alert(I18N.t('读取文件 "{}" 失败: {}', file.name, err.message));
+                    }
+                }
+                onAttachmentsChanged();
+                const preview = document.getElementById('attachments-preview');
+                preview.scrollLeft = preview.scrollWidth;
+            }).finally(() => {
+                if (pendingAttachments === batch) pendingAttachments = null;
+            });
+            pendingAttachments = batch;
+            return batch;
+        }
+
+        function setupAttachmentDrop() {
+            const hint = document.getElementById('attachment-drop-hint');
+            const extensions = attachmentPicker.accept.split(',');
+            const hideHint = () => { hint.hidden = true; };
+            const handleDrag = event => {
+                const transfer = event.dataTransfer;
+                if (!transfer?.types.includes('Files')) return;
+                // Capture before the browser or an embedded editor opens the file.
+                event.preventDefault();
+                event.stopPropagation();
+                if (document.body.inert) {
+                    transfer.dropEffect = 'none';
+                    hideHint();
+                    return;
+                }
+                if (event.type !== 'drop') {
+                    transfer.dropEffect = 'copy';
+                    hint.hidden = false;
+                    return;
+                }
+                hideHint();
+                const files = [];
+                for (const item of transfer.items) {
+                    if (item.kind !== 'file') continue;
+                    const file = item.getAsFile();
+                    if (!file || item.webkitGetAsEntry?.()?.isDirectory) continue;
+                    const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0];
+                    if (/^(image|text)\//.test(file.type) || extensions.includes(extension)) files.push(file);
+                }
+                if (files.length < transfer.files.length || !files.length) {
+                    showVoiceNotification(I18N.t("已跳过文件夹或不支持的文件类型"), true, 3500);
+                }
+                if (!files.length) return;
+                closeAttachMenu();
+                window.AIUIEnhancements?.closeChoices();
+                document.getElementById('user-input').focus();
+                addAttachments(files);
+            };
+            for (const type of ['dragenter', 'dragover', 'drop']) window.addEventListener(type, handleDrag, true);
+            window.addEventListener('dragleave', event => { if (!event.relatedTarget) hideHint(); }, true);
+            window.addEventListener('dragend', hideHint);
+            window.addEventListener('blur', hideHint);
+        }
+
         async function extractTextFromDocx(file) {
             if (typeof mammoth === 'undefined') throw new Error('Mammoth.js 库未加载，无法解析docx');
             const arrayBuffer = await file.arrayBuffer();
@@ -7624,52 +7415,98 @@
         }
 
         function removeAttachment(index) {
-            if (index >= 0 && index < currentAttachments.length) {
-                currentAttachments.splice(index, 1);
-                renderAttachmentPreviews();
-                updateAttachButtonState();
-                updateImageDetailVisibility();
-                updateTokenEstimate();
-            }
+            if (index < 0 || index >= currentAttachments.length) return;
+            currentAttachments.splice(index, 1);
+            onAttachmentsChanged();
         }
 
         function clearAttachments() {
             currentAttachments = [];
+            pendingAttachments = null;
+            onAttachmentsChanged();
+        }
+
+        function onAttachmentsChanged() {
             renderAttachmentPreviews();
             updateAttachButtonState();
             updateImageDetailVisibility();
             updateTokenEstimate();
         }
 
-        function renderAttachmentPreviews() {
-            const container = document.getElementById('attachments-preview');
-            if (!container) return;
-            if (currentAttachments.length === 0) {
-                container.innerHTML = '';
-                return;
-            }
-            container.innerHTML = currentAttachments.map((att, idx) => {
-                let thumbHtml = '';
-                if (att.isImage && att.fullDataUrl) {
-                    thumbHtml =
-                        `<img src="${escapeHtml(att.fullDataUrl)}" alt="${escapeHtml(att.name)}" class="attachment-thumb" onclick="viewAttachmentImage(${idx})" title="${I18N.escape(I18N.t("点击查看大图"))}" data-i18n-title="点击查看大图">`;
-                } else {
-                    let iconName = 'file-text';
-                    if (att.isDocx) iconName = 'file-text';
-                    else if (att.isPptx) iconName = 'presentation';
-                    else if (att.isXlsx) iconName = 'table';
-                    thumbHtml =
-                        `<div class="attachment-file-icon"><i data-lucide="${iconName}" class="w-8 h-8 text-gray-400"></i></div>`;
-                }
-                return `<div class="attachment-card"><button class="attachment-remove" onclick="removeAttachment(${idx})" title="${I18N.escape(I18N.t("移除"))}" data-i18n-title="移除">×</button>${thumbHtml}<span class="attachment-name" translate="no" title="${escapeHtml(att.name)}">${escapeHtml(att.name)}</span></div>`;
-            }).join('');
-            lucide.createIcons();
+        // Keep the tooltip outside the horizontally scrolling preview strip.
+        const removeTip = document.getElementById('attachment-remove-tip');
+        document.body.append(removeTip);
+        function hideRemoveTip() {
+            removeTip.hidden = true;
+        }
+        function showRemoveTip(event) {
+            const button = event.currentTarget;
+            const rect = button.getBoundingClientRect();
+            removeTip.textContent = button.getAttribute('aria-label');
+            removeTip.hidden = false;
+            const left = rect.left + rect.width / 2 - removeTip.offsetWidth / 2;
+            removeTip.style.left = Math.max(8, Math.min(left, innerWidth - removeTip.offsetWidth - 8)) + 'px';
+            removeTip.style.top = Math.max(8, rect.top - removeTip.offsetHeight - 5) + 'px';
+        }
+        window.addEventListener('resize', hideRemoveTip);
+        document.getElementById('attachments-preview').addEventListener('scroll', hideRemoveTip);
+        document.addEventListener('aiui:localechange', () => {
+            hideRemoveTip();
+            if (currentAttachments.length) renderAttachmentPreviews();
+        });
+
+        function attachmentSize(bytes) {
+            const power = bytes < 1024 ? 0 : bytes < 1048576 ? 1 : 2;
+            return new Intl.NumberFormat(I18N.getLocale(), {
+                style: 'unit', unit: ['byte', 'kilobyte', 'megabyte'][power], maximumFractionDigits: power === 2 ? 1 : 0
+            }).format(bytes / 1024 ** power);
         }
 
-        function viewAttachmentImage(index) {
-            const att = currentAttachments[index];
-            if (!att || !att.isImage || !att.fullDataUrl) return;
-            showLightbox(att.fullDataUrl);
+        function renderAttachmentPreviews() {
+            hideRemoveTip();
+            const container = document.getElementById('attachments-preview');
+            container.replaceChildren(...currentAttachments.map((att, index) => {
+                const card = document.createElement('div');
+                card.className = 'attachment-card';
+                if (att.isImage && att.fullDataUrl) {
+                    const preview = document.createElement('button');
+                    preview.type = 'button';
+                    preview.className = 'attachment-image';
+                    I18N.bind(preview, 'title', '点击查看大图');
+                    preview.onclick = () => showLightbox(att.fullDataUrl);
+                    const img = new Image();
+                    img.className = 'attachment-thumb';
+                    img.alt = att.name;
+                    img.src = att.fullDataUrl;
+                    img.draggable = false;
+                    preview.append(img);
+                    card.append(preview);
+                } else {
+                    card.classList.add('attachment-file');
+                    const ext = att.name.match(/\.([a-z0-9]{1,5})$/i)?.[1] || '';
+                    // Let the middle shrink while keeping the file suffix visible.
+                    const chars = Array.from(att.name);
+                    const suffix = chars.splice(-(ext ? ext.length + 5 : 4)).join('');
+                    card.innerHTML = `<span class="attachment-file-icon" aria-hidden="true">${ext.toUpperCase() || I18N.escape(I18N.t('文件'))}</span>
+                        <div class="attachment-info" translate="no">
+                            <div class="attachment-name"><span>${escapeHtml(chars.join(''))}</span><span>${escapeHtml(suffix)}</span></div>
+                            ${attachmentSize(att.originalSize ?? att.size)}
+                        </div>`;
+                    card.querySelector('.attachment-info').title = att.name;
+                }
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'attachment-remove';
+                I18N.bind(remove, 'aria-label', '移除 {}', att.name);
+                remove.onmouseenter = remove.onfocus = showRemoveTip;
+                remove.onmouseleave = remove.onblur = hideRemoveTip;
+                remove.onkeydown = event => { if (event.key === 'Escape') hideRemoveTip(); };
+                remove.innerHTML = '<i data-lucide="x" class="w-3.5 h-3.5" aria-hidden="true"></i>';
+                remove.onclick = () => removeAttachment(index);
+                card.append(remove);
+                return card;
+            }));
+            if (currentAttachments.length) lucide.createIcons();
         }
 
         function showLightbox(src) {
@@ -7708,42 +7545,12 @@
         }
 
         function handlePaste(e) {
-            const items = e.clipboardData?.items;
-            if (!items) return;
-            const imageItems = [];
-            for (const item of items) {
-                if (item.type.startsWith('image/')) imageItems.push(item);
-            }
-            if (imageItems.length === 0) return;
+            const images = Array.from(e.clipboardData?.files || []).filter(file => file.type.startsWith('image/'));
+            if (!images.length) return;
             e.preventDefault();
-            const MAX_TOTAL = 8;
-            if (currentAttachments.length + imageItems.length > MAX_TOTAL) {
-                alert(I18N.t("最多只能附加 {} 个文件，当前已有 {} 个", (MAX_TOTAL), (currentAttachments.length)));
-                return;
-            }
-            (async () => {
-                for (const item of imageItems) {
-                    if (currentAttachments.length >= MAX_TOTAL) break;
-                    const blob = item.getAsFile();
-                    if (!blob) continue;
-                    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-                    const ext = blob.type.split('/')[1] || 'png';
-                    const fileName = `粘贴图片_${timestamp}.${ext}`;
-                    const file = new File([blob], fileName, {
-                        type: blob.type
-                    });
-                    try {
-                        const attachment = await readFileAsAttachment(file);
-                        currentAttachments.push(attachment);
-                    } catch (err) {
-                        console.error('粘贴图片处理失败:', err);
-                    }
-                }
-                renderAttachmentPreviews();
-                updateAttachButtonState();
-                updateImageDetailVisibility();
-                updateTokenEstimate();
-            })();
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+            return addAttachments(images.map(blob => new File([blob], I18N.t('粘贴的图片') + '_' + timestamp + '.' +
+                (blob.type.split('/')[1] || 'png'), { type: blob.type })));
         }
 
         // 渲染消息列表，自动解析图片引用
@@ -9186,6 +8993,7 @@
                 populateAutoSummarySettings();
             }
             if (sectionId === 'usage') window.AIUIUsageSettings?.render();
+            if (sectionId === 'guide') renderReadme();
             if (sectionId === 'api') {
                 if (!apiSettingsDirty) { populateApiSettingsEditor(); renderApiProfileOptions(); }
             }
@@ -10113,7 +9921,6 @@
             };
             chats.unshift(newChat);
             saveChatsToStorage();
-            renderChatHistory();
             switchChat(id);
             toggleSidebar(false);
             clearAttachments();
@@ -10240,6 +10047,10 @@
 
         async function sendMessage({ agentFollowup = false } = {}) {
             if (document.body.inert || contextReservation) return;
+            if (!agentFollowup && pendingAttachments) {
+                showVoiceNotification(I18N.t("正在读取附件…"));
+                return;
+            }
             const text = agentFollowup
                 ? 'Please continue any unfinished work, including required tests and verification. Use tool calls for the remaining steps. Only send a plain-text reply when all required work is complete and you are ready to give your final answer.'
                 : document.getElementById('user-input').value.trim();
@@ -10355,11 +10166,12 @@
             else await requestAI(actualMessage, model, chat, attachmentsToSend);
         }
         function scrollChatToBottom() {
-            if (window.chatScroll?.following === false) return;
+            if (window.chatScroll) {
+                if (window.chatScroll.following) window.chatScroll.scheduleUpdate();
+                return;
+            }
             const wrapper = document.getElementById('messages-wrapper');
-            if (!wrapper) return;
-            const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
-            wrapper.scrollTo({ top: wrapper.scrollHeight, behavior });
+            if (wrapper) wrapper.scrollTop = wrapper.scrollHeight;
         }
 
         function onCodeMirrorChange() {
@@ -10759,59 +10571,6 @@
             autoResize(input);
         }
 
-        function renderAttachmentsPreview() {
-            const container = document.getElementById('attachments-preview');
-            if (!container) return;
-            container.innerHTML = '';
-            currentAttachments.forEach((att, idx) => {
-                const card = document.createElement('div');
-                card.className =
-                    'relative inline-flex flex-col items-center bg-white/10 backdrop-blur-md rounded-xl p-2 border border-white/20 gap-1';
-                card.style.maxWidth = '100px';
-
-                const removeBtn = document.createElement('button');
-                removeBtn.className =
-                    'absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center text-xs cursor-pointer';
-                removeBtn.textContent = '×';
-                removeBtn.addEventListener('click', () => removeAttachment(idx));
-
-                const img = document.createElement('img');
-                img.src = att.dataUrl || '';
-                img.className = 'attachment-thumb';
-                img.title = att.name || '';
-                img.addEventListener('click', () => showLightbox(att.dataUrl));
-
-                const label = document.createElement('span');
-                label.className = 'text-xs text-gray-300 truncate w-full text-center';
-                label.textContent = att.name || '';
-
-                card.append(removeBtn, img, label);
-                container.appendChild(card);
-            });
-        }
-
-        function updateContextBadge() {
-            const badge = document.getElementById('context-badge');
-            if (!badge) return;
-            const hasUpload = currentAttachments.length > 0;
-            const lastImage = getLastGeneratedImage();
-            if (hasUpload) {
-                badge.classList.remove('hidden');
-                badge.innerHTML = '<i data-lucide="image-up" class="w-3.5 h-3.5"></i> 将编辑上传图片';
-            } else if (lastImage) {
-                badge.classList.remove('hidden');
-                badge.innerHTML = '<i data-lucide="image-plus" class="w-3.5 h-3.5"></i> 将编辑上轮图片';
-            } else {
-                badge.classList.add('hidden');
-            }
-            lucide.createIcons();
-        }
-
-        function onAttachmentsChanged() {
-            renderAttachmentsPreview();
-            updateContextBadge();
-            updateTokenAndPrice();
-        }
         window.updateTokenAndPrice = function () {
             const prompt = document.getElementById('user-input').value.trim();
             const model = document.getElementById('model-select').value;
@@ -10885,8 +10644,7 @@
                 });
                 saveChatsToStorage();
                 resetInputState();
-                currentAttachments = [];
-                onAttachmentsChanged();
+                clearAttachments();
                 window.chatScroll?.sent(sentRow);
             }
             const ratioInfo = parseImageAspectRatio(prompt);
@@ -11033,9 +10791,7 @@
             const savedDetail = localStorage.getItem('image_detail_level') || 'medium';
             const detailSelect = document.getElementById('image-detail-select');
             if (detailSelect) detailSelect.value = savedDetail;
-            updateBackgroundImage();
             highlightBackgroundThumb();
-            renderChatHistory();
             chats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             const latestChat = chats.find(chat => !chat.cloudPlaceholder);
             if (!preferencesPage) {
@@ -11050,6 +10806,7 @@
                 }
             });
             input.addEventListener('paste', handlePaste);
+            if (!preferencesPage) setupAttachmentDrop();
             highlightFontBtn(currentFontSize);
             highlightThemeBtn(savedTheme);
             highlightCanvasSizeBtn(currentCanvasFontSize);
@@ -11104,8 +10861,7 @@
                 window.electronAPI.onUpdateNotAvailable(showCurrentVersionLatest);
             }
             syncAppStateToMain();
-            if (window.electronAPI?.signalRendererReady) window.electronAPI.signalRendererReady();
-            loadUpdateLog();
+            if (preferencesPage || !window.electronAPI?.openPreferences) loadUpdateLog();
             if (window.electronAPI?.getAppVersion) {
                 try {
                     const version = await window.electronAPI.getAppVersion();
@@ -11875,8 +11631,6 @@
                     window.AIUIEnhancements?.refreshAgentSidebar();
                 });
             }
-            // 使用指导：渲染 README
-            renderReadme();
         })();
 
         function renderReadme() {

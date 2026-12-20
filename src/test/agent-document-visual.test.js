@@ -6,7 +6,7 @@ const path = require("node:path");
 const { viewDocumentPage } = require("../main/agent-document-visual");
 
 test("document images enforce source, workspace, file size, and page restrictions", async t => {
-    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "aiui-test-visual-"));
+    const workspace = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), "aiui-test-visual-"));
     t.after(() => fs.rm(workspace, { recursive: true, force: true }));
     await fs.writeFile(path.join(workspace, "unknown.bin"), "data");
     const attachment = { bytes: new Uint8Array(), name: "workbook.xlsx" };

@@ -69,6 +69,7 @@ let tray = null;
 let isQuitting = false;
 let developerModeEnabled = false;
 let mainRendererReady = false;
+let showMainWhenReady = false;
 let pendingMainCommands = [];
 let desktopShortcut = "";
 let desktopMouseInteractive = false;
@@ -588,6 +589,10 @@ function showMainWindow() {
         createMainWindow();
         return;
     }
+    if (!mainRendererReady) {
+        showMainWhenReady = true;
+        return;
+    }
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
@@ -595,12 +600,15 @@ function showMainWindow() {
 
 function createMainWindow(show = true) {
     mainRendererReady = false;
-    mainWindow = createWindow("index.html", { show });
+    showMainWhenReady = show;
+    // Electron's ready-to-show can precede history migration and the final chat controls.
+    mainWindow = createWindow("index.html", { show: false });
     agentComputerUse?.bindWindow(mainWindow);
     agentGateway.bindMainWindow(mainWindow);
     mainWindow.on("close", (event) => {
         if (isQuitting) return;
         event.preventDefault();
+        showMainWhenReady = false;
         mainWindow.hide();
     });
     mainWindow.on("closed", () => {
@@ -1475,6 +1483,10 @@ ipcMain.handle("xunfei:abort", async (event) => {
 ipcMain.on("renderer:ready", (event) => {
     if (!isMainSender(event)) return;
     mainRendererReady = true;
+    if (showMainWhenReady) {
+        showMainWhenReady = false;
+        showMainWindow();
+    }
     flushMainCommands();
     sendUpdateStatus();
 });

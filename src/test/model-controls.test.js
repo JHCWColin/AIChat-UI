@@ -4,6 +4,20 @@ const capabilities = require('../renderer/model-capabilities');
 const metrics = require('../renderer/request-metrics');
 const normalizer = require('../renderer/tool-call-normalizer');
 
+test('model picker display names preserve version numbers and routing information', () => {
+    const names = {
+        'gpt-6.3-astra': 'GPT 6.3 Astra',
+        'gpt-4o-mini': 'GPT 4o Mini',
+        'claude-fable-5-2': 'Claude Fable 5.2',
+        'claude-sonnet-5-5': 'Claude Sonnet 5.5',
+        'anthropic/claude-3-7-sonnet-20250219': 'Anthropic/Claude 3.7 Sonnet 20250219',
+        'gemini-3-pro-preview': 'Gemini 3 Pro Preview',
+        'model-2-5-coder': 'Model 2 5 Coder',
+        'DeepSeek-v4.1-flash': 'DeepSeek V4.1 Flash'
+    };
+    for (const [id, name] of Object.entries(names)) assert.equal(capabilities.displayName(id), name);
+});
+
 test('model contracts distinguish adaptive thinking, effort, switches and token budgets', () => {
     const sol = capabilities.get('gpt-6.1-sol');
     assert.deepEqual(sol.values,['low','medium','high','xhigh','max']);
@@ -86,6 +100,9 @@ test('catalog resolves model-specific context and reasoning by provider', () => 
     assert.equal(capabilities.get('z-ai/glm-5.4', relay).contextWindow, 1048576);
     assert.equal(capabilities.get('z-ai/glm-5.4').contextWindow, 1000000);
     assert.equal(capabilities.get('gpt-6.2-sol').inputLimit, 922000);
+    assert.deepEqual(capabilities.get('gemini-helium').values, ['default', 'minimal', 'low', 'medium', 'high', 'xhigh']);
+    assert.equal(capabilities.get('deepseek/deepseek-v4.1-flash-1214', relay).outputLimit, 384000);
+    assert.equal(capabilities.get('deepseek-v4.1-flash-1214', 'https://dashscope.aliyuncs.com/').outputLimit, 393216);
     assert.deepEqual(capabilities.map({},'z-ai/glm-5.4','/chat/completions','max',relay), { reasoning: { effort: 'max' } });
     assert.deepEqual(capabilities.map({},'glm-5.2','/chat/completions','off'), { thinking: { type: 'disabled' } });
     assert.deepEqual(capabilities.map({},'kimi-k3.1-pro','/chat/completions'), { reasoning_effort: 'max' });

@@ -48,6 +48,66 @@ async function waitForTranscriptBottom(win, label) {
         return state.overflows && Math.abs(state.remaining) < 2 && !state.hasMore;
     }, label);
 }
+async function assertStreamingFollow(win) {
+    const result = await evaluate(win, `(async () => {
+        const transcript = document.getElementById('messages-wrapper');
+        const button = document.getElementById('scroll-to-bottom');
+        const stream = document.createElement('div');
+        const frame = () => new Promise(requestAnimationFrame);
+        transcript.append(stream);
+        let previous = 0, lag = 0, flickers = 0, backwards = 0;
+        try {
+            for (let index = 0; index < 48; index++) {
+                stream.style.minHeight = (transcript.clientHeight + 24 * index) + 'px';
+                scrollChatToBottom();
+                scrollChatToBottom();
+                await frame();
+                if (!chatScroll.following || !button.inert || transcript.classList.contains('has-more-below')) flickers++;
+                if (transcript.scrollTop < previous) backwards++;
+                previous = transcript.scrollTop;
+                lag = Math.max(lag, transcript.scrollHeight - transcript.clientHeight - previous);
+            }
+            for (let index = 0; index < 60 && transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop > 1; index++) await frame();
+            return { flickers, backwards, moved: previous > 0, lag, remaining: transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop };
+        } finally {
+            stream.remove();
+            await frame();
+        }
+    })()`);
+    assert.ok(result.moved && !result.flickers && !result.backwards && Math.abs(result.remaining) < 2, JSON.stringify(result));
+}
+async function assertLocalizedActivity(win) {
+    const labels = await evaluate(win, `(() => {
+        const command = { toolName: 'run_shell', status: 'done', arguments: { command: 'echo 示例' }, result: { exitCode: 0, stdoutBytes: 1 } };
+        const block = appendAgentRoundSummaryUI({ messages: [command, command,
+            {toolName: 'read_file_range', status: 'done', arguments: { path: 'raw.txt' }},
+            {toolName: 'edit_file', status: 'error'}] });
+        const running = appendAgentRoundSummaryUI({ live: true, messages: [{...command, status: 'running', streaming: true}] });
+        const label = row => row.querySelector('.agent-round-summary .agent-tool-summary-text').textContent;
+        const labels = {};
+        try {
+            labels.collapsed = label(block);
+            block.querySelector('.agent-round-summary').click();
+            for (const locale of ['en','ja','ko','ru','zh-TW','zh-CN']) {
+                I18N.useLocale(locale);
+                labels[locale] = [label(block), label(running), block.querySelector('.agent-step-action').textContent,
+                    block.querySelector('.agent-preview-meta').textContent];
+            }
+        } finally {
+            block.remove();
+            running.remove();
+            I18N.useLocale('zh-CN');
+        }
+        return labels;
+    })()`);
+    assert.equal(labels.collapsed, '运行了 2 条命令，读取了 1 个文件，1 项失败');
+    assert.deepEqual(labels['zh-CN'], [labels.collapsed, '正在运行命令 echo 示例', '运行了命令', '1 字节 · 退出码 0']);
+    assert.deepEqual(labels.en, ['Ran 2 commands, read 1 file, 1 failed', 'Running command echo 示例', 'Ran', '1 byte · Exit code 0']);
+    for (const [locale, prefix] of Object.entries({ ja: 'コマンドを2件実行、', ko: '명령 2개 실행, ', ru: 'Выполнены 2 команды, ', 'zh-TW': '執行了 2 條命令，' })) {
+        const [summary, live, action, detail] = labels[locale];
+        assert.ok(summary.startsWith(prefix) && live.endsWith('echo 示例') && live !== labels.en[1] && action !== 'Ran' && !detail.includes('Exit code'), JSON.stringify(labels[locale]));
+    }
+}
 function composerControls(win) {
     return evaluate(win, `(() => {
         const input = document.querySelector('#input-footer .input-area').getBoundingClientRect();
@@ -115,12 +175,14 @@ app.whenReady().then(async () => {
         const main = await until(() => BrowserWindow.getAllWindows().find(win => /index\.html$/.test(win.webContents.getURL())),'main window');
         await until(() => evaluate(main,"Boolean(window.AIUIEnhancements && document.querySelectorAll('.custom-select-trigger').length === 3)"),'initialized custom selectors');
         await sleep(450);
-        await evaluate(main,"closeSetupGuide(); localStorage.setItem('first_setup_guide_shown','1');");
+        await evaluate(main,"I18N.setLocale('zh-CN'); closeSetupGuide(); localStorage.setItem('first_setup_guide_shown','1');");
         assert.equal(await evaluate(main,"localStorage.getItem('auto_summary_interval')"),'0');
         await sleep(250);
         const emptyTranscript = await transcriptBottomState(main);
         assert.ok(!emptyTranscript.overflows && !emptyTranscript.hasMore && !emptyTranscript.fades && emptyTranscript.opacity === 0 && !emptyTranscript.interactive,JSON.stringify(emptyTranscript));
         assert.deepEqual(await evaluate(main,"(() => { const c=getComputedStyle(document.querySelector('#input-footer .input-area')); return [c.borderTopLeftRadius,c.borderTopRightRadius,c.borderBottomLeftRadius,c.borderBottomRightRadius]; })()"),['14px','14px','14px','14px']);
+        await assertStreamingFollow(main);
+        await assertLocalizedActivity(main);
         // Real click dispatch must leave exactly one of the overlapping menus open.
         await evaluate(main, "document.getElementById('model-selector-trigger').click(); document.querySelector('.reasoning-footer').click(); document.getElementById('attach-plus-btn').click();");
         assert.deepEqual(await evaluate(main, "[document.querySelectorAll('.choice-popover.open').length,document.getElementById('model-selector-trigger').getAttribute('aria-expanded'),document.getElementById('attach-menu').classList.contains('visible') ]"),[0,'false',true]);
@@ -306,7 +368,8 @@ app.whenReady().then(async () => {
         })()`), ['rgb(129, 129, 129)', 'rgb(28, 100, 203)', 'rgb(39, 38, 36)']);
         await sleep(250); await fs.writeFile(path.join(artifacts,'preferences-light.png'),(await prefs.webContents.capturePage()).toPNG());
         await evaluate(prefs,"setTheme('dark');");
-        await evaluate(prefs,"switchSettingsSection('guide', document.querySelector('[data-section=guide]')); document.getElementById('open-setup-guide').click()");
+        await evaluate(prefs,"switchSettingsSection('guide', document.querySelector('[data-section=guide]')); openSetupGuide()");
+        assert.equal(await evaluate(prefs,"Boolean(document.querySelector('#readme-container .readme-body img'))"),true);
         await until(() => evaluate(prefs,"document.getElementById('setup-guide-modal').classList.contains('modal-active')"),'setup guide from preferences');
         await evaluate(prefs,"closeSetupGuide()");
         await sleep(260);
@@ -406,7 +469,7 @@ app.whenReady().then(async () => {
             const transcript = document.getElementById('messages-wrapper');
             const thinking = transcript.querySelector('.agent-round-summary.running');
             const duration = transcript.lastElementChild?.querySelector('.response-worked-duration');
-            if (thinking?.textContent !== 'Thinking' || !duration?.textContent.startsWith('Worked for ') ||
+            if (thinking?.textContent !== '正在思考' || !duration?.textContent.startsWith('用时 ') ||
                 transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight > 2) return null;
             const viewport = transcript.getBoundingClientRect();
             const fullyVisible = node => {
@@ -425,7 +488,7 @@ app.whenReady().then(async () => {
         await until(() => evaluate(main,"Boolean(document.querySelector('.agent-question input[type=radio]'))"),'agent question');
         assert.equal(modelCalls,1); await sleep(200); assert.equal(modelCalls,1);
         const activity = () => evaluate(main,"(() => { const summary=document.querySelector('.agent-round-summary'); const label=summary.querySelector('.agent-tool-summary-text'); return [label.textContent,getComputedStyle(label).animationName,summary.getAttribute('aria-expanded')]; })()");
-        assert.deepEqual(await activity(), ['Waiting for your answer 选择测试方案','agent-activity-shine','false']);
+        assert.deepEqual(await activity(), ['正在等待你的回答 选择测试方案','agent-activity-shine','false']);
         assert.equal(await evaluate(main, `(() => {
             const label = document.querySelector('.agent-round-summary.running .agent-tool-summary-text');
             const animation = label.getAnimations().find(item => item.animationName === 'agent-activity-shine');
@@ -486,7 +549,7 @@ app.whenReady().then(async () => {
         })()`);
         await evaluate(main,'window.testAgentPromise');
         assert.equal(modelCalls,2);
-        assert.deepEqual(await activity(), ['Used 1 tool','none','false']);
+        assert.deepEqual(await activity(), ['调用了 1 次工具','none','false']);
         const answerSummary = await evaluate(main,`(() => {
             const summary = document.querySelector('.agent-question-answer');
             return { text:summary?.closest('.agent-question-row')?.textContent ?? summary?.textContent,
@@ -578,7 +641,7 @@ app.whenReady().then(async () => {
                 afterTime: actions[0].previousElementSibling.matches('.message-time'),
                 download: download[0] === row.querySelector('.ai-bubble img').src && /^generated-/.test(download[1]) };
         })()`);
-        assert.deepEqual(imageActions, { labels:['重试','下载图片'], iconOnly:true, afterTime:true, download:true });
+        assert.deepEqual(imageActions, { labels:['朗读消息','重试','下载图片'], iconOnly:true, afterTime:true, download:true });
         await evaluate(main, `switchChat(${JSON.stringify(agentChatId)})`);
         console.log('archive passed; checking live command heading and ordinary chat');
         const shellCall = (id, command, description) => ({ type:'function_call',name:'run_shell',call_id:id,arguments:JSON.stringify({command,description}) });
@@ -596,15 +659,15 @@ app.whenReady().then(async () => {
             window.testCommandLoop = requestAgentLoop('gpt-6.1-sol',chat);
             return (await electronAPI.checkAgentCommand("Write-Output 'allowed-one'")).allowed;
         })()`).then(allowed => assert.equal(allowed,true));
-        await until(() => evaluate(main,"[...document.querySelectorAll('.agent-round-summary.running')].some(el=>el.textContent.startsWith('Running command Write-Output'))"),'legacy command text');
+        await until(() => evaluate(main,"[...document.querySelectorAll('.agent-round-summary.running')].some(el=>el.textContent.startsWith('正在运行命令 Write-Output'))"),'legacy command text');
         assert.equal(await evaluate(main,`(() => {
-            const label = [...document.querySelectorAll('.agent-round-summary.running .agent-tool-summary-text')].find(node=>node.textContent.startsWith('Running command Write-Output'));
+            const label = [...document.querySelectorAll('.agent-round-summary.running .agent-tool-summary-text')].find(node=>node.textContent.startsWith('正在运行命令 Write-Output'));
             return label.scrollWidth > label.clientWidth && getComputedStyle(label).textOverflow === 'ellipsis';
         })()`),true);
         await until(() => evaluate(main,"Boolean(document.querySelector('.agent-command-approval-row'))"),'command approval');
         assert.equal(await evaluate(main,"document.querySelector('.agent-command-approval-row .agent-command-description')?.textContent ?? ''"),'');
         const liveDuration = await evaluate(main,"document.querySelector('#messages-wrapper > :last-child .response-worked-duration')?.textContent");
-        assert.match(liveDuration,/^Worked for /);
+        assert.match(liveDuration,/^用时 /);
         await until(() => evaluate(main,`document.querySelector('#messages-wrapper > :last-child .response-worked-duration')?.textContent !== ${JSON.stringify(liveDuration)}`),'live elapsed seconds');
         await evaluate(main,"document.querySelector('.agent-command-approval-row button[data-decision=allow]').click()");
         await until(() => evaluate(main,`[...document.querySelectorAll('.agent-round-summary.running')].some(el=>el.textContent.includes(${JSON.stringify(commandDescription)}) && !el.textContent.includes('Write-Output'))`),'active command description');
@@ -640,7 +703,7 @@ app.whenReady().then(async () => {
             const text = [...document.querySelectorAll('#messages-wrapper > .agent-segment-row')].find(row=>row.textContent.includes('接下来检查第三条命令。'));
             const summary = row => row.querySelector('.agent-round-summary').textContent.trim();
             return [summary(text.previousElementSibling), summary(text.nextElementSibling), document.getElementById('command-mode-trigger').textContent];
-        })()`),['Ran 2 commands','Ran 1 command','Always Ask']);
+        })()`),['运行了 2 条命令','运行了 1 条命令','Always Ask']);
         let releaseLaterResponse;
         laterResponseGate = new Promise(resolve => { releaseLaterResponse = resolve; });
         const scrollToHistory = () => evaluate(main,"document.getElementById('messages-wrapper').scrollTo({ top:0, behavior:'instant' })");
@@ -650,7 +713,7 @@ app.whenReady().then(async () => {
             document.getElementById('user-input').value = '发送 Agent 任务后自动滚动到底部';
             window.testAutoScrollLoop = sendMessage();
         })()`);
-        await until(() => evaluate(main,"document.querySelector('.agent-round-summary.running')?.textContent === 'Thinking'"),'new Agent task appears');
+        await until(() => evaluate(main,"document.querySelector('.agent-round-summary.running')?.textContent === '正在思考'"),'new Agent task appears');
         await waitForTranscriptBottom(main,'sending an Agent prompt follows the transcript with send animation disabled');
         await scrollToHistory();
         await until(() => evaluate(main,'!chatScroll.following'),'scrolling up pauses automatic following');
@@ -690,12 +753,14 @@ app.whenReady().then(async () => {
         await sleep(450);
         assert.ok((await transcriptBottomState(main)).remaining > 2, 'resizing preserves the reading position');
         main.setSize(width, height);
+        // This fixture calls requestAI directly, bypassing the follow reset normally done by sendMessage.
+        await evaluate(main,"document.getElementById('scroll-to-bottom').click()");
         ordinaryStream = true;
         await evaluate(main,"(() => {const chat=chats.find(c=>c.id===activeChatId); chat.agentEnabled=false; chat.messages.push({role:'user',content:'普通聊天测试'}); updateAgentUIForChat(chat); window.testOrdinary=requestAI('普通聊天测试','gpt-6.1-sol',chat,[]); return true;})()");
-        await until(() => evaluate(main,"document.querySelector('.response-activity .agent-round-summary.running')?.textContent === 'Thinking'"),'ordinary live activity');
+        await until(() => evaluate(main,"document.querySelector('.response-activity .agent-round-summary.running')?.textContent === '正在思考'"),'ordinary live activity');
         await evaluate(main,"window.testOrdinary");
         await waitForTranscriptBottom(main,'ordinary chat follows the latest reply');
-        assert.equal(await evaluate(main,"document.querySelector('.response-activity .agent-round-summary')?.textContent === 'Thought'"),true);
+        assert.equal(await evaluate(main,"document.querySelector('.response-activity .agent-round-summary')?.textContent === '已思考'"),true);
         await evaluate(main,"document.querySelector('.response-activity .agent-round-summary').click(); document.querySelector('.response-activity .agent-tool-summary').click()");
         assert.match(await evaluate(main,"document.querySelector('.response-activity .thinking-text').textContent"),/普通对话的思考内容/);
         const retry = await evaluate(main, `(() => {
@@ -705,7 +770,7 @@ app.whenReady().then(async () => {
             const ordered = footer.firstElementChild.matches('.message-time') && !footer.querySelector('.message-model,.response-worked-duration');
             return { labels: actions.map(node=>node.getAttribute('aria-label')), iconOnly, ordered };
         })()`);
-        assert.deepEqual(retry, { labels:['重试','复制回复'], iconOnly:true, ordered:true });
+        assert.deepEqual(retry, { labels:['朗读消息','重试','复制回复'], iconOnly:true, ordered:true });
         await evaluate(main,`(() => {
             const select = document.getElementById('model-select');
             select.value = 'deepseek-flash';
