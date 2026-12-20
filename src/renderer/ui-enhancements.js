@@ -84,9 +84,9 @@
         const rect = trigger.getBoundingClientRect();
         const maxHeight = Math.min(440, innerHeight * .75, innerHeight - 24);
         node.style.maxHeight = `${maxHeight}px`;
-        const width = node.getBoundingClientRect().width;
-        node.style.left = `${Math.max(12, Math.min(rect.right-width, innerWidth-width-12))}px`;
-        const height = node.getBoundingClientRect().height;
+        const width = node.offsetWidth;
+        node.style.left = `${Math.max(12, Math.min(node.dataset.align === 'left' ? rect.left : rect.right-width, innerWidth-width-12))}px`;
+        const height = node.offsetHeight;
         node.style.top = `${Math.max(12, rect.top >= height + 12 ? rect.top-height-7 : Math.min(innerHeight-height-12,rect.bottom+7))}px`;
     }
     function openChoice(node, trigger, keepModel = false) {
@@ -99,7 +99,7 @@
         const parent = keepModel ? activePopover : null;
         node.inert = false; node.classList.add('open'); trigger.setAttribute('aria-expanded','true');
         activePopover = { node,trigger,parent }; positionPopover(node,trigger);
-        (node.querySelector('input') || node.querySelector('button'))?.focus();
+        (node.querySelector('input') || node.querySelector('button:not([hidden])'))?.focus();
     }
     function trigger(label, title) {
         const button = document.createElement('button'); button.type = 'button'; button.className = 'custom-select-trigger';
@@ -411,7 +411,8 @@
         button.onclick = () => { if (button.hidden) return; const open = document.body.classList.toggle('agent-info-open'); button.setAttribute('aria-expanded',String(open)); renderSidebar(); };
         const toolbar = document.createElement('div'); toolbar.className = 'history-toolbar';
         const newChat = $('sidebar').querySelector('button[onclick="createNewChat()"]'); newChat.id = 'history-new-chat'; I18N.bind(newChat, "title", "新建对话"); I18N.bind(newChat, "aria-label", "新建对话"); newChat.innerHTML = icon('plus');
-        const collapse = document.createElement('button'); collapse.type = 'button'; I18N.bind(collapse, "title", "收起历史会话"); collapse.setAttribute('aria-label',collapse.title); collapse.innerHTML = icon('panel-left-close'); collapse.onclick = () => { if (innerWidth < 768) toggleSidebar(false); else document.body.classList.add('history-collapsed'); }; toolbar.append(newChat,collapse); $('sidebar').prepend(toolbar);
+        const collapse = document.createElement('button'); collapse.id = 'history-collapse'; collapse.type = 'button'; I18N.bind(collapse, "title", "收起历史会话"); collapse.setAttribute('aria-label',collapse.title); collapse.innerHTML = icon('panel-left-close'); collapse.onclick = () => { if (innerWidth < 768) toggleSidebar(false); else document.body.classList.add('history-collapsed'); }; toolbar.append(newChat,collapse); $('sidebar').prepend(toolbar);
+        if (!preferences) AIUIHome.install(toolbar, { choices, openChoice, closeChoices, createPopover, option });
         const header = document.querySelector('main>header');
         const headerControls = document.createElement('div'); headerControls.className = 'header-history-controls';
         const mobileToggle = header.querySelector('button[onclick="toggleSidebar(true)"]'); I18N.bind(mobileToggle, "aria-label", "展开历史会话");
@@ -648,7 +649,6 @@
         };
         function persistImmediateSetting(event) {
             const input = event.target;
-            if (input.id === 'language-select') return;
             const section = input.closest('.settings-content-section');
             if (!section || section.id === 'section-api' || input.disabled || input.readOnly) return;
             if (section.id === 'section-voice-chat' && persistVoiceFishInput(input)) return;
@@ -777,7 +777,7 @@
     };
     document.addEventListener('pointerdown',event => {
         if (!activePopover?.trigger.contains(event.target) && ![...choices].some(node => node.contains(event.target)) &&
-            !event.target.closest('.custom-select-trigger')) closeChoices();
+            !event.target.closest('.custom-select-trigger, #profile-trigger, #project-trigger')) closeChoices();
     });
     document.addEventListener('aiui:localechange', () => {
         closeChoices();
@@ -792,7 +792,7 @@
             else closeChoices(true);
         }
         if (activePopover && ['ArrowDown','ArrowUp','Home','End'].includes(event.key)) {
-            const buttons = [...activePopover.node.querySelectorAll('.choice-option')]; if (!buttons.length) return;
+            const buttons = [...activePopover.node.querySelectorAll('.choice-option, #profile-menu button:not([hidden])')]; if (!buttons.length) return;
             event.preventDefault(); const index = buttons.indexOf(document.activeElement);
             buttons[event.key === 'Home' ? 0:event.key === 'End' ? buttons.length-1:(index+(event.key === 'ArrowDown' ? 1:-1)+buttons.length)%buttons.length].focus();
         }

@@ -1090,23 +1090,32 @@ ipcMain.handle("app:get-version", (event) => {
     return formatDisplayVersion(app.getVersion());
 });
 
-ipcMain.handle("agent:select-workspace", async (event, chatId) => {
+ipcMain.handle("agent:recent-workspaces", async event => {
+    if (!isMainSender(event)) throw new Error("非法的 Agent 工作区请求");
+    return getAgentWorkspaceStore().recentPaths();
+});
+
+ipcMain.handle("agent:select-workspace", async (event, chatId, options = {}) => {
     if (!isMainSender(event)) throw new Error("非法的 Agent 工作区请求");
     const store = getAgentWorkspaceStore();
     const existing = await store.get(chatId);
-    if (existing.bound) {
-        return {
-            ...existing,
-            environment: existing.path ? getEnvironmentDescription(existing.path) : ""
-        };
+    const replaceDraft = options.draft === true;
+    if (existing.exists && !replaceDraft) {
+        return { ...existing, environment: getEnvironmentDescription(existing.path) };
     }
-    const result = await dialog.showOpenDialog(mainWindow, {
-        title: "选择 Agent 工作区",
-        properties: ["openDirectory", "createDirectory"],
-        buttonLabel: "绑定此工作区"
-    });
-    if (result.canceled || !result.filePaths[0]) return { canceled: true };
-    const workspacePath = await fs.realpath(result.filePaths[0]);
+    let selected = options.recentPath;
+    if (selected) {
+        if (!(await store.recentPaths()).includes(selected)) throw new Error("工作区选择已失效，请重新选择");
+    } else {
+        const result = await dialog.showOpenDialog(mainWindow, {
+            title: "选择 Agent 工作区",
+            properties: ["openDirectory", "createDirectory"],
+            buttonLabel: "绑定此工作区"
+        });
+        if (result.canceled || !result.filePaths[0]) return { canceled: true };
+        selected = result.filePaths[0];
+    }
+    const workspacePath = await fs.realpath(selected);
     const stats = await fs.stat(workspacePath);
     if (!stats.isDirectory()) throw new Error("工作区必须是目录");
     const selectionId = crypto.randomUUID();
@@ -1122,6 +1131,8 @@ ipcMain.handle("agent:select-workspace", async (event, chatId) => {
     pendingAgentWorkspaceSelections.set(selectionId, {
         chatId: String(chatId || ""),
         workspacePath,
+        previousPath: existing.path,
+        replaceDraft,
         expirationTimer
     });
     return {
@@ -1143,7 +1154,8 @@ ipcMain.handle("agent:confirm-workspace", async (event, chatId, workspacePath, s
     }
     clearTimeout(pending.expirationTimer);
     pendingAgentWorkspaceSelections.delete(String(selectionId));
-    const binding = await getAgentWorkspaceStore().bind(chatId, workspacePath);
+    const binding = await getAgentWorkspaceStore().bind(chatId, workspacePath, pending);
+    if (pending.previousPath && binding.path !== pending.previousPath) agentComputerUse?.revoke(chatId, "workspace_changed");
     return {
         ...binding,
         confirmed: true,

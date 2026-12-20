@@ -309,6 +309,26 @@ test("workspace bindings are immutable until removed", async () => {
     });
 });
 
+test("local project history migrates, allows draft replacement and repairs missing folders", async () => {
+    await withWorkspace(async root => {
+        const file = path.join(root, "bindings.json");
+        const first = await fs.realpath(root);
+        await fs.writeFile(file, JSON.stringify({ legacy: first }));
+        const store = new AgentWorkspaceStore(file);
+        assert.deepEqual(await store.recentPaths(), [first]);
+        const second = path.join(first, "new");
+        await fs.mkdir(second);
+        await store.bind("legacy", second, { replaceDraft: true, previousPath: first });
+        const reopened = new AgentWorkspaceStore(file);
+        assert.deepEqual(await reopened.recentPaths(), [second, first]);
+        assert.equal((await reopened.bind("legacy", first)).path, second);
+        await fs.rmdir(second);
+        assert.equal((await reopened.bind("legacy", first)).path, first);
+        await reopened.clear();
+        assert.deepEqual(await reopened.recentPaths(), []);
+    });
+});
+
 test("workspace scan finds text instructions, skips generated directories, and limits the preview", async () => {
     await withWorkspace(async root => {
         await fs.mkdir(path.join(root, "src"), { recursive: true });

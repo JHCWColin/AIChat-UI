@@ -1,0 +1,176 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+const { EventEmitter } = require('node:events');
+const electron = require('electron');
+const { app, BrowserWindow } = electron;
+
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'aiui-home-'));
+app.setPath('userData', profile);
+app.commandLine.appendSwitch('disable-gpu');
+let folder = path.join(profile, 'POV片头');
+fs.mkdirSync(folder);
+const load = Module._load;
+Module._load = function(id, ...args) {
+    if (id !== 'electron') return load.call(this, id, ...args);
+    return {
+        ...electron,
+        BrowserWindow: class extends BrowserWindow {
+            constructor(options) {
+                super({ ...options, show: false, webPreferences: { ...options.webPreferences, backgroundThrottling: false, offscreen: true } });
+            }
+            show() {}
+            focus() {}
+        },
+        Tray: class extends EventEmitter { setToolTip() {} setContextMenu() {} isDestroyed() { return false; } },
+        powerSaveBlocker: { start: () => 1, stop() {} },
+        dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [folder] }) }
+    };
+};
+require('../main/main');
+
+async function until(callback, description) {
+    for (let i = 0; i < 500; i++) {
+        const result = await callback();
+        if (result) return result;
+        await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    throw new Error(`Timed out waiting for ${description}`);
+}
+
+app.whenReady().then(async () => {
+    const win = await until(() => BrowserWindow.getAllWindows().find(item => /index\.html$/.test(item.webContents.getURL())), 'main');
+    const run = source => win.webContents.executeJavaScript(source, true);
+    win.webContents.on('console-message', ({level,message}) => { if (level === 'error') console.error(message); });
+    const click = id => run("document.getElementById('" + id + "').click()");
+    const wait = condition => until(() => run(condition), condition);
+    const shot = async name => {
+        if (!process.env.AIUI_SCREENSHOTS) return;
+        await new Promise(resolve => setTimeout(resolve, 460));
+        const image = await win.webContents.capturePage();
+        fs.writeFileSync(path.join(process.env.AIUI_SCREENSHOTS, 'home-' + name + '.jpg'), image.resize({ width:win.getContentSize()[0] }).toJPEG(93));
+    };
+    await wait("!!document.getElementById('mode-agent') && !document.documentElement.hasAttribute('data-ui-pending')");
+    await wait("document.getElementById('setup-guide-modal').classList.contains('modal-active')");
+    win.setContentSize(1260, 804);
+    await run("closeSetupGuide(); localStorage.setItem('first_setup_guide_shown','1'); I18N.setLocale('en'); setTheme('dark',false)");
+    assert.ok(await run("getComputedStyle(document.body).backgroundImage.includes('assets/backgrounds/1.JPG') && getComputedStyle(document.querySelector('main.chat-container')).backgroundColor === 'rgba(0, 0, 0, 0)'"));
+    const draft = await run("activeChatId");
+    await shot('chat');
+    assert.deepEqual(await run(`(() => {
+        const heading = document.getElementById('welcome-prompt');
+        const text = heading.textContent;
+        AIUIHome.refresh();
+        const gap = document.querySelector('.input-area').getBoundingClientRect().top - heading.getBoundingClientRect().bottom;
+        return [Number(getComputedStyle(heading).fontWeight) >= 700, gap >= 29, heading.textContent === text];
+    })()`), [true,true,true]);
+    assert.deepEqual(await run(`deduplicateDrafts([
+        {id:1,title:'新对话',messages:[]}, {id:2,messages:[]},
+        {id:3,messages:[],cloudPlaceholder:'x'}, {id:4,messages:[],canvasCode:['saved']},
+        {id:5,messages:[{role:'user',content:'sent'}]}
+    ],2).map(chat=>chat.id)`),[2,3,4,5]);
+    await click('profile-trigger');
+    await shot('menu');
+    await click('language-btn');
+    assert.equal(await run("document.querySelectorAll('#language-dialog[open] [aria-pressed=true]').length"), 1);
+    await shot('language');
+    await run("document.querySelector('[data-locale=zh-CN]').click()");
+    assert.equal(await run("I18N.getLocale()"), 'zh-CN');
+    await click('history-new-chat');
+    assert.equal(await run("document.getElementById('voice-notification').textContent"), '当前已经是新对话了');
+    await run("hideVoiceNotification(); document.getElementById('user-input').value='测试草稿'");
+    const previousHeading = await run("document.getElementById('welcome-prompt').textContent");
+    await click('mode-agent');
+    assert.notEqual(await run("document.getElementById('welcome-prompt').textContent"), previousHeading);
+    assert.deepEqual(await run("[activeChatId, chats.length, chats[0].agentEnabled,document.getElementById('user-input').value]"), [draft,1,true,'测试草稿']);
+    const bind = async () => {
+        await wait("document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)') !== null");
+        await run('resolveAgentWorkspaceTrust(true); pendingAgentBinding(chats[0])');
+        assert.equal(await run("chats[0].agentWorkspace"), await fs.promises.realpath(folder));
+    };
+    await click('project-trigger');
+    await run("document.querySelector('#project-menu button').click()");
+    await bind();
+    await shot('agent');
+    const old = folder;
+    folder = path.join(profile, '新专案');
+    fs.mkdirSync(folder);
+    await run("void chooseAgentProject()");
+    await bind();
+    await click('project-trigger');
+    await shot('projects');
+    await run("document.querySelectorAll('#project-menu .choice-options button')[1].click()");
+    folder = old;
+    await bind();
+    await run("AIUIHome.setUser({nickname:'Colin'}); setTheme('light',false)");
+    await shot('light');
+    assert.ok(await run("document.querySelector('.chat-welcome').textContent.includes('Colin')"));
+    await run("chats[0].messages.push({role:'user',content:'task'}); chats[0].title='task'; switchChat(activeChatId)");
+    await wait("!!document.querySelector('.project-history')");
+    await run("document.querySelector('.project-history>button').click()");
+    assert.equal(await run("document.querySelector('.project-history>div').inert"),true);
+    assert.equal(await run("chooseAgentProject()"), false);
+    assert.equal(await run("document.getElementById('project-trigger').hidden"),true);
+    await click('mode-chat');
+    assert.deepEqual(await run("[chats.length, chats[0].agentEnabled, chats[1].agentEnabled, document.querySelectorAll('.history-entry').length]"),[2,false,true,1]);
+    const next = await run("activeChatId");
+    await click('mode-agent');
+    assert.deepEqual(await run("[activeChatId, chats.length, document.querySelectorAll('.history-entry').length]"),[next,2,2]);
+    await run("switchChat(chats[1].id)");
+    fs.rmdirSync(folder);
+    await run("ensureAgentWorkspaceAvailable(chats[1])");
+    assert.equal(await run("document.getElementById('project-trigger').hidden"),false);
+    folder = path.join(profile, '新专案');
+    await run("void chooseAgentProject()");
+    await wait("!!document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)')");
+    assert.equal(await run("resolveAgentWorkspaceTrust(true); pendingAgentBinding(chats[1])"), true);
+    await click('mode-chat');
+    assert.equal(await run("activeChatId"), next);
+    await run("switchToImageGeneration()");
+    await click('mode-agent');
+    assert.equal(await run("isImageMode"), false);
+    win.setMinimumSize(340,480);
+    win.setContentSize(420,700);
+    await run("hideVoiceNotification(); toggleSidebar(false)");
+    await shot('mobile');
+    assert.equal(await run("document.querySelector('.input-selector-row').scrollWidth <= document.querySelector('.input-selector-row').clientWidth"),true);
+    win.setContentSize(1260,804);
+    await run("setTheme('dark',false); document.getElementById('user-input').value='测试接口转接'; window.firstSend=sendMessage(); void 0");
+    await wait("!!document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)')");
+    await run('resolveAgentWorkspaceTrust(false); firstSend');
+    assert.deepEqual(await run("[chats[0].messages.length,document.getElementById('user-input').value]"), [0,'测试接口转接']);
+    await run(`
+        localStorage.setItem('request_endpoint','/responses');
+        localStorage.setItem('agent_native_notifications','false');
+        applyTextModelList(['fixture-model'],'fixture-model');
+        window.requests=0;
+        window.fetch=async () => {
+            if (++requests === 1) return new Response('501 Not Implemented', {status:501});
+            await new Promise(resolve => window.finishReply = resolve);
+            return new Response(JSON.stringify({choices:[{message:{role:'assistant',content:'已完成。'},finish_reason:'stop'}]}),
+                {headers:{'content-type':'application/json'}});
+        };
+        window.secondSend=sendMessage(); void 0;
+    `);
+    await wait("!!document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)')");
+    await run('resolveAgentWorkspaceTrust(true)');
+    await wait("!!window.finishReply");
+    assert.deepEqual(await run("[requests, chats[0].messages[0].role,document.getElementById('project-trigger').hidden]"),[2,'user',true]);
+    assert.equal(await run(`(() => {
+        const notice = document.querySelector('.agent-endpoint-fallback-row .agent-round-summary');
+        const tool = appendAgentToolMessageToUI({toolName:'start_process',arguments:{command:'npm run build'},status:'done',result:{success:true}});
+        const summary = tool.querySelector('.agent-tool-summary');
+        return !!notice && !notice.querySelector('svg') && getComputedStyle(notice).color === getComputedStyle(summary).color &&
+            getComputedStyle(tool.querySelector('.agent-tool-row')).borderLeftWidth === '0px';
+    })()`),true);
+    await run('hideVoiceNotification()');
+    await shot('activity');
+    await run('finishReply(); secondSend');
+    console.log('Home, modes, projects, language, account and Agent activity passed');
+    app.exit(0);
+}).catch(error => { console.error(error); app.exit(1); });
+setTimeout(() => app.exit(1), 45000).unref();

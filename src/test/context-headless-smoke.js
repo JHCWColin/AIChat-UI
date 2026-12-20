@@ -109,7 +109,8 @@ app.whenReady().then(async () => {
         applyTextModelList(['fixture-model'], 'fixture-model');
         window.inputEl = document.getElementById('user-input');
         inputEl.value = 'workspace task';
-        window.bindingTest = enterAgentMode();
+        document.getElementById('mode-agent').click();
+        window.bindingTest = chooseAgentProject();
         window.sendTest = Promise.all([sendMessage(),sendMessage()]);
         void 0;`);
     assert.equal(await run("Boolean(document.querySelector('.context-preparing .running .agent-tool-summary-text'))"), true);
@@ -123,13 +124,13 @@ app.whenReady().then(async () => {
     console.log('Delayed Agent binding and duplicate send passed');
     const next = await run("createNewChat()");
     release = null;
-    await run("inputEl.value='keep draft'; window.cancelTest = Promise.all([enterAgentMode(), sendMessage()]); void 0");
+    await run("inputEl.value='keep draft'; window.cancelTest = Promise.all([chooseAgentProject(), sendMessage()]); void 0");
     await run("document.body.offsetHeight");
     release({ canceled: true });
     await run("cancelTest.then(() => true)");
     assert.equal(await run('inputEl.value'), 'keep draft');
     assert.equal(await run('calls.length'), 1);
-    await run("window.pendingDone = null; pendingCompaction = new Promise(resolve => pendingDone=resolve); window.normalTest=sendMessage(); void 0");
+    await run("document.getElementById('mode-chat').click(); window.pendingDone = null; pendingCompaction = new Promise(resolve => pendingDone=resolve); window.normalTest=sendMessage(); void 0");
     assert.equal(await run("calls.length"), 1);
     await run("pendingDone(); pendingCompaction=null; normalTest.then(() => true)");
     assert.equal(await run("calls.length"), 2);
@@ -139,12 +140,11 @@ app.whenReady().then(async () => {
     await run("voiceReady(); voiceStart.then(() => startDesktopWork())");
     assert.deepEqual(sessions, [next, next]);
     await run(`window.retryButton = document.querySelector('.message-footer button');
-        window.convert = enterAgentMode();
         window.retryTask = retryLastResponse({ currentTarget: retryButton }); void 0;`);
-    await run('document.body.offsetHeight');
-    release({ exists:true, path:'fixture', environment:'Retry workspace' });
     await run('retryTask.then(() => true)');
-    assert.equal(await run("calls.length === 3 && JSON.stringify(calls[2]).includes('Tool Definitions')"), true);
+    assert.equal(await run("calls.length === 3 && !JSON.stringify(calls[2]).includes('Tool Definitions')"), true);
+    await run("document.getElementById('mode-agent').click()");
+    assert.equal(await run("activeChatId !== " + JSON.stringify(next) + " && chats[0].agentEnabled && !chats[1].agentEnabled"), true);
     await run(`window.hydrate = null;
         window.AIUICloudSync = { openChat: chat => new Promise(resolve => {
             window.hydrate = () => { delete chat.cloudPlaceholder; resolve(true); };

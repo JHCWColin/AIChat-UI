@@ -119,6 +119,8 @@ app.whenReady().then(async () => {
     })()`);
     await sync(account);
     await until(() => records.first.get('chat:shared')?.hash && records.first.get('memory:user')?.hash, 'first upload');
+    assert.equal(await run(main, "document.getElementById('account-label').textContent"), 'first');
+    assert.equal(await run(main, "document.querySelector('.chat-welcome').textContent.includes('first')"), true);
     await run(account, "accountAPI.profile('logout')");
     await signedIn(account, 'second');
     await sync(account);

@@ -34,10 +34,12 @@ const requests = [];
 const images = [];
 
 function completion(body) {
-    const user = body.messages.findLast(message => message.role === "user")?.content;
+    if (String(body.messages.at(-1)?.content).startsWith("The memory call was received")) return { text: agentAnswer };
+    const user = body.messages.findLast(message => message.role === "user" &&
+        !String(message.content).includes("CRITICAL EXECUTION REQUIREMENT:"))?.content;
     if (body.messages.some(message => message.role === "tool")) return { text: "" };
     if (user === firstQuestion) return { text: ordinaryAnswer, memory: ordinaryMemory };
-    if (user === agentQuestion) return { text: agentAnswer, memory: agentMemory };
+    if (user === agentQuestion) return { text: "", memory: agentMemory };
     if (user === audioQuestion) return { text: voiceAnswer, memory: audioMemory };
     if (user === desktopQuestion) return { text: voiceAnswer, memory: desktopMemory };
     if (user === disabledQuestion) return { text: "记忆已关闭。", memory: ignoredMemory };
@@ -72,7 +74,7 @@ const server = http.createServer(async (request, response) => {
         const { text, memory, operation = memory ? { action: "add", text: memory } : null, dsml } = completion(body);
         response.writeHead(200, { ...headers, "Content-Type": "text/event-stream" });
         const emit = (delta, finish_reason = null) => {
-            response.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
+            response.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }], usage: finish_reason ? { prompt_tokens: 24, completion_tokens: 8 } : undefined })}\n\n`);
         };
         if (text) emit({ content: text });
         if (dsml) {
@@ -274,7 +276,7 @@ app.whenReady().then(async () => {
         await assertPrivate(main, agentAnswer, agentMemory);
         await assertActivity(main, { created: 1 }, 'Created 1 memory');
 
-        await evaluate(main, () => createNewChat());
+        await evaluate(main, () => createNewChat({ agent: false }));
         const afterAgent = await send(main, "检查 Agent 更新后的记忆。");
         assert.ok(JSON.stringify(fixedPrefix(afterAgent)).includes(agentMemory));
         assert.ok(JSON.stringify(fixedPrefix(afterAgent)).includes(audioMemory));
@@ -296,7 +298,7 @@ app.whenReady().then(async () => {
         assert.ok(!displayedMemories.includes(ordinaryMemory) && !displayedMemories.includes(audioMemory));
         assert.equal(await evaluate(prefs, () => {
             const button = document.querySelector('#memory-list button');
-            return button?.getAttribute('aria-label') === '删除记忆' && Boolean(button.querySelector('svg')) && !button.textContent.trim();
+            return button?.getAttribute('aria-label') === I18N.t('删除记忆') && Boolean(button.querySelector('svg')) && !button.textContent.trim();
         }), true);
 
         await evaluate(main, async () => {

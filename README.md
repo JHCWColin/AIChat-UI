@@ -4,7 +4,7 @@
 <h1 align="center">Your Next Gen Vibe Coding Toolkit</h2>
 
 <p align="center">
-  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.2.1"><img src="https://img.shields.io/badge/version-V11.2.1-blue" alt="Version"></a>
+  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.5.0"><img src="https://img.shields.io/badge/version-V11.5.0-blue" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License"></a>
 </p>
 
@@ -19,8 +19,8 @@
 A local Agent with an out-of-the-box experience. Built-in Python, FFmpeg, an Office suite, and dozens of callable Skills. An all-in-one AI desktop client that helps you every step of the way — in daily conversations, voice chat, screen sharing, and Agent workflows.
 
 1. Download the installer or portable package for your platform from the Releases page.
-2. Open **Settings → API Configuration**, fill in the Base URL and API Key as required by your provider, choose the request endpoint, and fill in or fetch the model list.
-3. Return to the chat window, select a model below the input bar, and send a message. Use the "+" next to the input box to open the Agent, voice, or attachment features.
+2. Open the bottom-left account menu and select **Settings → API Configuration**, fill in the Base URL and API Key as required by your provider, choose the request endpoint, and fill in or fetch the model list.
+3. Return to the chat window, select a model below the input bar, and send a message. Switch between Chat and Agent at the top of the sidebar. Use the plus button in the composer for attachments or voice chat.
 
 ## 1. Agent Workflow
 
@@ -28,7 +28,7 @@ A local Agent with an out-of-the-box experience. Built-in Python, FFmpeg, an Off
   <img src="docs/screenshots/agent-loop-preview.png" alt="Agent page, only a running hint">
 </p>
 
-After selecting Agent mode from the "+" menu and choosing a workspace directory, you can run Agent tasks in that workspace. Below the chat box you can view the currently selected model and reasoning depth, context usage and cache ratio, token speed and total tokens, and the round count.
+Select Agent, then choose a recent project or a new folder below the composer. Confirm that you trust the folder. Sending the first message locks the conversation mode and project. If the folder becomes unavailable, you can select a replacement. Switching modes opens the shared blank conversation and shows the history for that mode. Below the chat box you can view the currently selected model and reasoning depth, context usage and cache ratio, token speed and total tokens, and the round count.
 
 With an image-capable model, ask Agent to inspect a specific page, slide, or image frame. `view_document_page` reads a workspace file or the original of a supported attachment on this device. It renders PDFs and raster images with the bundled Agent runtime. Word, PowerPoint, Excel, OpenDocument, and supported vector drawings require a local LibreOffice installation. Excel uses print pagination, including configured print areas. Reattach older files if their originals are unavailable.
 
@@ -69,6 +69,8 @@ Press **Esc** during the task or click **Esc to stop** in the indicator to revok
 ### This is, of course, a significant update.
 
 We've reintroduced cloud data storage. This time it's a completely revamped user-facing cloud — "Aqueous Cloud" — that brings a unified experience of fast login and multi-device sync. **Except for sensitive data such as API configuration**, your data is stored **privately** in the cloud, and we **transparently** provide a channel to view recent syncs, as well as flows to cancel your account and delete records.
+
+Signing in syncs user memories. The recent project list stays on this device. The bottom-left menu also opens Language and Agent Gateway.
 
 **Don't want to sign in to Aqueous Cloud?**
 
@@ -140,8 +142,8 @@ Developer: JHCWColin
 本地Agent，给你开箱即用的体验。内置Python,FFmpeg,Office套件以及数十个Skill可供调用。一个一体化的全能AI桌面客户端，在日常对话、语音聊天、共享屏幕、Agent工作流中帮到你的每一步。
 
 1. 从Release下载对应平台的安装包或便携包。
-2. 打开「设置 → API 配置」，按服务商要求填写 Base URL 和 API Key，选择请求端点，填写或获取模型列表。
-3. 返回聊天窗口，在输入栏下方选择模型并发送消息。通过输入框旁的「+」打开 Agent、语音或附件功能。
+2. 点击左下角的头像或设置图标，打开「设置 → API 配置」，按服务商要求填写 Base URL 和 API Key，选择请求端点，填写或获取模型列表。
+3. 返回聊天窗口，在输入栏下方选择模型并发送消息。在侧栏顶部切换聊天和 Agent 模式。通过输入框里的「+」添加附件或开启语音聊天。
 
 # 一、Agent 工作流
 
@@ -149,7 +151,7 @@ Developer: JHCWColin
   <img src="docs/screenshots/agent-loop-preview.png" alt="agent页面，只有运行提示">
 </p>
 
-在"+"中选择进入Agent模式并选择好工作区目录以后，你就可以在当前工作区执行Agent任务。你可以在对话框下方查看当前选择的模型及推理深度、上下文用量及缓存占比、Token速度及Token总量、和轮数信息。
+切换到 Agent 模式，在输入框下方选择最近的专案或新的文件夹，确认信任后即可开始。首条消息发出后，该会话的模式和专案随即固定。原目录失效时可以重新选择。两种模式共用一个空白会话，分别显示各自的历史记录。你可以在对话框下方查看当前选择的模型及推理深度、上下文用量及缓存占比、Token速度及Token总量、和轮数信息。
 
 使用支持图片输入的模型时，可以直接让 Agent 查看某一页文档、某张幻灯片或某一帧图像。`view_document_page` 可以读取工作区原件及本机保留的附件原件。PDF 和位图由随桌面版提供的 Agent 运行时渲染。Word、PowerPoint、Excel、OpenDocument 以及受支持的矢量绘图需要本机安装 LibreOffice。Excel 按打印设置分页，包含已有的打印区域设置。旧附件若未保留原件，请重新添加。
 
@@ -190,6 +192,8 @@ Developer: JHCWColin
 ### 这当然是一次意义重大的更新。
 
 我们重新加入了云端数据存储的功能。这一次是改头换面的用户态云端"溶液云"可以带来快速登录，多端同步的一体化体验。**除了API配置等敏感数据以外**，你的数据**私密**地存在了云端中，并且我们**透明**地提供了最近同步的查看渠道、以及注销账号、删除记录的流程。
+
+登录后，用户记忆会随溶液云同步，最近专案列表仅保存在本机。点击左下角的头像或设置图标，还可以切换语言、打开 Agent 网关。
 
 **不想登录Aqueous Cloud？**
 

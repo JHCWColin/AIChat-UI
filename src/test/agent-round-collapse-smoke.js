@@ -13,7 +13,9 @@ async function until(cb, label) {
     while (Date.now() < end) { const v = await Promise.resolve().then(cb).catch(() => null); if (v) return v; await sleep(120); }
     throw new Error('timeout ' + label);
 }
-const run = (win, src) => win.webContents.executeJavaScript(src, true);
+const run = (win, src) => win.webContents.executeJavaScript(src, true).catch(error => {
+    throw new Error(src, {cause:error});
+});
 function openingAnimation(win, panelSelector, click) {
     return run(win, `(() => {
         const panel = document.querySelector(${JSON.stringify(panelSelector)});
@@ -51,7 +53,7 @@ app.whenReady().then(async () => {
                 { role: 'assistant', content: '我先看一下项目结构。', agentSegment: true },
                 { role: 'assistant', content: '', reasoning: '先读文件再决定', hidden: true, agentThinking: true, agentToolResponse: true, thinkingDurationMs: 1200 },
                 { role: 'tool', name: 'read_file_range', toolName: 'read_file_range', arguments: { path: 'src/a.js', start_line: 1, end_line: 15 }, status: 'done', result: { success: true, path: 'src/a.js', actualStartLine: 1, actualEndLine: 15, content: Array.from({ length: 15 }, (_, i) => 'const value' + i + ' = ' + i + ';').join('\\n') }, toolId: 't-read' },
-                { role: 'tool', name: 'run_shell', toolName: 'run_shell', arguments: { command: 'node -v' }, status: 'done', result: { success: true, exitCode: 0, stdout: 'v22', durationMs: 60 }, toolId: 't-shell' },
+                { role: 'tool', name: 'run_shell', toolName: 'run_shell', arguments: { command: 'node -v' }, status: 'done', result: { success: true, exitCode: 0, stdout: 'v22'.repeat(3200), durationMs: 60 }, toolId: 't-shell' },
                 { role: 'assistant', content: '我会调整初始化逻辑，再运行测试。', agentSegment: true },
                 { role: 'tool', name: 'write_file', toolName: 'write_file', arguments: { path: 'b.js', content: 'x' }, status: 'done', result: { success: true, charactersWritten: 1 }, displayDiff: { addedLines: 3, removedLines: 2 }, toolId: 't-write' },
                 { role: 'tool', name: 'run_shell', toolName: 'run_shell', arguments: { command: 'npm test' }, status: 'error', result: { success: false, exitCode: 1, stderr: 'AssertionError', durationMs: 99 }, toolId: 't-error' },
@@ -115,9 +117,10 @@ app.whenReady().then(async () => {
             transcript.append(spacer);
             try {
                 transcript.scrollTo({ top: 0, behavior: 'instant' });
+                // A notification must not pull someone reading older messages to the bottom.
                 showVoiceNotification('Syncing…', false, 800);
                 return transcript.scrollHeight > transcript.clientHeight &&
-                    Math.abs(transcript.scrollTop + transcript.clientHeight - transcript.scrollHeight) < 2;
+                    transcript.scrollTop === 0 && document.getElementById('voice-notification').classList.contains('show');
             } finally {
                 spacer.remove();
             }
@@ -149,9 +152,11 @@ app.whenReady().then(async () => {
         assert.deepEqual(await openingAnimation(main, '[data-agent-tool-id=t-read] .agent-tool-preview',
             `${readStep}.click()`), { collapsed: 0, animating: true });
         assert.match(await run(main, "getComputedStyle(document.querySelector('[data-agent-tool-id=t-read] .agent-tool-preview')).transitionProperty"), /grid-template-rows/);
+        assert.equal(await run(main, "document.querySelectorAll('[data-agent-tool-id=t-read] .agent-tool-preview-line').length"),15);
+        await run(main, "document.querySelector('[data-agent-tool-id=t-shell] .agent-tool-summary').click()");
         assert.equal(await run(main, "document.querySelector('.agent-full-output').open"), false);
         await run(main, "document.querySelector('.agent-full-output summary').click()");
-        await until(() => run(main, "document.querySelectorAll('.agent-full-output .agent-tool-preview-line').length === 15"), 'full output');
+        await until(() => run(main, "!!document.querySelector('.agent-full-output .agent-shell-output-pages')"), 'full output');
         await run(main, "renderMessagesWithResolvedRefs(chats.find(c=>c.id===activeChatId).messages)");
         assert.equal(await run(main, "document.querySelector('.agent-full-output').open"), true);
         await run(main, "const groupSummary = document.querySelector('.agent-round-summary'); groupSummary.click(); groupSummary.click()");
@@ -161,7 +166,7 @@ app.whenReady().then(async () => {
         const copy = "document.querySelector('.agent-final-row .message-footer > .copy-icon-btn')";
         assert.deepEqual(await run(main, `(() => {
             const button = ${copy}, style = getComputedStyle(button);
-            return [button === button.parentElement.lastElementChild, button.textContent, style.opacity, style.backgroundColor];
+            return [button.nextElementSibling?.matches('.agent-continue-btn'), button.textContent, style.opacity, style.backgroundColor];
         })()`), [true, '', '0', 'rgba(0, 0, 0, 0)']);
         await run(main, "const draft = document.getElementById('user-input'); draft.value = '11111'; autoResize(draft)");
         assert.deepEqual(await run(main, `(() => {

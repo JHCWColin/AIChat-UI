@@ -669,13 +669,17 @@ class AgentWorkspaceStore {
     constructor(filePath) {
         this.filePath = filePath;
         this.bindings = null;
+        this.recent = [];
     }
 
     async load() {
         if (this.bindings) return this.bindings;
         try {
             const parsed = JSON.parse(await fs.readFile(this.filePath, "utf8"));
-            this.bindings = parsed && typeof parsed === "object" ? parsed : {};
+            // v1 stored a flat map. Seed the local picker from its newest bindings.
+            this.bindings = parsed?.version === 2 ? parsed.bindings : (parsed || {});
+            this.recent = [...new Set([...(parsed?.version === 2 ? parsed.recent : []),
+                ...Object.values(this.bindings).reverse()])].filter(item => typeof item === "string").slice(0, 12);
         } catch (error) {
             if (!error || error.code !== "ENOENT") console.warn(`[Agent] Failed to load workspace bindings: ${error.message}`);
             this.bindings = {};
@@ -685,18 +689,29 @@ class AgentWorkspaceStore {
 
     async save() {
         await fs.mkdir(path.dirname(this.filePath), { recursive: true });
-        await fs.writeFile(this.filePath, `${JSON.stringify(this.bindings, null, 2)}\n`, "utf8");
+        await fs.writeFile(this.filePath, `${JSON.stringify({ version: 2, bindings: this.bindings, recent: this.recent }, null, 2)}\n`, "utf8");
     }
 
-    async bind(chatId, workspacePath) {
+    async recentPaths() {
+        await this.load();
+        return [...this.recent];
+    }
+
+    async bind(chatId, workspacePath, { replaceDraft = false, previousPath } = {}) {
         const id = String(chatId || "").trim();
         if (!id) throw new Error("chatId is required");
         await this.load();
-        if (this.bindings[id]) return this.get(id);
+        const previous = await this.get(id);
+        if (previousPath !== undefined && previous.path !== previousPath) throw new Error("工作区选择已失效，请重新选择");
+        if (previous.exists && !replaceDraft) return previous;
         const real = await fs.realpath(workspacePath);
         const stats = await fs.stat(real);
         if (!stats.isDirectory()) throw new Error("workspace must be a directory");
+        if ((this.bindings[id] || "") !== previous.path || (previousPath !== undefined && real !== workspacePath)) {
+            throw new Error("工作区选择已失效，请重新选择");
+        }
         this.bindings[id] = real;
+        this.recent = [real, ...this.recent.filter(item => item !== real)].slice(0, 12);
         await this.save();
         return this.get(id);
     }
@@ -727,6 +742,7 @@ class AgentWorkspaceStore {
     async clear() {
         await fs.rm(this.filePath, { force: true });
         this.bindings = {};
+        this.recent = [];
     }
 }
 

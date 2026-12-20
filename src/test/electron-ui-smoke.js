@@ -78,7 +78,7 @@ async function captureWindow(width, height, fileName, prepare) {
         try {
             return { state: ({
         hasProtocol: Boolean(window.AgentProtocol),
-        hasAgentEntry: Boolean(document.getElementById('agent-entry-btn')),
+        hasAgentEntry: Boolean(document.getElementById('mode-agent')) && !document.getElementById('agent-entry-btn'),
         hasCommandMode: Boolean(document.getElementById('agent-command-mode-select')),
         hasAgentSettings: Boolean(document.getElementById('section-agent')),
         hasAgentToolPromptSetting: Boolean(document.getElementById('agent-tool-prompt-default')),
@@ -425,7 +425,7 @@ app.whenReady().then(async () => {
             const requests = [];
             window.__agentSaw501Warning = false;
             const observer = new MutationObserver(() => {
-                if (document.querySelector('.agent-tool-row.warning')?.textContent.includes('501')) window.__agentSaw501Warning = true;
+                if (document.querySelector('.agent-endpoint-fallback-row')?.textContent.includes('501')) window.__agentSaw501Warning = true;
             });
             observer.observe(document.getElementById('messages-wrapper'), { childList: true, subtree: true });
             window.fetch = async url => {

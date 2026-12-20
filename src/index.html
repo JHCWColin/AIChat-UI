@@ -935,7 +935,7 @@
         .font-size-extra-large { --chat-font-size: 1.25rem; }
         .font-size-huge { --chat-font-size: 1.375rem; }
 
-        .msg-bubble, .agent-tool-row {
+        .msg-bubble {
             font-size: var(--chat-font-size, 1rem);
         }
 
@@ -1024,14 +1024,6 @@
 
         body.theme-light .ai-content-area hr {
             border-top-color: rgba(0, 0, 0, 0.15);
-        }
-
-        .welcome-greeting {
-            background: rgba(255, 255, 255, 0.05);
-            backdrop-filter: blur(12px);
-            border-radius: 0.75rem;
-            padding: 1rem 2rem;
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
         }
 
         #input-footer {
@@ -2398,9 +2390,8 @@
 
         .agent-tool-row {
             width: 100%;
-            border-left: 3px solid var(--accent-primary);
-            padding: 3px 0 3px 12px;
-            font-size: 13px;
+            padding: 4px 0;
+            font-size: var(--activity-summary-font-size);
         }
 
         .agent-tool-row-wrapper+.agent-tool-row-wrapper {
@@ -2466,10 +2457,10 @@
             display: flex;
             min-height: 24px;
             align-items: center;
-            gap: 8px;
-            color: #d1d5db;
+            gap: 6px;
+            color: var(--conversation-muted);
             font-size: 1em;
-            line-height: 1.3;
+            line-height: 1.45;
         }
 
         .agent-tool-summary.clickable {
@@ -2482,20 +2473,12 @@
             outline-offset: 3px;
         }
 
-        body.theme-light .agent-tool-summary {
-            color: #4b5563;
-        }
-
-        .agent-tool-summary svg {
-            width: 1em;
-            height: 1em;
-            flex: 0 0 auto;
-            color: var(--accent-primary);
-        }
-
         .agent-tool-summary .agent-tool-toggle {
             display: none;
-            margin-left: auto;
+            width: 1em;
+            height: 1em;
+            flex: none;
+            color: inherit;
             transition: transform 0.18s ease;
         }
 
@@ -2578,23 +2561,6 @@
         .input-selector-row .model-selector-container {
             min-width: 0;
             flex: 1 1 auto;
-        }
-
-        .agent-tool-row.failed {
-            border-left-color: #ef4444;
-        }
-
-        .agent-tool-row.failed .agent-tool-summary svg:not(.agent-tool-toggle) {
-            color: #ef4444;
-        }
-
-        .agent-tool-row.warning {
-            border-left-color: #f59e0b;
-        }
-
-        .agent-tool-row.warning .agent-tool-summary,
-        .agent-tool-row.warning .agent-tool-summary svg {
-            color: #fbbf24;
         }
 
         #agent-yolo-warning-modal,
@@ -2908,6 +2874,7 @@
         #readme-container strong { color: #f3f4f6; }
 </style>
     <link rel="stylesheet" href="renderer/ui-enhancements.css">
+    <link rel="stylesheet" href="renderer/home.css">
     <script src="renderer/protected-settings.js"></script>
     <script src="renderer/model-catalog.js"></script>
     <script src="renderer/model-capabilities.js"></script>
@@ -2923,22 +2890,29 @@
             <i data-lucide="plus" class="w-4 h-4"></i><span class="text-sm font-medium" data-i18n="新建对话"></span>
         </button>
         <div id="chat-history" class="flex-grow overflow-y-auto no-scrollbar" data-i18n-aria-label="历史对话"></div>
-        <div class="mt-auto border-t border-gray-700 pt-4 flex flex-col gap-2">
-            <button id="account-btn" type="button" hidden aria-haspopup="dialog"
-                class="flex items-center gap-3 px-3 py-2 hover:bg-gray-800 rounded-xl transition-colors">
-                <span class="account-button-icon" aria-hidden="true"><i data-lucide="circle-user-round"></i><img id="account-thumbnail" alt="" referrerpolicy="no-referrer" hidden></span>
-                <span id="account-label" class="text-sm truncate" data-i18n="未登录"></span>
-            </button>
-            <button id="agent-gateway-btn" hidden style="display:none"
-                class="flex items-center gap-3 px-3 py-2 hover:bg-gray-800 rounded-xl transition-colors">
-                <i data-lucide="radio-tower" class="w-5 h-5"></i><span class="text-sm" data-i18n="Agent网关"></span>
-            </button>
-            <button onclick="toggleSettings()"
-                class="flex items-center gap-3 px-3 py-2 hover:bg-gray-800 rounded-xl transition-colors">
-                <i data-lucide="settings" class="w-5 h-5"></i><span class="text-sm" data-i18n="设置"></span>
-            </button>
-        </div>
+        <button id="profile-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="profile-menu">
+            <span class="account-button-icon" aria-hidden="true">
+                <i data-lucide="settings"></i><span id="profile-initial"></span>
+                <img id="account-thumbnail" alt="" referrerpolicy="no-referrer" hidden>
+            </span>
+            <span id="account-label" class="truncate" data-i18n="未登录"></span>
+            <i data-lucide="chevrons-up-down"></i>
+        </button>
     </aside>
+    <div id="profile-menu" class="choice-popover detail-surface" role="dialog" data-i18n-aria-label="账号" inert>
+        <div class="truncate" id="profile-name" data-i18n="未登录"></div>
+        <button id="account-btn" type="button" hidden><i data-lucide="circle-user-round"></i><span data-i18n="账号"></span></button>
+        <button onclick="toggleSettings()"><i data-lucide="settings"></i><span data-i18n="设置"></span></button>
+        <button id="language-btn"><i data-lucide="globe"></i><span data-i18n="语言"></span></button>
+        <button id="agent-gateway-btn" hidden style="display:none"><i data-lucide="radio-tower"></i><span data-i18n="Agent网关"></span></button>
+    </div>
+    <dialog id="language-dialog" aria-labelledby="language-title">
+        <div class="language-heading">
+            <h2 id="language-title" data-i18n="选择语言"></h2>
+            <button type="button" data-i18n-aria-label="关闭"><i data-lucide="x"></i></button>
+        </div>
+        <div id="language-options"></div>
+    </dialog>
     <main class="flex-grow flex flex-col relative chat-container w-full min-w-0">
         <header class="p-3 flex items-center border-b border-gray-800 bg-[#212121] z-10">
             <button onclick="toggleSidebar(true)" class="md:hidden p-2 hover:bg-gray-800 rounded-xl mr-2"><i
@@ -2964,6 +2938,10 @@
                 </div>
                 <footer id="input-footer" class="w-full">
                     <div class="max-w-[1000px] mx-auto relative flex flex-col items-start">
+                        <div class="chat-welcome">
+                            <p id="personal-greeting" dir="auto"></p>
+                            <h1 id="welcome-prompt" dir="auto"></h1>
+                        </div>
                         <div class="input-area w-full relative">
                             <div id="attachments-preview" role="group" data-i18n-aria-label="附件"></div>
                             <textarea id="user-input" rows="1"
@@ -3002,9 +2980,6 @@
                                 <button id="desktop-work-entry-btn" onclick="startDesktopWork(); toggleAttachMenu();">
                                     <i data-lucide="monitor-up" class="w-4 h-4"></i> <span data-i18n="桌面协作"></span>
                                 </button>
-                                <button id="agent-entry-btn" onclick="enterAgentMode(); toggleAttachMenu();">
-                                    <i data-lucide="bot" class="w-4 h-4"></i> <span data-i18n="进入Agent模式"></span>
-                                </button>
                             </div>
                             <div id="image-detail-container" hidden>
                                 <select id="image-detail-select" onchange="onImageDetailChange()"
@@ -3032,6 +3007,9 @@
                             </div>
                         </div>
                         <div class="input-selector-row">
+                            <button id="project-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" hidden>
+                                <i data-lucide="folder"></i><span class="truncate"></span><i data-lucide="chevron-down"></i>
+                            </button>
                             <div id="context-estimate-shell" class="context-estimate-shell">
                                 <span id="token-estimate" class="text-xs text-gray-400 ml-2 whitespace-nowrap"
                                     tabindex="0" aria-describedby="context-breakdown" aria-controls="context-breakdown" aria-expanded="false"></span>
@@ -3356,19 +3334,6 @@
                     <h3 class="text-lg font-semibold text-gray-200 flex items-center gap-2">
                         <i data-lucide="palette" class="w-[18px] h-[18px]" aria-hidden="true"></i><span data-i18n="外观设置"></span>
                     </h3>
-                    <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
-                        <div>
-                            <label class="block text-sm font-medium mb-3 text-gray-300" for="language-select">语言 / Language</label>
-                            <select id="language-select" class="w-full bg-[#171717] border border-gray-700 rounded-xl p-3 text-sm text-gray-200 focus:outline-none focus:ring-1 focus:ring-emerald-500">
-                                <option value="en">English</option>
-                                <option value="zh-CN">简体中文</option>
-                                <option value="zh-TW">繁體中文</option>
-                                <option value="ja">日本語</option>
-                                <option value="ko">한국어</option>
-                                <option value="ru">Русский</option>
-                            </select>
-                        </div>
-                    </div>
                     <div class="space-y-4 bg-[#1a1a1a] rounded-xl p-4 border border-gray-700">
                     <div>
                         <label class="block text-sm font-medium mb-3 text-gray-300" data-i18n="视觉主题"></label>
@@ -6566,14 +6531,6 @@
             container.hidden = !hasImage;
         }
 
-        function getGreetingByTime() {
-            const hour = new Date().getHours();
-            if (hour >= 23 || hour < 6) return `${I18N.label("夜深了，注意休息，不要太拼哦。")}<br>${I18N.label("深夜思考也别有一番滋味。")}`;
-            if (hour >= 6 && hour < 12) return `${I18N.label("早上好，新的一天，愿光芒洒满你的道路。")}<br>${I18N.label("有什么我可以帮你的吗？")}`;
-            if (hour >= 12 && hour < 18) return `${I18N.label("午后时光，思维正活跃。")}<br>${I18N.label("我随时准备好回应你。")}`;
-            return `${I18N.label("晚上好，忙碌一天辛苦了。")}<br>${I18N.label("一起来整理下思绪吧。")}`;
-        }
-
         let mathFormulas = [];
         let mathPlaceholderIndex = 0;
 
@@ -7622,15 +7579,8 @@
             userMessageObserver.disconnect();
             wrapper.replaceChildren();
             wrapper.dataset.chatId = String(activeChatId);
-            if (!messages || messages.length === 0) {
-                const greetingText = getGreetingByTime();
-                const welcomeDiv = document.createElement('div');
-                welcomeDiv.className = 'chat-welcome h-full flex flex-col items-center justify-center text-center opacity-90';
-                welcomeDiv.innerHTML =
-                    `<h1 class="text-xl md:text-2xl font-bold mb-3 bg-gradient-to-r from-emerald-400 to-sky-400 bg-clip-text text-transparent">${greetingText}</h1>`;
-                wrapper.appendChild(welcomeDiv);
-                return;
-            }
+            window.AIUIHome?.refresh();
+            if (!messages?.length) return;
             const activeChat = chats.find(chat => chat.id === activeChatId);
             const renderingAgentChat = Boolean(activeChat?.agentEnabled);
             const compactionMarkers = new Set(activeChat ? ensureContextCompactionState(activeChat).summaries.map(summary => summary.completedAfterMessageIndex) : []);
@@ -7742,7 +7692,7 @@
             const displayContent = examples ? examples.restore(AgentProtocol.stripToolCallsForDisplay(examples.text)) : String(content || '');
             if (isAI && messageOptions.agentMessage && content && !displayContent) return null;
             if (!messageOptions.container) window.endAgentActivityBlock?.();
-            wrapper.querySelector(':scope > .chat-welcome')?.remove();
+            if (document.body.classList.contains('new-conversation')) window.AIUIHome?.refresh();
             const row = document.createElement('div');
             row.className = 'chat-row';
             if (!isAI) row.classList.add('user-message-row');
@@ -9844,14 +9794,18 @@
 
         function filterChats() {
             const searchTerm = document.getElementById('chat-search')?.value?.toLowerCase()?.trim() || '';
-            filteredChats = searchTerm ? chats.filter(chat => String(chat.title || '').toLowerCase().includes(searchTerm)) : chats;
+            const agent = Boolean(chats.find(chat => chat.id === activeChatId)?.agentEnabled);
+            filteredChats = chats.filter(chat => Boolean(chat.agentEnabled) === agent &&
+                (!searchTerm || String(chat.title || '').toLowerCase().includes(searchTerm)));
             renderFilteredHistory();
         }
 
+        const collapsedProjects = new Set();
         function renderFilteredHistory() {
             const container = document.getElementById('chat-history');
             const scrollTop = container.scrollTop;
             const entries = document.createDocumentFragment();
+            const projects = new Map();
             for (const chat of filteredChats) {
                 const active = activeChatId === chat.id;
                 const entry = document.createElement('div');
@@ -9875,7 +9829,36 @@
                 entry.append(select, remove);
                 const cloud = window.AIUICloudSync?.cloudButton(chat);
                 if (cloud) entry.append(cloud);
-                entries.append(entry);
+                const path = chat.agentEnabled && chat.messages?.length && chat.agentWorkspace;
+                if (!path) {
+                    entries.append(entry);
+                    continue;
+                }
+                if (!projects.has(path)) {
+                    const group = document.createElement('section');
+                    group.className = 'project-history';
+                    const heading = document.createElement('button');
+                    heading.type = 'button';
+                    heading.title = path;
+                    heading.innerHTML = '<span class="truncate"></span><i data-lucide="chevron-down"></i>';
+                    heading.firstChild.textContent = AIUIHome.folderName(path);
+                    const panel = document.createElement('div');
+                    const list = document.createElement('div');
+                    panel.append(list);
+                    function expand(open) {
+                        heading.setAttribute('aria-expanded', String(open));
+                        panel.inert = !open;
+                    }
+                    expand(!collapsedProjects.has(path));
+                    heading.onclick = () => {
+                        if (!collapsedProjects.delete(path)) collapsedProjects.add(path);
+                        expand(!collapsedProjects.has(path));
+                    };
+                    group.append(heading, panel);
+                    entries.append(group);
+                    projects.set(path, list);
+                }
+                projects.get(path).append(entry);
             }
             container.replaceChildren(entries);
             lucide.createIcons();
@@ -9892,45 +9875,66 @@
             const index = chats.findIndex(c => c.id === chatId);
             if (index !== -1) chats.splice(index, 1);
             window.AIUIMemory.removeSnapshot(chatId);
-            if (chat.agentEnabled && window.electronAPI?.removeAgentWorkspace) {
+            if ((chat.agentEnabled || chat.agentWorkspace) && window.electronAPI?.removeAgentWorkspace) {
                 window.electronAPI.removeAgentWorkspace(chat.id).catch(() => { });
             }
             saveChatsToStorage();
             if (activeChatId === chatId) {
-                switchToLocalChat();
+                switchToLocalChat(Boolean(chat.agentEnabled));
             }
             filterChats();
         }
 
-        function createNewChat(options = {}) {
-            if (typeof isAgentTaskRunning === 'function' && isAgentTaskRunning()) {
-                showVoiceNotification(I18N.t("Agent 正在运行，暂时不能新建或切换会话"), true, 3000);
-                return activeChatId;
-            }
-            const id = crypto.randomUUID?.() || Date.now().toString();
-            const newChat = {
-                id,
-                title: '新对话',
-                messages: [],
-                updatedAt: Date.now(),
-                canvasEnabled: false,
-                canvasCode: [''],
-                agentEnabled: false,
-                contextCompaction: { version: 1, summaries: [] },
-                ...(options.ephemeralCollaboration ? { ephemeralCollaboration: true } : {})
-            };
-            chats.unshift(newChat);
-            saveChatsToStorage();
-            switchChat(id);
-            toggleSidebar(false);
-            clearAttachments();
-            return id;
+        // A cloud stub has no local messages yet. Treat it and saved Canvas work as history.
+        function isBlankChat(chat) {
+            return Boolean(chat && !chat.ephemeralCollaboration && !AIUICloudRecords.isHistory(chat));
         }
 
-        function switchToLocalChat() {
-            const local = chats.find(chat => !chat.cloudPlaceholder);
+        function deduplicateDrafts(records, preferredId) {
+            const draft = records.find(chat => chat.id === preferredId && isBlankChat(chat)) || records.find(isBlankChat);
+            return records.filter(chat => chat === draft || !isBlankChat(chat));
+        }
+
+        function createNewChat(options = {}) {
+            const current = chats.find(chat => chat.id === activeChatId);
+            const agent = options.ephemeralCollaboration ? false : options.agent ?? Boolean(current?.agentEnabled);
+            if (isGenerating || window.isAgentTaskRunning?.() || contextCompactionRunning || (current && window.preparingContext?.()) ||
+                window.loadingCloudConversation?.() || window.pendingAgentBinding?.(current)) {
+                showVoiceNotification(I18N.t("请先等待当前任务完成"), true);
+                return activeChatId;
+            }
+            if (window._audioChatRunning || window._desktopWorkRunning) {
+                showVoiceNotification(I18N.t("请先结束语音聊天或桌面协作"), true);
+                return activeChatId;
+            }
+            let draft = chats.find(isBlankChat);
+            if (draft && current === draft && Boolean(draft.agentEnabled) === agent && !options.ephemeralCollaboration) {
+                showVoiceNotification(I18N.t("当前已经是新对话了"));
+                return draft.id;
+            }
+            if (!draft) {
+                draft = {
+                    id: crypto.randomUUID?.() || Date.now().toString(), title: '新对话', messages: [],
+                    canvasEnabled: false, canvasCode: [''], contextCompaction: { version: 1, summaries: [] }
+                };
+            } else {
+                chats.splice(chats.indexOf(draft), 1);
+            }
+            if (agent) draft.canvasEnabled = false;
+            if (options.ephemeralCollaboration) draft.ephemeralCollaboration = true;
+            draft.agentEnabled = agent;
+            draft.updatedAt = Date.now();
+            chats.unshift(draft);
+            saveChatsToStorage();
+            switchChat(draft.id, { preserveDraft: current === draft });
+            toggleSidebar(false);
+            return draft.id;
+        }
+
+        function switchToLocalChat(agent = document.body.classList.contains('agent-mode')) {
+            const local = chats.find(chat => !chat.cloudPlaceholder && Boolean(chat.agentEnabled) === agent);
             if (local) switchChat(local.id);
-            else createNewChat();
+            else createNewChat({ agent });
         }
 
         let chatSelection = 0;
@@ -9995,11 +9999,9 @@
             }
             const chat = chats.find(c => c.id === id);
             if (!chat) return;
+            if (chat.agentWorkspace) collapsedProjects.delete(chat.agentWorkspace);
             const selection = ++chatSelection;
-            if (chat.agentEnabled && isImageMode) {
-                showVoiceNotification(I18N.t("请先退出图像生成或编辑状态，再切换到 Agent 会话"), true, 3500);
-                return;
-            }
+            if (chat.agentEnabled && isImageMode) exitImageMode();
             pendingChatLoad = null;
             if (chat.cloudPlaceholder) {
                 if (fromHistory && window.AIUICloudSync) {
@@ -10077,7 +10079,7 @@
                 const chat = await reservation.ready();
                 if (!chat || isGenerating || (agentFollowup && !chat.agentEnabled)) return;
                 const revision = chatSelection;
-                if (chat.agentEnabled && !(await ensureAgentWorkspaceAvailable(chat))) return;
+                if (chat.agentEnabled && !(await ensureAgentWorkspaceAvailable(chat, { prompt: true }))) return;
                 if (revision !== chatSelection || activeChatId !== chat.id || !chats.includes(chat) || isGenerating ||
                     (!agentFollowup && (input.value !== draft || files.length !== currentAttachments.length ||
                         files.some((file, index) => file !== currentAttachments[index])))) return;
@@ -10460,6 +10462,7 @@
                 }
                 if (command.action === 'new-audio-chat' || command.action === 'new-desktop-work') {
                     const id = createNewChat({ ephemeralCollaboration: true });
+                    if (!chats.find(chat => chat.id === id)?.ephemeralCollaboration) return;
                     await startConversationMode(command.action === 'new-desktop-work' ? 'desktop' : 'audio', id);
                     return;
                 }
@@ -10507,8 +10510,6 @@
             else if (editBtn) editBtn.style.display = 'flex';
             const canvasEntryBtn = document.getElementById('canvas-entry-btn');
             if (canvasEntryBtn) canvasEntryBtn.style.display = isAgentChat ? 'none' : 'flex';
-            const agentEntryBtn = document.getElementById('agent-entry-btn');
-            if (agentEntryBtn) agentEntryBtn.style.display = window.electronAPI?.isElectron && !isAgentChat ? 'flex' : 'none';
         }
 
         function switchToImageGeneration() {
@@ -10636,7 +10637,12 @@
                     attachments: sendAttachments.map(({ name, type, data, fullDataUrl, isImage }) =>
                         ({ name, type, data, fullDataUrl, isImage }))
                 };
+                if (!chat.messages.length) {
+                    chat.title = prompt.slice(0, 20) || I18N.t('图像生成');
+                    document.getElementById('active-chat-title').textContent = chat.title;
+                }
                 chat.messages.push(userMessage);
+                renderChatHistory();
                 chat.updatedAt = Date.now();
                 const sentRow = appendMessageToUI('user', userMessage.content, null, false, '', sendAttachments, [], '', {
                     voiceMessage: userMessage,
@@ -10795,8 +10801,14 @@
             chats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             const latestChat = chats.find(chat => !chat.cloudPlaceholder);
             if (!preferencesPage) {
-                if (!latestChat || (latestChat.messages && latestChat.messages.length > 0)) createNewChat();
-                else switchChat(latestChat.id);
+                const unique = deduplicateDrafts(chats);
+                if (unique.length !== chats.length) {
+                    chats = unique;
+                    saveChatsToStorage(chats, false);
+                }
+                const draft = chats.find(isBlankChat);
+                if (draft) switchChat(draft.id);
+                else createNewChat({ agent: Boolean(latestChat?.agentEnabled) });
             }
             const input = document.getElementById('user-input');
             input.addEventListener('keydown', (e) => {
@@ -11600,6 +11612,7 @@
     <script src="renderer/context-token-service.js"></script>
     <script src="vendor/jszip.min.js"></script>
     <script src="renderer/chat-archive.js"></script>
+    <script src="renderer/home.js"></script>
     <script src="renderer/ui-enhancements.js"></script>
     <script src="renderer/usage-settings.js"></script>
     <script src="shared/cloud-records.js"></script>
@@ -11608,29 +11621,22 @@
     <script>
         (function () {
             if (!window.I18N) return;
-            // 语言选择器
-            const sel = document.getElementById('language-select');
-            if (sel) {
-                sel.value = I18N.getLocale();
-                sel.addEventListener('change', () => I18N.setLocale(sel.value));
-                document.addEventListener('aiui:localechange', ({ detail }) => {
-                    sel.value = detail.locale;
-                    if (new URLSearchParams(location.search).has('preferences')) {
-                        updateSettingsLocks();
-                        return;
-                    }
-                    const chat = chats.find(item => item.id === activeChatId);
-                    if (chat) {
-                        document.getElementById('active-chat-title').textContent = chatDisplayTitle(chat);
-                        I18N.bind(document.getElementById('user-input'), 'placeholder',
-                            chat.agentEnabled ? '描述任务，或输入 / 使用命令' : '发送消息，或输入 / 使用命令');
-                    }
-                    renderChatHistory();
-                    updateAttachMenuButtons();
-                    updateTokenEstimate();
-                    window.AIUIEnhancements?.refreshAgentSidebar();
-                });
-            }
+            document.addEventListener('aiui:localechange', () => {
+                if (new URLSearchParams(location.search).has('preferences')) {
+                    updateSettingsLocks();
+                    return;
+                }
+                const chat = chats.find(item => item.id === activeChatId);
+                if (chat) {
+                    document.getElementById('active-chat-title').textContent = chatDisplayTitle(chat);
+                    I18N.bind(document.getElementById('user-input'), 'placeholder',
+                        chat.agentEnabled ? '描述任务，或输入 / 使用命令' : '发送消息，或输入 / 使用命令');
+                }
+                renderChatHistory();
+                updateAttachMenuButtons();
+                updateTokenEstimate();
+                window.AIUIEnhancements?.refreshAgentSidebar();
+            });
         })();
 
         function renderReadme() {

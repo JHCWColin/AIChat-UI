@@ -691,9 +691,7 @@
     }
     function onStatus(status) {
         accountChanging = status.changingAccount;
-        const label = document.getElementById('account-label');
-        label.textContent = status.user?.nickname || I18N.t("未登录");
-        label.title = label.textContent;
+        window.AIUIHome?.setUser(status.user);
         if (thumbnailSource !== status.user?.avatar) {
             thumbnailSource = status.user?.avatar;
             thumbnail.hidden = true;

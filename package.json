@@ -1,6 +1,6 @@
 {
   "name": "aiui",
-  "version": "11.4.0",
+  "version": "11.5.0",
   "description": "AIUI Desktop Application",
   "homepage": "https://github.com/JHCWColin/AIChat-UI",
   "author": "JHCWColin",
@@ -13,6 +13,7 @@
     "build:agent-runtime": "node scripts/prepare-agent-runtime.cjs",
     "build:tokenizer": "node scripts/build-tokenizer.cjs",
     "test": "node --test src/test/*.test.js",
+    "test:home": "electron src/test/home-smoke.js",
     "test:composer": "electron src/test/composer-attachments-smoke.js",
     "test:api-profiles": "electron src/test/api-profiles-smoke.js",
     "test:gateway-ui": "electron src/test/gateway-electron-smoke.js",

@@ -26,13 +26,20 @@ const integration = registerAgentGateway({
     hasConversationWindow: () => false,
     getLocale: () => locale
 });
+const testSettings = new Map();
+ipcMain.on("settings:protected", (event, operation, data) => {
+    if (operation === "write") for (const [key, value] of Object.entries(data)) testSettings.set(key, value);
+    event.returnValue = { result: operation === "keys" ? ["api_key","base_url"] :
+        operation === "read" ? testSettings.get(data) ?? null : {persistent:true} };
+});
+ipcMain.handle("agent:recent-workspaces", () => []);
 ipcMain.on("renderer:ready", () => { rendererReady = true; });
 ipcMain.on("cloud:large-history", event => { event.returnValue = { value: null }; });
 ipcMain.on("tokenizer:config-sync", event => { event.returnValue = null; });
 ipcMain.handle("appearance:get", () => ({ theme: "light", accent: "#10b981" }));
 ipcMain.handle("app:get-version", () => app.getVersion());
 ipcMain.handle("agent:notify", () => false);
-ipcMain.handle("context:count", () => null);
+ipcMain.handle("context:count", (_, texts) => ({counts:texts.map(() => 1)}));
 ipcMain.handle("cloud:status", () => ({ sync: { history: [] } }));
 ipcMain.handle("app:get-update-log", () => "## V8.1.0 Release · 2026-10-31\n\n- Agent 网关");
 ipcMain.handle("agent:get-command-settings", () => ({ defaults: [], additions: [] }));
@@ -295,7 +302,7 @@ app.whenReady().then(async () => {
         const deviceId = (await evaluate(consoleWindow, () => gatewayConsoleAPI.getStatus())).devices[0].id;
         await evaluate(consoleWindow, id => gatewayConsoleAPI.setDeviceRole(id, "read"), deviceId);
         await until(() => evaluate(mobile, () => document.getElementById("message-form").hidden), "role downgrade enforced");
-        await evaluate(mainWindow, () => { createNewChat(); });
+        await evaluate(mainWindow, () => { document.getElementById('mode-chat').click(); });
         await until(() => evaluate(mobile, () => !document.querySelector("#messages .message") && Boolean(document.querySelector("#messages .conversation-empty")) && document.getElementById("session-title").textContent.includes("等待")), "active non-Agent clears transcript");
         await evaluate(consoleWindow, () => document.querySelector(".device-actions button").click());
         await until(() => evaluate(consoleWindow, () => document.getElementById("device-list").textContent.includes("解除阻止")), "console immediately reflects kicked device");

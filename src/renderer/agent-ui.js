@@ -235,10 +235,10 @@
         const workspace = document.getElementById("active-chat-workspace");
         if (title) title.textContent = chat ? chatDisplayTitle(chat) : I18N.t("新对话");
         if (workspace) {
-            const value = chat?.agentEnabled ? String(chat.agentWorkspace || "工作区不可用") : "";
+            const value = chat?.agentEnabled && chat.messages.length ? chat.agentWorkspace || "" : "";
             workspace.textContent = value;
             workspace.title = value;
-            workspace.classList.toggle("visible", Boolean(chat?.agentEnabled));
+            workspace.classList.toggle("visible", Boolean(value));
         }
     }
 
@@ -260,76 +260,58 @@
         if (input) I18N.bind(input, "placeholder", chat?.agentEnabled ? "描述任务，或输入 / 使用命令" : "发送消息，或输入 / 使用命令");
         updateAttachMenuButtons();
         if (typeof updateTokenEstimate === 'function') updateTokenEstimate();
-        if (chat?.agentEnabled) refreshAgentWorkspace(chat).then(() => {
+        if (chat?.agentEnabled && !bindings.has(chat)) refreshAgentWorkspace(chat).then(() => {
             if (currentAgentChat() === chat && typeof updateTokenEstimate === 'function') updateTokenEstimate();
         }).catch(() => {});
+        window.AIUIHome?.refresh();
         window.AIUIEnhancements?.changed();
     }
 
     const bindings = new WeakMap();
     window.pendingAgentBinding = chat => bindings.get(chat);
-    function enterAgentMode() {
+    function chooseAgentProject(recentPath, preparing = false) {
         const chat = currentAgentChat();
-        if (!chat || window.preparingContext?.() || window.loadingCloudConversation?.()) return;
+        if (!chat?.agentEnabled || (!preparing && window.preparingContext?.()) ||
+            window.loadingCloudConversation?.() || isGenerating || isAgentTaskRunning()) return false;
         if (bindings.has(chat)) return bindings.get(chat);
-        const task = bindAgentMode(chat).finally(() => bindings.delete(chat));
+        if (chat.messages.length && chat.agentWorkspaceAvailable !== false) return false;
+        const task = bindAgentProject(chat, recentPath).finally(() => bindings.delete(chat));
         bindings.set(chat, task);
         return task;
     }
 
-    async function bindAgentMode(chat) {
-        if (!window.electronAPI?.isElectron) {
-            showVoiceNotification(I18N.t("Agent 模式只支持 Electron 桌面端"), true, 3000);
-            return;
-        }
-        if (isGenerating || isAgentTaskRunning()) {
-            showVoiceNotification(I18N.t("请先停止当前回复，再进入 Agent 模式"), true, 3000);
-            return;
-        }
-        if (chat.agentEnabled) {
-            showVoiceNotification(I18N.t("当前会话已经是 Agent，会话模式不可退出"), true, 3000);
-            return true;
-        }
-        if (chat.canvasEnabled) {
-            showVoiceNotification(I18N.t("已启用 Canvas 的会话不能进入 Agent 模式"), true, 3500);
-            return;
-        }
-        if (isImageMode) {
-            showVoiceNotification(I18N.t("当前处于图像生成或编辑状态，不能进入 Agent 模式"), true, 3500);
-            return;
-        }
+    async function bindAgentProject(chat, recentPath) {
+        const draft = !chat.messages.length;
+        const current = () => currentAgentChat() === chat && chat.agentEnabled && !isGenerating &&
+            !window.loadingCloudConversation?.() && draft === !chat.messages.length;
         try {
-            const selection = await window.electronAPI.selectAgentWorkspace(chat.id);
+            const selection = await window.electronAPI.selectAgentWorkspace(chat.id, { draft, recentPath });
+            if (!current()) return false;
             if (!selection || selection.canceled) return;
             if (!selection.path || selection.exists === false) throw new Error("工作区不可用");
             let binding = selection;
             if (selection.requiresConfirmation) {
                 const trusted = await requestAgentWorkspaceTrust(selection);
-                if (!trusted) return;
+                if (!trusted || !current()) return false;
                 if (!window.electronAPI?.confirmAgentWorkspace) throw new Error("当前版本不支持确认 Agent 工作区");
                 binding = await window.electronAPI.confirmAgentWorkspace(chat.id, selection.path, selection.selectionId);
             }
             if (!binding.path || binding.exists === false) throw new Error("工作区不可用");
-            if (currentAgentChat() !== chat || isGenerating || isImageMode || chat.canvasEnabled || window.loadingCloudConversation?.()) return false;
-            chat.agentEnabled = true;
+            if (!current()) return false;
             chat.agentWorkspace = binding.path;
             chat.agentEnvironment = binding.environment || "";
-            chat.agentSystemPrompt = systemPrompt || "";
-            chat.agentSessionStartedAt = Date.now();
-            chat.agentAutoCompactionPromptShown = false;
-            chat.agentFixedPrompt = AgentProtocol.buildFixedAgentPrompt({
-                systemPrompt: chat.agentSystemPrompt,
-                environment: [
-                    chat.agentEnvironment,
-                    `Session started: ${AgentProtocol.formatCurrentTime(new Date(chat.agentSessionStartedAt))}`
-                ].filter(Boolean).join("\n")
-            });
+            if (draft) {
+                chat.agentSystemPrompt = systemPrompt || "";
+                chat.agentSessionStartedAt = Date.now();
+                chat.agentAutoCompactionPromptShown = false;
+            }
+            delete chat.agentFixedPrompt;
             chat.agentWorkspaceAvailable = true;
             chat.updatedAt = Date.now();
             persistAgentChats();
             renderChatHistory();
             updateAgentUIForChat(chat);
-            showVoiceNotification(I18N.t("已进入 Agent 模式，当前会话不可退出"), false, 3000);
+            window.AIUIHome?.loadProjects();
             return true;
         } catch (error) {
             showVoiceNotification(I18N.t("Agent 工作区绑定失败：{}", (error.message)), true, 5000);
@@ -350,18 +332,20 @@
         if (!chat?.agentEnabled || !window.electronAPI?.getAgentWorkspace) return true;
         try {
             const binding = await window.electronAPI.getAgentWorkspace(chat.id);
-            if (currentAgentChat() !== chat) return false;
+            if (currentAgentChat() !== chat || !chat.agentEnabled || bindings.has(chat)) return false;
             chat.agentWorkspaceAvailable = Boolean(binding?.exists);
-            if (binding?.path) chat.agentWorkspace = binding.path;
+            chat.agentWorkspace = binding?.path || "";
             if (binding?.environment && chat.agentEnvironment !== binding.environment) {
                 chat.agentEnvironment = binding.environment;
                 delete chat.agentFixedPrompt;
             }
             setActiveChatTitle(chat);
-            if (!binding?.exists) showVoiceNotification(I18N.t("Agent 工作区不可用，已禁止继续执行工具"), true, 5000);
+            window.AIUIHome?.refresh();
+            if (!binding?.exists && chat.messages.length) showVoiceNotification(I18N.t("Agent 工作区不可用，已禁止继续执行工具"), true, 5000);
             return Boolean(binding?.exists);
         } catch (error) {
             chat.agentWorkspaceAvailable = false;
+            window.AIUIHome?.refresh();
             showVoiceNotification(I18N.t("Agent 工作区检查失败：{}", (error.message)), true, 5000);
             return false;
         }
@@ -621,7 +605,7 @@
         row.className = "chat-row agent-tool-row-wrapper agent-thinking-row";
         const running = options.running !== false;
         const grouped = options.grouped || running && options.activate !== false || Boolean(options.container?.closest?.(".agent-round-detail"));
-        row.innerHTML = `<div class="agent-tool-row${running ? " running" : ""}"><div class="agent-tool-summary"><i data-lucide="bot"></i><span class="agent-tool-summary-text"></span><i class="agent-tool-toggle" data-lucide="chevron-down"></i></div><div class="agent-tool-preview"><div class="agent-tool-preview-content"><div class="thinking-text"></div></div></div></div>`;
+        row.innerHTML = `<div class="agent-tool-row${running ? " running" : ""}"><div class="agent-tool-summary"><span class="agent-tool-summary-text"></span><i class="agent-tool-toggle" data-lucide="chevron-down"></i></div><div class="agent-tool-preview"><div class="agent-tool-preview-content"><div class="thinking-text"></div></div></div></div>`;
         const toolRow = row.querySelector(".agent-tool-row");
         const summary = row.querySelector(".agent-tool-summary");
         const label = row.querySelector(".agent-tool-summary-text");
@@ -708,8 +692,8 @@
         const wrapper = document.getElementById("messages-wrapper");
         if (!wrapper) return null;
         const row = document.createElement("div");
-        row.className = "chat-row agent-tool-row-wrapper agent-endpoint-fallback-row";
-        row.innerHTML = `<div class="agent-tool-row warning running"><div class="agent-tool-summary"><i data-lucide="route"></i><span class="agent-tool-summary-text"></span></div></div>`;
+        row.className = "chat-row agent-round-summary-wrapper agent-endpoint-fallback-row";
+        row.innerHTML = '<div class="agent-round-summary running" role="status"><span class="agent-tool-summary-text"></span></div>';
         I18N.bind(row.querySelector(".agent-tool-summary-text"), "textContent", "{}，正在转接至 {}", (info.reason || `接口返回 ${info.status}`), (info.to));
         wrapper.appendChild(row);
         lucide.createIcons();
@@ -720,7 +704,7 @@
 
     function completeAgentEndpointFallbackRow(row, endpoint) {
         if (!row) return;
-        row.querySelector(".agent-tool-row")?.classList.remove("running");
+        row.querySelector(".agent-round-summary")?.classList.remove("running");
         const summary = row.querySelector(".agent-tool-summary-text");
         if (summary) I18N.bind(summary, "textContent", "已转接至 {}", (endpoint));
     }
@@ -1192,7 +1176,7 @@
         const row = document.createElement("div");
         row.className = options.inline ? "agent-tool-row-wrapper agent-tool-inline" : "chat-row agent-tool-row-wrapper";
         row.dataset.agentToolId = message.toolId || "";
-        row.innerHTML = `<div class="agent-tool-row"><div class="agent-tool-summary"><i data-lucide="${TOOL_ICONS[message.toolName] || "wrench"}"></i><span class="agent-tool-summary-text"><span class="agent-step-action"></span> <span class="agent-step-subject"></span><span class="agent-step-extra"></span></span><span class="agent-step-status"></span><span class="agent-diff-add"></span><span class="agent-diff-remove"></span><i class="agent-tool-toggle" data-lucide="chevron-down"></i></div><div class="agent-tool-preview"><div class="agent-tool-preview-content"></div></div></div>`;
+        row.innerHTML = `<div class="agent-tool-row"><div class="agent-tool-summary"><span class="agent-tool-summary-text"><span class="agent-step-action"></span> <span class="agent-step-subject"></span><span class="agent-step-extra"></span></span><span class="agent-step-status"></span><span class="agent-diff-add"></span><span class="agent-diff-remove"></span><i class="agent-tool-toggle" data-lucide="chevron-down"></i></div><div class="agent-tool-preview"><div class="agent-tool-preview-content"></div></div></div>`;
         wrapper.insertBefore(row, options.before?.parentNode === wrapper ? options.before : null);
         setAgentToolRow(row, message);
         return row;
@@ -3033,7 +3017,7 @@
         if (contextCompactionRunning || isImageMode || window._audioChatRunning || window._desktopWorkRunning) {
             return reject("电脑端正在执行其他操作，请稍后重试");
         }
-        if (window.preparingContext?.() || agentTaskPreparing || (isGenerating && !isAgentTaskRunning(chat.id))) {
+        if (bindings.has(chat) || window.preparingContext?.() || agentTaskPreparing || (isGenerating && !isAgentTaskRunning(chat.id))) {
             return reject("电脑端正在准备任务，请稍后重试");
         }
         if (agentStopRequested && isAgentTaskRunning(chat.id)) return reject("Agent 正在停止，请稍后重试");
@@ -3182,9 +3166,14 @@
     window.persistAgentChats = persistAgentChats;
     window.stopAgentTask = stopAgentTask;
     window.interruptAgentComputerRequest = () => agentModelController?.abort();
-    window.enterAgentMode = enterAgentMode;
+    window.chooseAgentProject = chooseAgentProject;
     window.updateAgentUIForChat = updateAgentUIForChat;
-    window.ensureAgentWorkspaceAvailable = refreshAgentWorkspace;
+    window.ensureAgentWorkspaceAvailable = async (chat, { prompt = false } = {}) => {
+        if (await refreshAgentWorkspace(chat)) return true;
+        if (!prompt || currentAgentChat() !== chat) return false;
+        const suggested = !chat.messages.length && !chat.agentWorkspace ? window.AIUIHome?.suggestedProject() : undefined;
+        return chooseAgentProject(suggested, true);
+    };
     window.resolveAgentCommandApproval = resolveAgentCommandApproval;
     window.onAgentCommandModeChange = onAgentCommandModeChange;
     window.resolveAgentWorkspaceTrust = resolveAgentWorkspaceTrust;

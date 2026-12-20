@@ -143,7 +143,7 @@ async function assertAgentCardSurface(win, selector) {
 }
 async function openReasoningOverlay(win) {
     const modelBounds = () => evaluate(win, "document.querySelector('.model-choice-popover').getBoundingClientRect().toJSON()");
-    await sleep(180);
+    await evaluate(win, "Promise.all(document.querySelector('.model-choice-popover').getAnimations().map(a=>a.finished)).then(()=>true)");
     const before = await modelBounds();
     await evaluate(win, "document.querySelector('.reasoning-footer').click()");
     await sleep(180);
@@ -212,10 +212,9 @@ app.whenReady().then(async () => {
         assert.equal(token.generic,false); assert.equal(token.counts[0],4);
         assert.equal((await evaluate(main,"window.electronAPI.countContextBatch(['hello'],'gemini-4-argon')")).generic,true);
         dialog.showOpenDialog = async () => ({ canceled:false,filePaths:[artifacts] });
-        const initialChat = await evaluate(main,'activeChatId');
         await evaluate(main,"createNewChat(); document.getElementById('model-select').value='deepseek-flash'; onModelSelectionChange(); document.getElementById('model-select').dispatchEvent(new Event('change'));");
         await until(() => evaluate(main,"document.getElementById('context-breakdown-model').textContent==='deepseek-flash' && document.getElementById('token-estimate').style.display==='none'"),'empty ordinary chat estimate');
-        await evaluate(main,"showContextBreakdown(); window.testEnterAgent=enterAgentMode(); true;");
+        await evaluate(main,"document.getElementById('mode-agent').click(); showContextBreakdown(); window.testEnterAgent=chooseAgentProject(); true;");
         await until(() => evaluate(main,"document.getElementById('agent-workspace-trust-modal').classList.contains('visible')"),'new agent workspace trust');
         await evaluate(main,"resolveAgentWorkspaceTrust(true); window.testEnterAgent");
         await until(() => evaluate(main,"document.getElementById('token-estimate').textContent.startsWith('Toks:') && document.getElementById('context-breakdown-rows').textContent.includes('系统工具')"),'initial Agent tool and prompt tokens without switching chats');
@@ -224,7 +223,7 @@ app.whenReady().then(async () => {
         await evaluate(main,"document.getElementById('agent-info-toggle').click();"); await sleep(250);
         assert.deepEqual(await evaluate(main,"(() => {const c=getComputedStyle(document.querySelector('#agent-sidebar-context .context-breakdown'));return [c.backgroundColor,c.backdropFilter];})()"),['rgba(0, 0, 0, 0)','none']);
         await fs.writeFile(path.join(artifacts,'new-agent-context.png'),(await main.webContents.capturePage()).toPNG());
-        await evaluate(main,`hideContextBreakdown(); document.getElementById('agent-info-toggle').click(); switchChat(${JSON.stringify(initialChat)}); document.getElementById('model-select').value='gpt-5.6-terra'; onModelSelectionChange(); document.getElementById('model-select').dispatchEvent(new Event('change'));`);
+        await evaluate(main,`hideContextBreakdown(); document.getElementById('agent-info-toggle').click(); document.getElementById('mode-chat').click(); document.getElementById('model-select').value='gpt-5.6-terra'; onModelSelectionChange(); document.getElementById('model-select').dispatchEvent(new Event('change'));`);
         assert.deepEqual(await evaluate(main,"(() => { const t=document.getElementById('user-input'); t.value=Array(14).fill('一行输入文本').join('\\n'); autoResize(t); const c=getComputedStyle(t); return { scroll:c.overflowY,lines:Math.round((t.clientHeight-parseFloat(c.paddingTop)-parseFloat(c.paddingBottom))/parseFloat(c.lineHeight)),transform:getComputedStyle(document.getElementById('input-footer')).transform }; })()"),{ scroll:'auto',lines:6,transform:'none' });
         await evaluate(main,"document.querySelector('.model-selector-container .custom-select-trigger').click()");
         await sleep(200);
@@ -307,7 +306,7 @@ app.whenReady().then(async () => {
         await evaluate(main,"document.querySelector('.mode-choice-popover .choice-option:first-child').click();");
         const headerHeight = await evaluate(main,"document.querySelector('main>header').getBoundingClientRect().height");
         assert.equal(headerHeight,48);
-        await evaluate(main,"document.querySelector('.history-toolbar button:last-child').click()"); await sleep(250);
+        await evaluate(main,"document.querySelector('#history-collapse').click()"); await sleep(250);
         assert.equal(await evaluate(main,"document.querySelector('main>header').getBoundingClientRect().height"),headerHeight);
         await evaluate(main,"document.getElementById('history-restore').click()"); await sleep(250);
         assert.equal(await evaluate(main,"document.querySelector('main>header').getBoundingClientRect().height"),headerHeight);
@@ -456,7 +455,8 @@ app.whenReady().then(async () => {
         dialog.showOpenDialog = async () => ({ canceled:false,filePaths:[artifacts] });
         await evaluate(main,`(async () => {
             settingStorage.setItem('base_url',${JSON.stringify(base)}); settingStorage.setItem('api_key','test-only'); localStorage.setItem('request_endpoint','/responses'); localStorage.setItem('agent_native_notifications','false');
-            const chat=chats.find(c=>c.id===activeChatId); const selected=await electronAPI.selectAgentWorkspace(chat.id); await electronAPI.confirmAgentWorkspace(chat.id,selected.path,selected.selectionId); chat.agentWorkspace=selected.path; chat.agentWorkspaceAvailable=true; chat.messages=[{role:'user',content:'测试询问暂停'}]; chat.agentEnabled=true; chat.modelRequestSteps=0; chat.agentCompletedRounds=0; document.getElementById('model-select').value='gpt-6.1-sol'; onModelSelectionChange(); document.getElementById('model-select').dispatchEvent(new Event('change'));
+            const chat=chats.find(c=>c.id===activeChatId); const selected=await electronAPI.selectAgentWorkspace(chat.id); if (selected.requiresConfirmation) await electronAPI.confirmAgentWorkspace(chat.id,selected.path,selected.selectionId); chat.agentWorkspace=selected.path; chat.agentWorkspaceAvailable=true; chat.messages=[{role:'user',content:'测试询问暂停'}]; chat.agentEnabled=true; chat.modelRequestSteps=0; chat.agentCompletedRounds=0; document.getElementById('model-select').value='gpt-6.1-sol'; onModelSelectionChange(); document.getElementById('model-select').dispatchEvent(new Event('change'));
+            await renderMessagesWithResolvedRefs(chat.messages);
             const transcript = document.getElementById('messages-wrapper');
             const history = document.createElement('div');
             history.style.height = transcript.clientHeight + 'px';
@@ -604,7 +604,14 @@ app.whenReady().then(async () => {
         assert.equal((await evaluate(main,'window.testShell')).cancelled,true);
         console.log('foreground stopped; checking archive');
         await evaluate(main,"appendAgentToolMessageToUI({toolName:'start_process',arguments:{command:'a very long command '.repeat(100)},status:'done',toolId:'compact-background',result:{success:true}})");
-        assert.equal(await evaluate(main,"(() => {const n=document.querySelector('[data-agent-tool-id=compact-background] .agent-tool-summary-text'); return n.clientHeight<=parseFloat(getComputedStyle(n).lineHeight)+1;})()"),true);
+        assert.equal(await evaluate(main,`(() => {
+            const row = document.querySelector('[data-agent-tool-id=compact-background] .agent-tool-row');
+            const n = row.querySelector('.agent-tool-summary-text');
+            const reference = document.querySelector('.agent-round-summary');
+            return n.clientHeight <= parseFloat(getComputedStyle(n).lineHeight) + 1 &&
+                getComputedStyle(row).borderLeftWidth === '0px' && !row.querySelector('svg:not(.agent-tool-toggle)') &&
+                getComputedStyle(n).color === getComputedStyle(reference).color;
+        })()`),true);
         const archiveResult = await evaluate(main,`(async () => {
             const progress=[]; let busySeen=false;
             const observer=new MutationObserver(()=>{const bar=document.querySelector('#voice-notification [role=progressbar]');if(bar){progress.push(Number(bar.getAttribute('aria-valuenow')));busySeen ||= document.getElementById('archive-import').disabled;}});
@@ -623,7 +630,7 @@ app.whenReady().then(async () => {
         const agentChatId = await evaluate(main, `(async () => {
             const agent = chats.find(chat => chat.id === activeChatId);
             const message = agent.messages.findLast(item => item.generatedImages?.length);
-            const id = createNewChat();
+            const id = createNewChat({ agent:false });
             const chat = chats.find(item => item.id === id);
             chat.messages.push(message);
             await renderMessagesWithResolvedRefs(chat.messages, true);
@@ -801,8 +808,8 @@ app.whenReady().then(async () => {
         await evaluate(main,"document.getElementById('user-input').value='窄屏统计';autoResize(document.getElementById('user-input'));chats.find(c=>c.id===activeChatId).lastRequestFailed=false;AIUIEnhancements.changed()");await sleep(250);
         assert.equal(await composerControls(main), true);
         await evaluate(main,"toggleSidebar(true)");
-        assert.equal(await evaluate(main,"(() => {const b=document.getElementById('history-new-chat'),c=document.querySelector('.history-toolbar button:last-child');return b.textContent.trim()===''&&Math.abs(b.getBoundingClientRect().top-c.getBoundingClientRect().top)<1;})()"),true);
-        await evaluate(main,"document.querySelector('.history-toolbar button:last-child').click()");
+        assert.equal(await evaluate(main,"(() => {const b=document.getElementById('history-new-chat'),c=document.querySelector('#history-collapse');return b.textContent.trim()===''&&Math.abs(b.getBoundingClientRect().top-c.getBoundingClientRect().top)<1;})()"),true);
+        await evaluate(main,"document.querySelector('#history-collapse').click()");
         assert.equal(await evaluate(main,"document.getElementById('sidebar').classList.contains('active')"),false);
         await evaluate(main,"document.getElementById('model-selector-trigger').click()");
         assert.equal(await evaluate(main,"(() => { const r=document.querySelector('.choice-popover.open').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;})()"),true);
@@ -822,7 +829,7 @@ app.whenReady().then(async () => {
         await evaluate(main,`(() => {
             AIUIEnhancements.closeChoices();
             settingStorage.setItem('base_url',${JSON.stringify(base)});
-            createNewChat();
+            createNewChat({agent:false});
             switchToImageGeneration();
             document.getElementById('user-input').value = '生成测试图片';
             return sendMessage();

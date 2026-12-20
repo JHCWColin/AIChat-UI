@@ -2,7 +2,7 @@
     const api = window.electronAPI?.computerUse;
     if (!api) return;
 
-    document.getElementById("agent-entry-btn").insertAdjacentHTML("afterend", `
+    document.getElementById("desktop-work-entry-btn").insertAdjacentHTML("afterend", `
         <button type="button" id="computer-use-entry-btn" style="display:none;" aria-pressed="false">
             <i data-lucide="mouse-pointer-2" class="w-4 h-4"></i> ${I18N.label("操控电脑")}
             <i data-lucide="check" class="computer-use-check w-4 h-4" aria-hidden="true"></i>

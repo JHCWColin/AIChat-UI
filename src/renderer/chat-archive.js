@@ -172,7 +172,8 @@
                 await progress(72+ ++imageCompleted/imageTotal*18,'保存图片');
             }
             await progress(94,'保存会话');
-            saveChatsToStorage(staged); chats = staged;
+            const unique = deduplicateDrafts(staged, activeChatId);
+            saveChatsToStorage(unique); chats = unique;
             renderChatHistory(); const active = chats.find(chat => chat.id === activeChatId); if (active) await renderMessagesWithResolvedRefs(active.messages);
             await progress(100,'完成');
             const message = `已追加 ${addedChats} 个会话、${addedMessages} 条消息`;

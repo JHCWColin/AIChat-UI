@@ -113,13 +113,13 @@ app.whenReady().then(async () => {
         assert.deepEqual(await evaluate(account, "[document.documentElement.lang, document.querySelector('h1').textContent]"),
             ['ja', 'Aqueous Cloudにログイン']);
         for (const locale of ['ja', 'ko', 'ru', 'zh-TW', 'zh-CN']) {
-            await evaluate(prefs, `{
-                const select = document.getElementById('language-select');
-                select.value = '${locale}';
-                select.dispatchEvent(new Event('change', { bubbles: true }));
+            await evaluate(main, `{
+                document.getElementById('profile-trigger').click();
+                document.getElementById('language-btn').click();
+                document.querySelector('#language-options [data-locale="${locale}"]').click();
             }`);
-            assert.equal(await evaluate(prefs, 'document.documentElement.lang'), locale);
-            await until(() => evaluate(main, `document.documentElement.lang === '${locale}'`), 'main language synchronized');
+            assert.equal(await evaluate(main, 'document.documentElement.lang'), locale);
+            await until(() => evaluate(prefs, `document.documentElement.lang === '${locale}'`), 'preferences language synchronized');
             for (const panel of [account, gateway]) {
                 await until(() => evaluate(panel, `document.documentElement.lang === '${locale}' && document.querySelector('h1').textContent === I18N.t(document.querySelector('h1').dataset.i18n)`), 'panel language synchronized');
             }

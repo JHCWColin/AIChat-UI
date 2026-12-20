@@ -98,7 +98,8 @@ app.whenReady().then(async () => {
             localStorage.setItem('request_endpoint', '/responses');
             localStorage.setItem('agent_native_notifications', 'false');
             closeSetupGuide();
-            window.smokeEnterAgent = enterAgentMode();
+            document.getElementById('mode-agent').click();
+            window.smokeEnterAgent = chooseAgentProject();
         })()`);
         await until(() => evaluate(main, "document.getElementById('agent-workspace-trust-modal').classList.contains('visible')"), "workspace binding");
         await evaluate(main, "resolveAgentWorkspaceTrust(true); window.smokeEnterAgent");
@@ -108,6 +109,17 @@ app.whenReady().then(async () => {
         await evaluate(main, "hideVoiceNotification()");
         await send(main, "请先查看项目结构，告诉我从哪里开始阅读。");
         const initial = await request(1);
+        const actions = () => evaluate(main, `(() => {
+            const rect = id => document.getElementById(id).getBoundingClientRect();
+            const send = rect('send-btn'), stop = rect('stop-btn'), plus = rect('attach-plus-btn');
+            return [!!send.width, !!stop.width, [send,stop].every(r => !r.width || r.top === plus.top),
+                !send.width || !stop.width || send.right <= stop.left];
+        })()`);
+        assert.deepEqual(await actions(), [false,true,true,true]);
+        await evaluate(main, "document.getElementById('user-input').value='follow-up'");
+        assert.deepEqual(await actions(), [true,true,true,true]);
+        await evaluate(main, "document.getElementById('user-input').value=''");
+
         assert.match(initial.body.instructions, /one or two short, user-facing sentences/);
         assert.match(initial.body.instructions, /You live inside AIUI\..*JHCWColin/);
         assert.match(inputText(initial).at(-1), /^CRITICAL EXECUTION REQUIREMENT:/);
@@ -383,7 +395,7 @@ app.whenReady().then(async () => {
         finish(followup, [message("已完成剩余的验证。")]);
         await until(() => evaluate(main, "!isGenerating && [...document.querySelectorAll('.agent-final-row .ai-content-area')].at(-1)?.textContent.includes('已完成剩余的验证。')"), "Agent continues after clicking the final response action");
 
-        await evaluate(main, "createNewChat(); clearAttachments(); AIUIMemory.setEnabled(true)");
+        await evaluate(main, "createNewChat({ agent: false }); clearAttachments(); AIUIMemory.setEnabled(true)");
         await send(main, "请帮我记住我喜欢四格缩进。");
         const ordinary = await request(15);
         assert.match(ordinary.body.instructions, /explicit consent for that specific change/);
@@ -405,6 +417,7 @@ app.whenReady().then(async () => {
             "return [getComputedStyle(pre).scrollbarWidth, getComputedStyle(code).scrollbarWidth, scroller?.scrollLeft > 0," +
             "Boolean(code.classList.contains('hljs') && pre.querySelector('.code-copy-btn'))];" +
             "})()"), ["none", "none", true, true]);
+        assert.deepEqual(await actions(), [true,false,true,true]);
         const usage = await evaluate(main, "electronAPI.getUsageStatistics(0)");
         assert.equal(usage.chat.input, 23);
         assert.equal(usage.chat.output, 30);
