@@ -215,8 +215,7 @@ app.whenReady().then(async () => {
         await evaluate(main,"createNewChat(); document.getElementById('model-select').value='deepseek-flash'; onModelSelectionChange(); document.getElementById('model-select').dispatchEvent(new Event('change'));");
         assert.equal(await evaluate(main,"document.getElementById('token-estimate').style.display"),'none');
         await evaluate(main,"document.getElementById('mode-agent').click(); showContextBreakdown(); window.testEnterAgent=chooseAgentProject(); true;");
-        await until(() => evaluate(main,"document.getElementById('agent-workspace-trust-modal').classList.contains('visible')"),'new agent workspace trust');
-        await evaluate(main,"resolveAgentWorkspaceTrust(true); window.testEnterAgent");
+        await evaluate(main,"window.testEnterAgent");
         await sleep(200);
         assert.equal(await evaluate(main,"document.getElementById('token-estimate').textContent"),'');
         await evaluate(main,"chats.find(c=>c.id===activeChatId).messages.push({role:'user',content:'测试任务'}); switchChat(activeChatId)");
@@ -265,7 +264,6 @@ app.whenReady().then(async () => {
         assert.ok(sidebarAnimation.frames.every(frame=>Object.keys(sidebarAnimation.before).every(key=>Math.abs(frame[key]-sidebarAnimation.before[key])<1)),JSON.stringify(sidebarAnimation));
         assert.equal(sidebarAnimation.closedWidth,0);
         assert.equal(await composerControls(main), true);
-        assert.equal(await evaluate(main,"document.getElementById('command-mode-trigger').textContent"),'Safe Commands Only');
         assert.equal(await evaluate(main,"document.getElementById('voice-btn') === null && typeof toggleVoiceRecording === 'undefined' && typeof transcribeAudio === 'undefined'"),true);
         assert.deepEqual(await evaluate(main,"[document.querySelector('#sidebar #account-label').textContent, Boolean(document.querySelector('#sidebar #archive-import'))]"),['未登录',false]);
         await evaluate(main,"electronAPI.openAccount()");
@@ -296,10 +294,6 @@ app.whenReady().then(async () => {
         await sleep(180);
         await fs.writeFile(path.join(artifacts,'command-mode-picker.png'),(await main.webContents.capturePage()).toPNG());
         await evaluate(main,"document.querySelector('.mode-choice-popover .choice-option:last-child').click();");
-        await until(() => evaluate(main,"document.getElementById('agent-yolo-warning-modal').classList.contains('modal-active')"),'permission confirmation');
-        await evaluate(main,"resolveAgentYoloWarning(false);");
-        assert.equal(await evaluate(main,"document.getElementById('command-mode-trigger').textContent"),'Safe Commands Only');
-        await evaluate(main,"document.getElementById('command-mode-trigger').click(); document.querySelector('.mode-choice-popover .choice-option:last-child').click(); resolveAgentYoloWarning(true);");
         assert.equal(await evaluate(main,"document.getElementById('command-mode-trigger').textContent"),'YOLO Mode');
         assert.equal(await evaluate(main,`(() => {
             const trigger = document.getElementById('command-mode-trigger');
@@ -389,7 +383,6 @@ app.whenReady().then(async () => {
             const controls = ['#port', '#read-code', '#save-network', '#allow-write'];
             return controls.map(selector => getComputedStyle(document.querySelector(selector)).backgroundColor);
         })()`), ['rgb(246, 246, 246)', 'rgba(0, 0, 0, 0)', 'rgb(246, 246, 246)', 'rgb(133, 133, 133)']);
-        assert.equal(await evaluate(main,"getComputedStyle(document.querySelector('#agent-yolo-warning-modal p')).color"),'rgb(104, 102, 96)');
         await evaluate(main,"setTheme('dark')");
         let modelCalls = 0;
         let modelListAvailable = true;

@@ -120,18 +120,18 @@
             padding: 7px 11px;
             border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.08);
+            background: rgba(255, 255, 255, calc(0.08 * var(--glass-tint-scale)));
             color: #d1d5db;
             font-size: 11px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            backdrop-filter: blur(16px);
+            backdrop-filter: blur(calc(16px * var(--glass-blur-scale)));
         }
 
         body.theme-light .status {
             border-color: rgba(0, 0, 0, 0.1);
-            background: rgba(255, 255, 255, 0.65);
+            background: rgba(255, 255, 255, calc(0.65 * var(--glass-tint-scale)));
             color: #4b5563;
         }
 
@@ -142,14 +142,14 @@
             flex-direction: column;
             border: 1px solid rgba(255, 255, 255, 0.13);
             border-radius: 22px;
-            background: rgba(28, 28, 30, 0.72);
+            background: rgba(28, 28, 30, calc(0.72 * var(--glass-tint-scale)));
             box-shadow: 0 14px 42px rgba(0, 0, 0, 0.2);
-            backdrop-filter: blur(24px) saturate(135%);
+            backdrop-filter: blur(calc(24px * var(--glass-blur-scale))) saturate(135%);
         }
 
         body.theme-light .card {
             border-color: rgba(0, 0, 0, 0.08);
-            background: rgba(255, 255, 255, 0.72);
+            background: rgba(255, 255, 255, calc(0.72 * var(--glass-tint-scale)));
             box-shadow: 0 14px 42px rgba(0, 0, 0, 0.08);
         }
 
@@ -250,14 +250,14 @@
             padding: 9px 14px;
             border: 1px solid rgba(255, 255, 255, 0.16);
             border-radius: 999px;
-            background: rgba(15, 23, 42, 0.9);
+            background: rgba(15, 23, 42, calc(0.9 * var(--glass-tint-scale)));
             color: #fff;
             font-size: 12px;
             opacity: 0;
             pointer-events: none;
             transform: translate(-50%, -12px);
             transition: 0.25s ease;
-            backdrop-filter: blur(18px);
+            backdrop-filter: blur(calc(18px * var(--glass-blur-scale)));
         }
 
         .toast.show {

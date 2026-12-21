@@ -4,7 +4,7 @@
 <h1 align="center">Your Next Gen Vibe Coding Toolkit</h2>
 
 <p align="center">
-  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.5.2"><img src="https://img.shields.io/badge/version-V11.5.2-blue" alt="Version"></a>
+  <a href="https://github.com/JHCWColin/AIChat-UI/releases/tag/V11.5.3"><img src="https://img.shields.io/badge/version-V11.5.3-blue" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License"></a>
 </p>
 
@@ -28,7 +28,7 @@ A local Agent with an out-of-the-box experience. Built-in Python, FFmpeg, an Off
   <img src="docs/screenshots/agent-loop-preview.png" alt="Agent page, only a running hint">
 </p>
 
-Select Agent, then choose a recent project or a new folder below the composer. Confirm that you trust the folder. Sending the first message locks the conversation mode and project. If the folder becomes unavailable, you can select a replacement. Switching modes opens the shared blank conversation and shows the history for that mode. Below the chat box you can view the currently selected model and reasoning depth, context usage and cache ratio, token speed and total tokens, and the round count.
+Select Agent, then choose a recent project or a new folder below the composer. Sending the first message locks the conversation mode and project. If the folder becomes unavailable, you can select a replacement. Switching modes opens the shared blank conversation and shows the history for that mode. Below the chat box you can view the currently selected model and reasoning depth, context usage and cache ratio, token speed and total tokens, and the round count.
 
 With an image-capable model, ask Agent to inspect a specific page, slide, or image frame. `view_document_page` reads a workspace file or the original of a supported attachment on this device. It renders PDFs and raster images with the bundled Agent runtime. Word, PowerPoint, Excel, OpenDocument, and supported vector drawings require a local LibreOffice installation. Excel uses print pagination, including configured print areas. Reattach older files if their originals are unavailable.
 
@@ -151,7 +151,7 @@ Developer: JHCWColin
   <img src="docs/screenshots/agent-loop-preview.png" alt="agent页面，只有运行提示">
 </p>
 
-切换到 Agent 模式，在输入框下方选择最近的专案或新的文件夹，确认信任后即可开始。首条消息发出后，该会话的模式和专案随即固定。原目录失效时可以重新选择。两种模式共用一个空白会话，分别显示各自的历史记录。你可以在对话框下方查看当前选择的模型及推理深度、上下文用量及缓存占比、Token速度及Token总量、和轮数信息。
+切换到 Agent 模式，在输入框下方选择最近的专案或新的文件夹。首条消息发出后，该会话的模式和专案随即固定。原目录失效时可以重新选择。两种模式共用一个空白会话，分别显示各自的历史记录。你可以在对话框下方查看当前选择的模型及推理深度、上下文用量及缓存占比、Token速度及Token总量、和轮数信息。
 
 使用支持图片输入的模型时，可以直接让 Agent 查看某一页文档、某张幻灯片或某一帧图像。`view_document_page` 可以读取工作区原件及本机保留的附件原件。PDF 和位图由随桌面版提供的 Agent 运行时渲染。Word、PowerPoint、Excel、OpenDocument 以及受支持的矢量绘图需要本机安装 LibreOffice。Excel 按打印设置分页，包含已有的打印区域设置。旧附件若未保留原件，请重新添加。
 

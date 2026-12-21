@@ -66,8 +66,6 @@
     let agentQuestionResolver = null;
     let pendingAgentQuestion = null;
     let agentApprovalRow = null;
-    let agentWorkspaceTrustResolver = null;
-    let agentYoloResolver = null;
     const savedAgentCommandMode = localStorage.getItem("agent_command_mode");
     let agentCommandMode = ["safe", "ask", "yolo"].includes(savedAgentCommandMode) ? savedAgentCommandMode : "safe";
     let agentToolSequence = 0;
@@ -291,8 +289,6 @@
             if (!selection.path || selection.exists === false) throw new Error("工作区不可用");
             let binding = selection;
             if (selection.requiresConfirmation) {
-                const trusted = await requestAgentWorkspaceTrust(selection);
-                if (!trusted || !current()) return false;
                 if (!window.electronAPI?.confirmAgentWorkspace) throw new Error("当前版本不支持确认 Agent 工作区");
                 binding = await window.electronAPI.confirmAgentWorkspace(chat.id, selection.path, selection.selectionId);
             }
@@ -351,64 +347,9 @@
         }
     }
 
-    function resolveAgentWorkspaceTrust(confirmed) {
-        const modal = document.getElementById("agent-workspace-trust-modal");
-        if (modal) closeAnimatedModal(modal, "visible");
-        const resolver = agentWorkspaceTrustResolver;
-        agentWorkspaceTrustResolver = null;
-        if (resolver) resolver(Boolean(confirmed));
-    }
-
-    function requestAgentWorkspaceTrust(selection) {
-        const modal = document.getElementById("agent-workspace-trust-modal");
-        if (!modal) return Promise.resolve(false);
-        if (agentWorkspaceTrustResolver) resolveAgentWorkspaceTrust(false);
-
-        const workspacePath = String(selection?.path || "");
-        const pathElement = document.getElementById("agent-workspace-trust-path");
-        if (pathElement) {
-            I18N.bind(pathElement, "textContent", "工作区：{}", (workspacePath));
-            pathElement.title = workspacePath;
-        }
-
-        const fileList = document.getElementById("agent-workspace-trust-files");
-        if (fileList) {
-            fileList.replaceChildren();
-            const item = document.createElement("li");
-            I18N.bind(item, "textContent", "工作区中的文档可能包含影响 Agent 行为的指令，请仅信任你了解的目录。");
-            fileList.appendChild(item);
-        }
-
-        openAnimatedModal(modal, "visible");
-        return new Promise(resolve => {
-            agentWorkspaceTrustResolver = resolve;
-        });
-    }
-
-    function resolveAgentYoloWarning(confirmed) {
-        const modal = document.getElementById("agent-yolo-warning-modal");
-        if (modal) closeAnimatedModal(modal, "visible");
-        const resolver = agentYoloResolver;
-        agentYoloResolver = null;
-        if (resolver) resolver(Boolean(confirmed));
-    }
-
-    function requestAgentYoloWarning() {
-        const modal = document.getElementById("agent-yolo-warning-modal");
-        if (!modal) return Promise.resolve(false);
-        openAnimatedModal(modal, "visible");
-        return new Promise(resolve => {
-            agentYoloResolver = resolve;
-        });
-    }
-
-    async function onAgentCommandModeChange(value) {
+    function onAgentCommandModeChange(value) {
         const select = document.getElementById("agent-command-mode-select");
-        if (value === "yolo") {
-            if (agentCommandMode !== "yolo" && await requestAgentYoloWarning()) agentCommandMode = "yolo";
-        } else {
-            agentCommandMode = value === "ask" ? "ask" : "safe";
-        }
+        agentCommandMode = value === "yolo" || value === "ask" ? value : "safe";
         localStorage.setItem("agent_command_mode", agentCommandMode);
         if (select) select.value = agentCommandMode;
         window.AIUIEnhancements?.changed();
@@ -3084,7 +3025,6 @@
         // task must not leave them holding ports in the background.
         window.electronAPI?.stopAllAgentProcesses?.().catch(() => {});
         resolveAgentCommandApproval("reject");
-        resolveAgentYoloWarning(false);
     }
 
     async function populateAgentSettings() {
@@ -3176,8 +3116,6 @@
     };
     window.resolveAgentCommandApproval = resolveAgentCommandApproval;
     window.onAgentCommandModeChange = onAgentCommandModeChange;
-    window.resolveAgentWorkspaceTrust = resolveAgentWorkspaceTrust;
-    window.resolveAgentYoloWarning = resolveAgentYoloWarning;
     window.appendAgentToolMessageToUI = appendAgentToolMessageToUI;
     window.appendAgentQuestionAnswerToUI = appendAgentQuestionAnswerToUI;
     window.captureAgentActivityView = captureAgentActivityView;

@@ -266,9 +266,7 @@ test("a native desktop stop replaces the in-flight model request and the Agent c
     vm.runInContext(fs.readFileSync(path.join(projectRoot, "renderer", "agent-computer-use.js"), "utf8"), context);
     context.AgentComputerUse.sync(chat);
     await Promise.resolve();
-    const click = authorize({ isTrusted: true });
-    context.resolveAgentComputerUseConfirm(true);
-    await click;
+    await authorize({ isTrusted: true });
     const fetch = context.fetchEndpointWithFallback;
     context.fetchEndpointWithFallback = async (...args) => {
         const response = await fetch(...args);

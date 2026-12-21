@@ -101,11 +101,8 @@ app.whenReady().then(async () => {
             document.getElementById('mode-agent').click();
             window.smokeEnterAgent = chooseAgentProject();
         })()`);
-        await until(() => evaluate(main, "document.getElementById('agent-workspace-trust-modal').classList.contains('visible')"), "workspace binding");
-        await evaluate(main, "resolveAgentWorkspaceTrust(true); window.smokeEnterAgent");
-        await evaluate(main, "window.smokeCommandMode = onAgentCommandModeChange('yolo'); true");
-        await until(() => evaluate(main, "document.getElementById('agent-yolo-warning-modal').classList.contains('visible')"), "YOLO confirmation");
-        await evaluate(main, "resolveAgentYoloWarning(true); window.smokeCommandMode");
+        await evaluate(main, "window.smokeEnterAgent");
+        await evaluate(main, "onAgentCommandModeChange('yolo')");
         await evaluate(main, "hideVoiceNotification()");
         await send(main, "请先查看项目结构，告诉我从哪里开始阅读。");
         const initial = await request(1);

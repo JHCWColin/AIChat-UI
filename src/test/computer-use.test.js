@@ -65,9 +65,9 @@ test("revoking a desktop tool adds a context notice and drops its screenshot whi
         const controller = sandbox.AgentComputerUse;
         controller.sync({ id: "chat", agentEnabled: true });
         await Promise.resolve();
-        const authorization = click({ isTrusted: true });
-        sandbox.resolveAgentComputerUseConfirm(true);
-        await authorization;
+        await click({ isTrusted: false });
+        assert.equal(await controller.begin("chat", "grant"), false);
+        await click({ isTrusted: true });
         assert.equal(await controller.begin("chat", "grant"), true);
         const messages = [{ role: "system", content: "original prompt" }, { role: "user", content: "task" }];
         const initial = controller.prepareRequest(messages, "chat");

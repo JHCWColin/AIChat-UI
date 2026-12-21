@@ -128,18 +128,6 @@ if (process.platform !== "win32") {
             const send = text => evaluate(value => { document.getElementById("user-input").value = value; void sendMessage(); }, text);
             const waitForAgent = () => until(() => evaluate(() => !window.isAgentTaskRunning()), "Agent completion");
             const button = (pid, name, click = true) => until(() => fixture.send("button", { pid, name, click }), "native button " + name);
-            async function clickPageElement(selector) {
-                const point = await until(() => evaluate(value => {
-                    const element = document.querySelector(value);
-                    if (!element || element.offsetParent === null) return null;
-                    const bounds = element.getBoundingClientRect();
-                    return { x: Math.floor(bounds.x + bounds.width / 2), y: Math.floor(bounds.y + bounds.height / 2) };
-                }, selector), "visible page element " + selector);
-                const zoom = win.webContents.getZoomFactor();
-                const x = Math.round(point.x * zoom), y = Math.round(point.y * zoom);
-                win.webContents.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
-                win.webContents.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount: 1 });
-            }
             async function authorize() {
                 if (await evaluate(() => document.getElementById("computer-use-entry-btn").getAttribute("aria-pressed") === "true")) return;
                 await fixture.send("hide");
@@ -168,8 +156,6 @@ if (process.platform !== "win32") {
                 win.webContents.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
                 win.webContents.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount: 1 });
                 await until(() => evaluate(() => window.smokeClick?.trusted), "trusted menu click");
-                await until(() => evaluate(() => document.getElementById("agent-computer-use-modal").classList.contains("modal-active")), "animated Computer Use confirmation");
-                await clickPageElement("#agent-computer-use-modal .agent-computer-use-allow");
                 await until(() => evaluate(() => document.getElementById("computer-use-entry-btn").getAttribute("aria-pressed") === "true"), "grant");
             }
 

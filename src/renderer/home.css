@@ -38,11 +38,6 @@ body.agent-mode .conversation-modes::before { translate:100% 0; }
     background:var(--accent-primary); color:white;
 }
 #profile-trigger:not(.signed-in) #profile-initial, .signed-in .account-button-icon svg { display:none; }
-#project-menu, #language-dialog {
-    background:var(--home-card)!important; color:var(--conversation-text)!important;
-    border:1px solid var(--conversation-line)!important; border-radius:13px!important;
-    box-shadow:0 8px 28px rgb(0 0 0 / .18)!important;
-}
 #profile-menu, #project-menu {
     transform-origin:bottom left; transform:translateY(5px) scale(.975);
     transition:opacity .16s,transform .22s var(--home-ease),visibility .2s;
@@ -56,7 +51,9 @@ body.agent-mode .conversation-modes::before { translate:100% 0; }
 #profile-name, #project-menu>div:first-of-type { color:var(--conversation-muted); font-size:12px; padding:4px 8px; }
 #project-menu>button { justify-content:flex-start; align-items:center; }
 #project-menu>div:first-of-type { border-top:1px solid var(--conversation-line); padding-top:10px; margin-top:5px; }
-#project-menu small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#project-menu .choice-options { gap:3px; }
+#project-menu .choice-options .choice-option { padding-block:6px; }
+#project-menu small { margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #project-menu .choice-option>span:first-child { min-width:0; }
 #project-trigger { margin-right:auto; min-width:0; max-width:38%; flex:0 1 auto; }
 #project-trigger svg:last-child { width:13px; opacity:.7; transition:rotate .18s; }

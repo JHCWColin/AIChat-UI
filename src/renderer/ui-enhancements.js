@@ -189,10 +189,10 @@
             modePopover.append(heading,options);
             openChoice(modePopover,modeTrigger);
         };
-        async function setMode(value) {
+        function setMode(value) {
             closeChoices(true);
             if (mode.value === value) return;
-            await window.onAgentCommandModeChange(value);
+            window.onAgentCommandModeChange(value);
             syncMode();
         }
         function syncMode() { syncCommandMode(); }
@@ -649,8 +649,7 @@
             'developer-mode-toggle':'developer_mode', 'record-logs-toggle':'record_logs',
             'input-max-lines':'input_max_lines',
             'agent-native-notifications':'agent_native_notifications', 'agent-keep-awake':'agent_keep_awake',
-            'agent-tool-prompt-default':'agent_tool_prompt_default', 'enhanced-tool-parser':'enhanced_tool_parser',
-            'liquid-glass-toggle':'liquid_glass_enabled'
+            'agent-tool-prompt-default':'agent_tool_prompt_default', 'enhanced-tool-parser':'enhanced_tool_parser'
         };
         function persistImmediateSetting(event) {
             const input = event.target;

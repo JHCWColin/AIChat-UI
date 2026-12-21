@@ -1,10 +1,27 @@
-/* "Enable liquid glass" preference: keep translucent surfaces but remove every
-   backdrop blur. Animation filters are intentionally left untouched. */
-html.liquid-glass-disabled,
-html.liquid-glass-disabled body,
-html.liquid-glass-disabled body *,
-html.liquid-glass-disabled body *::before,
-html.liquid-glass-disabled body *::after {
+:root {
+    --glass-blur-scale: 1;
+    --glass-tint-scale: 1;
+}
+html[data-liquid-glass="clear"] {
+    --glass-blur-scale: .4;
+    --glass-tint-scale: .78;
+}
+html[data-liquid-glass="balanced"] {
+    --glass-blur-scale: .7;
+    --glass-tint-scale: .9;
+}
+
+/* Keep the original tint and disable backdrop filters without changing animations. */
+html[data-liquid-glass="none"],
+html[data-liquid-glass="none"] body,
+html[data-liquid-glass="none"] body *,
+html[data-liquid-glass="none"] body *::before,
+html[data-liquid-glass="none"] body *::after {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+}
+
+.liquid-glass-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 640px) {
+    .liquid-glass-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

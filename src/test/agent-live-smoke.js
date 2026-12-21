@@ -183,11 +183,7 @@ if (process.env.AIUI_AGENT_LIVE_TEST !== "1") {
 
     async function runRound(label, prompt, timeoutMs = 300000, { allowImageCapabilityError = false } = {}) {
         const startedAt = Date.now();
-        await evaluate(async () => {
-            const changing = onAgentCommandModeChange("yolo");
-            resolveAgentYoloWarning(true);
-            await changing;
-        });
+        await evaluate(() => onAgentCommandModeChange("yolo"));
         await evaluate((id, text) => {
             const chat = chats.find(item => String(item.id) === id);
             window.__liveSmokeRound = { done: false, failed: false, startIndex: chat.messages.length };
@@ -308,9 +304,8 @@ if (process.env.AIUI_AGENT_LIVE_TEST !== "1") {
             if (![...select.options].some(option => option.value === "deepseek-flash")) select.add(new Option("deepseek-flash", "deepseek-flash"));
             select.value = "deepseek-flash";
             renderChatHistory(); renderMessages([]); updateAgentUIForChat(testChat);
-            const changing = onAgentCommandModeChange("yolo");
-            resolveAgentYoloWarning(true);
-            return changing.then(() => ({ configured: true }));
+            onAgentCommandModeChange("yolo");
+            return { configured: true };
         }, chatId, workspace);
         assert(config.configured, "Existing API configuration was unavailable in the isolated profile");
         await observeRealResponses();

@@ -12,6 +12,7 @@ const { app, BrowserWindow } = electron;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'aiui-home-'));
 app.setPath('userData', profile);
 app.commandLine.appendSwitch('disable-gpu');
+let cancelFolderSelection = false;
 let folder = path.join(profile, 'POV片头');
 fs.mkdirSync(folder);
 const legacy = { old: 'D:\\Code\\ai-fn', remote: 'd:/code/AI-FN/' };
@@ -35,7 +36,7 @@ Module._load = function(id, ...args) {
         },
         Tray: class extends EventEmitter { setToolTip() {} setContextMenu() {} isDestroyed() { return false; } },
         powerSaveBlocker: { start: () => 1, stop() {} },
-        dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [folder] }) }
+        dialog: { showOpenDialog: async () => cancelFolderSelection ? { canceled: true, filePaths: [] } : { canceled: false, filePaths: [folder] } }
     };
 };
 require('../main/main');
@@ -51,7 +52,10 @@ async function until(callback, description) {
 
 app.whenReady().then(async () => {
     const win = await until(() => BrowserWindow.getAllWindows().find(item => /index\.html$/.test(item.webContents.getURL())), 'main');
-    const run = source => win.webContents.executeJavaScript(source, true);
+    const run = async source => {
+        try { return await win.webContents.executeJavaScript(source, true); }
+        catch (cause) { throw new Error(`Renderer evaluation failed: ${source}`, { cause }); }
+    };
     win.webContents.on('console-message', ({level,message}) => { if (level === 'error') console.error(message); });
     const click = id => run("document.getElementById('" + id + "').click()");
     const wait = condition => until(() => run(condition), condition);
@@ -82,15 +86,27 @@ app.whenReady().then(async () => {
     ],2).map(chat=>chat.id)`),[2,3,4,5]);
     await click('profile-trigger');
     await shot('menu');
-    const glass = `(() => {
-        const menu = getComputedStyle(document.getElementById('profile-menu'));
-        const model = getComputedStyle(document.querySelector('.model-choice-popover'));
-        return menu.backgroundColor.startsWith('rgba') && menu.backgroundColor === model.backgroundColor &&
-            menu.backdropFilter.includes('blur') && menu.backdropFilter === model.backdropFilter;
-    })()`;
-    assert.ok(await run(glass));
+    const glass = async selector => run(`(() => {
+        const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
+        return [style.backgroundColor, style.backdropFilter];
+    })()`);
+    assert.deepEqual(await glass('#profile-menu'), await glass('.model-choice-popover'));
     await click('language-btn');
     assert.equal(await run("document.querySelectorAll('#language-dialog[open] [aria-pressed=true]').length"), 1);
+    for (const theme of ['dark', 'light']) {
+        await run(`setTheme('${theme}',false)`);
+        const tints = [];
+        for (const [level, blur] of [['none','none'], ['clear','blur(6.4px)'], ['balanced','blur(11.2px)'], ['opaque','blur(16px)']]) {
+            await run(`document.querySelector('[data-glass-level=${level}]').click()`);
+            const style = await glass('#language-dialog');
+            assert.deepEqual(style, await glass('.model-choice-popover'));
+            assert.equal(style[1], blur);
+            tints.push(Number(style[0].match(/, ([\d.]+)\)$/)?.[1]));
+            assert.equal(await run("document.querySelector('[data-glass-level][aria-pressed=true]').dataset.glassLevel"), level);
+        }
+        assert.ok(tints[1] < tints[2] && tints[2] < tints[3] && tints[0] === tints[3]);
+    }
+    await run("setTheme('dark',false)");
     await shot('language');
     await run("document.querySelector('[data-locale=zh-CN]').click()");
     assert.equal(await run("I18N.getLocale()"), 'zh-CN');
@@ -106,9 +122,8 @@ app.whenReady().then(async () => {
     assert.notEqual(await run("document.getElementById('welcome-prompt').textContent"), previousHeading);
     assert.deepEqual(await run("[activeChatId, chats.length, chats[0].agentEnabled,document.getElementById('user-input').value]"), [draft,1,true,'测试草稿']);
     const bind = async () => {
-        await wait("document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)') !== null");
-        await run('resolveAgentWorkspaceTrust(true); pendingAgentBinding(chats[0])');
-        assert.equal(await run("chats[0].agentWorkspace"), await fs.promises.realpath(folder));
+        const expected = await fs.promises.realpath(folder);
+        await wait("chats[0].agentWorkspace === " + JSON.stringify(expected));
     };
     await click('project-trigger');
     await run("document.querySelector('#project-menu button').click()");
@@ -121,12 +136,21 @@ app.whenReady().then(async () => {
     await bind();
     await click('project-trigger');
     await shot('projects');
+    await click('command-mode-trigger');
+    assert.deepEqual(await glass('#project-menu'), await glass('.mode-choice-popover'));
+    await click('project-trigger');
+    assert.ok(await run(`(() => {
+        const project = document.querySelector('#project-menu .choice-options');
+        const normal = document.querySelector('.mode-choice-popover .choice-options');
+        return parseFloat(getComputedStyle(project).gap) < parseFloat(getComputedStyle(normal).gap) &&
+            parseFloat(getComputedStyle(project.firstElementChild).paddingTop) < parseFloat(getComputedStyle(normal.firstElementChild).paddingTop);
+    })()`));
     await run("document.querySelectorAll('#project-menu .choice-options button')[1].click()");
     folder = old;
     await bind();
     await run("AIUIHome.setUser({nickname:'Colin'}); setTheme('light',false)");
     await shot('light');
-    assert.ok(await run(glass));
+    assert.deepEqual(await glass('#profile-menu'), await glass('.model-choice-popover'));
     assert.ok(await run(`(() => {
         const a = getComputedStyle(document.getElementById('personal-greeting'));
         const b = getComputedStyle(document.getElementById('welcome-prompt'));
@@ -175,9 +199,7 @@ app.whenReady().then(async () => {
     await run("ensureAgentWorkspaceAvailable(chats[1])");
     assert.equal(await run("document.getElementById('project-trigger').hidden"),false);
     folder = path.join(profile, '新专案');
-    await run("void chooseAgentProject()");
-    await wait("!!document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)')");
-    assert.equal(await run("resolveAgentWorkspaceTrust(true); pendingAgentBinding(chats[1])"), true);
+    assert.equal(await run("chooseAgentProject()"), true);
     await click('mode-chat');
     assert.equal(await run("activeChatId"), next);
     await run("switchToImageGeneration()");
@@ -189,9 +211,11 @@ app.whenReady().then(async () => {
     await shot('mobile');
     assert.equal(await run("document.querySelector('.input-selector-row').scrollWidth <= document.querySelector('.input-selector-row').clientWidth"),true);
     win.setContentSize(1260,804);
+    cancelFolderSelection = true;
+    await run("AIUIHome.suggestedProject = () => undefined; void 0");
     await run("setTheme('dark',false); const t=document.getElementById('user-input'); t.value='测试接口转接'; t.dispatchEvent(new Event('input')); window.firstSend=sendMessage(); void 0");
-    await wait("!!document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)')");
-    await run('resolveAgentWorkspaceTrust(false); firstSend');
+    await run('firstSend');
+    cancelFolderSelection = false;
     assert.equal(await run("JSON.parse(localStorage.getItem(composerDraftKey)).text"), '测试接口转接');
     assert.deepEqual(await run("[chats[0].messages.length,document.getElementById('user-input').value]"), [0,'测试接口转接']);
     await run(`
@@ -207,8 +231,6 @@ app.whenReady().then(async () => {
         };
         window.secondSend=sendMessage(); void 0;
     `);
-    await wait("!!document.querySelector('#agent-workspace-trust-modal.visible:not(.modal-closing)')");
-    await run('resolveAgentWorkspaceTrust(true)');
     await wait("!!window.finishReply");
     assert.equal(await run("localStorage.getItem(composerDraftKey)"),null);
     assert.deepEqual(await run("[requests, chats[0].messages[0].role,document.getElementById('project-trigger').hidden]"),[2,'user',true]);
