@@ -106,6 +106,10 @@ app.whenReady().then(async () => {
         }
         assert.ok(tints[1] < tints[2] && tints[2] < tints[3] && tints[0] === tints[3]);
     }
+    await run("localStorage.setItem('theme','light'); setTheme('light',false); const dialog=document.getElementById('language-dialog'); if(!dialog.open) dialog.showModal()");
+    await wait("document.body.classList.contains('theme-light') && document.getElementById('language-dialog').open");
+    await new Promise(resolve => setTimeout(resolve, 240));
+    assert.equal(await run("getComputedStyle(document.getElementById('language-dialog'),'::backdrop').backgroundColor"), 'rgba(0, 0, 0, 0.18)');
     await run("setTheme('dark',false)");
     await shot('language');
     await run("document.querySelector('[data-locale=zh-CN]').click()");
