@@ -21,6 +21,19 @@ html[data-liquid-glass="none"] body *::after {
     -webkit-backdrop-filter: none !important;
 }
 
+/* Menus and selectors must remain opaque when blur is disabled. */
+html[data-liquid-glass="none"] :is(.choice-popover, .detail-surface, #language-dialog,
+    #model-selector-trigger, #command-mode-trigger, #project-menu) {
+    background: rgb(30, 30, 35) !important;
+    background-color: rgb(30, 30, 35) !important;
+    opacity: 1 !important;
+}
+html[data-liquid-glass="none"] body.theme-light :is(.choice-popover, .detail-surface, #language-dialog,
+    #model-selector-trigger, #command-mode-trigger, #project-menu) {
+    background: rgb(240, 240, 245) !important;
+    background-color: rgb(240, 240, 245) !important;
+}
+
 .liquid-glass-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 640px) {
     .liquid-glass-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }

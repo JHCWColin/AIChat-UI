@@ -86,7 +86,10 @@
 
     // Preserve routing prefixes and suffixes so similarly named models remain distinguishable.
     function displayName(model) {
-        return String(model || '').split('/').map(part => {
+        const normalized = String(model || '').trim()
+            .replace(/^.*\//, '')
+            .replace(/:.*/, '');
+        return normalized.split('/').map(part => {
             if (/^claude-/i.test(part)) {
                 part = part.replace(/-(\d{1,2})-(\d{1,2})(?=$|[-:@+])/, '-$1.$2');
             }

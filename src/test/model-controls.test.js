@@ -4,13 +4,15 @@ const capabilities = require('../renderer/model-capabilities');
 const metrics = require('../renderer/request-metrics');
 const normalizer = require('../renderer/tool-call-normalizer');
 
-test('model picker display names preserve version numbers and routing information', () => {
+test('model picker display names normalize routed model ids', () => {
     const names = {
         'gpt-6.3-astra': 'GPT 6.3 Astra',
         'gpt-4o-mini': 'GPT 4o Mini',
         'claude-fable-5-2': 'Claude Fable 5.2',
         'claude-sonnet-5-5': 'Claude Sonnet 5.5',
-        'anthropic/claude-3-7-sonnet-20250219': 'Anthropic/Claude 3.7 Sonnet 20250219',
+        'anthropic/claude-3-7-sonnet-20250219': 'Claude 3.7 Sonnet 20250219',
+        'nvidia/nemotron-3.5-lightning:free': 'Nemotron 3.5 Lightning',
+        'recursive/flint-v1.1:free': 'Flint V1.1',
         'gemini-3-pro-preview': 'Gemini 3 Pro Preview',
         'model-2-5-coder': 'Model 2 5 Coder',
         'DeepSeek-v4.1-flash': 'DeepSeek V4.1 Flash'

@@ -20,6 +20,7 @@
     let revision = 0;
     let previousMode;
     let previousId;
+    let languageSwitchLocked = false;
     const folderName = path => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 
     function reveal(node, distance = 7, blur = 0) {
@@ -175,7 +176,12 @@
             button.firstChild.lang = locale;
             button.firstChild.textContent = native;
             button.querySelector('small').textContent = english;
-            button.onclick = () => { I18N.setLocale(locale); close(); };
+            button.onclick = () => {
+                if (languageSwitchLocked) return;
+                languageSwitchLocked = true;
+                I18N.setLocale(locale);
+                window.setTimeout(() => { languageSwitchLocked = false; }, 240);
+            };
             grid.append(button);
         }
         $('language-btn').onclick = () => {

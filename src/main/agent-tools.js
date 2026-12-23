@@ -694,7 +694,16 @@ class AgentWorkspaceStore {
 
     async recentPaths() {
         await this.load();
-        return [...this.recent];
+        const available = [];
+        for (const candidate of this.recent) {
+            try {
+                const stats = await fs.stat(candidate);
+                if (stats.isDirectory()) available.push(candidate);
+            } catch (_) {
+                // Keep unavailable paths out of the picker while preserving bindings and chat history.
+            }
+        }
+        return available;
     }
 
     async bind(chatId, workspacePath, { replaceDraft = false, previousPath } = {}) {
