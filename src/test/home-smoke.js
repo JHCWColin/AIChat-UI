@@ -91,6 +91,10 @@ app.whenReady().then(async () => {
         return [style.backgroundColor, style.backdropFilter];
     })()`);
     assert.deepEqual(await glass('#profile-menu'), await glass('.model-choice-popover'));
+    await run("AIUIEnhancements.closeChoices(); setLiquidGlass('none')");
+    await click('model-selector-trigger');
+    await run("AIUIEnhancements.closeChoices()");
+    await wait("getComputedStyle(document.querySelector('.model-choice-popover')).opacity === '0'");
     await click('language-btn');
     assert.equal(await run("document.querySelectorAll('#language-dialog[open] [aria-pressed=true]').length"), 1);
     for (const theme of ['dark', 'light']) {
@@ -101,19 +105,29 @@ app.whenReady().then(async () => {
             const style = await glass('#language-dialog');
             assert.deepEqual(style, await glass('.model-choice-popover'));
             assert.equal(style[1], blur);
-            tints.push(Number(style[0].match(/, ([\d.]+)\)$/)?.[1]));
+            if (level === 'none') {
+                const lightTheme = await run("document.body.classList.contains('theme-light')");
+                assert.equal(style[0], lightTheme ? 'rgb(240, 240, 245)' : 'rgb(30, 30, 35)');
+                assert.equal(await run("getComputedStyle(document.querySelector('.model-choice-popover')).opacity"), '0');
+            } else {
+                tints.push(Number(style[0].match(/, ([\d.]+)\)$/)?.[1]));
+            }
             assert.equal(await run("document.querySelector('[data-glass-level][aria-pressed=true]').dataset.glassLevel"), level);
         }
-        assert.ok(tints[1] < tints[2] && tints[2] < tints[3] && tints[0] === tints[3]);
+        assert.ok(tints[0] < tints[1] && tints[1] < tints[2]);
     }
     await run("localStorage.setItem('theme','light'); setTheme('light',false); const dialog=document.getElementById('language-dialog'); if(!dialog.open) dialog.showModal()");
     await wait("document.body.classList.contains('theme-light') && document.getElementById('language-dialog').open");
-    await new Promise(resolve => setTimeout(resolve, 240));
+    await wait("getComputedStyle(document.getElementById('language-dialog'),'::backdrop').backgroundColor === 'rgba(0, 0, 0, 0.18)'", 'light language backdrop');
     assert.equal(await run("getComputedStyle(document.getElementById('language-dialog'),'::backdrop').backgroundColor"), 'rgba(0, 0, 0, 0.18)');
     await run("setTheme('dark',false)");
     await shot('language');
     await run("document.querySelector('[data-locale=zh-CN]').click()");
     assert.equal(await run("I18N.getLocale()"), 'zh-CN');
+    assert.deepEqual(await run(`(() => ({
+        open: document.getElementById('language-dialog').open,
+        selected: [...document.querySelectorAll('#language-options [aria-pressed=true]')].map(button => button.dataset.locale)
+    }))()`), { open: true, selected: ['zh-CN'] });
     await click('history-new-chat');
     assert.equal(await run("document.getElementById('voice-notification').textContent"), '当前已经是新对话了');
     await run("hideVoiceNotification(); const t=document.getElementById('user-input'); t.value='测试草稿'; t.dispatchEvent(new Event('input'))");

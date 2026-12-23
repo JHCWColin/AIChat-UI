@@ -26,7 +26,6 @@ html[data-liquid-glass="none"] :is(.choice-popover, .detail-surface, #language-d
     #model-selector-trigger, #command-mode-trigger, #project-menu) {
     background: rgb(30, 30, 35) !important;
     background-color: rgb(30, 30, 35) !important;
-    opacity: 1 !important;
 }
 html[data-liquid-glass="none"] body.theme-light :is(.choice-popover, .detail-surface, #language-dialog,
     #model-selector-trigger, #command-mode-trigger, #project-menu) {

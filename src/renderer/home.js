@@ -163,6 +163,11 @@
     function installLanguages() {
         const grid = $('language-options');
         const close = () => language.close();
+        const syncSelection = () => {
+            for (const button of grid.children) {
+                button.setAttribute('aria-pressed', String(button.dataset.locale === I18N.getLocale()));
+            }
+        };
         language.querySelector('button').onclick = close;
         language.onclick = event => {
             if (event.target !== language) return;
@@ -184,8 +189,10 @@
             };
             grid.append(button);
         }
+        document.addEventListener('aiui:localechange', syncSelection);
+        syncSelection();
         $('language-btn').onclick = () => {
-            for (const button of grid.children) button.setAttribute('aria-pressed', String(button.dataset.locale === I18N.getLocale()));
+            syncSelection();
             language.showModal();
             grid.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
         };
