@@ -122,12 +122,61 @@ app.whenReady().then(async () => {
     assert.equal(await run("getComputedStyle(document.getElementById('language-dialog'),'::backdrop').backgroundColor"), 'rgba(0, 0, 0, 0.18)');
     await run("setTheme('dark',false)");
     await shot('language');
-    await run("document.querySelector('[data-locale=zh-CN]').click()");
-    assert.equal(await run("I18N.getLocale()"), 'zh-CN');
-    assert.deepEqual(await run(`(() => ({
-        open: document.getElementById('language-dialog').open,
-        selected: [...document.querySelectorAll('#language-options [aria-pressed=true]')].map(button => button.dataset.locale)
-    }))()`), { open: true, selected: ['zh-CN'] });
+    const settleLanguageDialog = () => run(`(async () => {
+        await new Promise(requestAnimationFrame);
+        const dialog = document.getElementById('language-dialog');
+        await Promise.all(dialog.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
+    })()`);
+    const input = win.webContents.debugger;
+    input.attach();
+    try {
+        for (const [theme, accent, color, locale] of [
+            ['dark', 'sky', '#38bdf8', 'ja'],
+            ['light', 'sky', '#38bdf8', 'en'],
+            ['dark', 'claude', '#d97757', 'ko'],
+            ['light', 'claude', '#d97757', 'zh-CN']
+        ]) {
+            await run(`setTheme('${theme}', false); setAccentColor('${accent}', false)`);
+            const selector = JSON.stringify(`#language-options [data-locale="${locale}"]`);
+            const expected = await run(`(() => {
+                const sample = document.createElement('span');
+                sample.style.backgroundColor = 'color-mix(in srgb, ${color} 14%, transparent)';
+                document.body.append(sample);
+                const background = getComputedStyle(sample).backgroundColor;
+                sample.remove();
+                return background;
+            })()`);
+            const background = () => run(`getComputedStyle(document.querySelector(${selector})).backgroundColor`);
+            await settleLanguageDialog();
+            const target = await run(`(() => {
+                const rect = document.querySelector(${selector}).getBoundingClientRect();
+                return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            })()`);
+            const mouse = (type, position, extra = {}) => input.sendCommand('Input.dispatchMouseEvent', { type, ...position, ...extra });
+            await mouse('mouseMoved', target);
+            await mouse('mousePressed', target, { button: 'left', clickCount: 1 });
+            await mouse('mouseReleased', target, { button: 'left', clickCount: 1 });
+            assert.equal(await run('I18N.getLocale()'), locale);
+            assert.deepEqual(await run(`(() => ({
+                open: document.getElementById('language-dialog').open,
+                selected: [...document.querySelectorAll('#language-options [aria-pressed=true]')].map(button => button.dataset.locale),
+                hovered: document.querySelector(${selector}).matches(':hover')
+            }))()`), { open: true, selected: [locale], hovered: true });
+            await settleLanguageDialog();
+            assert.equal(await background(), expected, `${locale} has the ${accent} background while hovered in ${theme} mode`);
+            await mouse('mouseMoved', { x: 1, y: 1 });
+            await run("document.getElementById('language-dialog').close()");
+            await click('language-btn');
+            await settleLanguageDialog();
+            assert.equal(await background(), expected, `${locale} keeps the ${accent} background when reopened`);
+            assert.ok(await run(`Array.from(document.querySelectorAll('#language-options [aria-pressed=false]')).every(
+                button => getComputedStyle(button).backgroundColor === 'rgba(0, 0, 0, 0)'
+            )`), 'unselected languages have no background');
+        }
+    } finally {
+        input.detach();
+    }
+    await run("setTheme('dark', false); setAccentColor('green', false)");
     await click('history-new-chat');
     assert.equal(await run("document.getElementById('voice-notification').textContent"), '当前已经是新对话了');
     await run("hideVoiceNotification(); const t=document.getElementById('user-input'); t.value='测试草稿'; t.dispatchEvent(new Event('input'))");

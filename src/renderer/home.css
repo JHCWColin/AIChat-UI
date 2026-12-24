@@ -46,7 +46,7 @@ body.agent-mode .conversation-modes::before { translate:100% 0; }
 #profile-menu button:not([hidden]), #project-trigger:not([hidden]) {
     display:flex; align-items:center; gap:7px; font-size:13px; padding:5px 8px; border-radius:6px;
 }
-#profile-menu button:hover, #project-trigger:hover, #language-dialog button:hover { background:var(--conversation-line); }
+#profile-menu button:hover, #project-trigger:hover, #language-dialog button:hover:not([aria-pressed=true]) { background:var(--conversation-line); }
 #profile-menu svg, #project-menu svg, #project-trigger svg { flex:none; width:16px; height:16px; }
 #profile-name, #project-menu>div:first-of-type { color:var(--conversation-muted); font-size:12px; padding:4px 8px; }
 #project-menu>button { justify-content:flex-start; align-items:center; }
