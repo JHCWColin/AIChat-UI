@@ -128,8 +128,8 @@ body.theme-light #language-dialog[open]::backdrop { background:rgb(0 0 0 / .18);
     font-size:13px; line-height:1.4; align-items:center;
 }
 #language-options small { grid-column:1/-1; font-size:11.5px; color:var(--conversation-muted); }
-#language-options svg { width:16px; height:16px; grid-area:1/2; color:var(--composer-check); opacity:0; }
-#language-options [aria-pressed=true] { background:color-mix(in srgb, var(--composer-check) 14%, transparent); }
+#language-options svg { width:16px; height:16px; grid-area:1/2; color:var(--accent-primary); opacity:0; }
+#language-options [aria-pressed=true] { background:color-mix(in srgb, var(--accent-primary) 14%, transparent); }
 #language-options [aria-pressed=true] svg { opacity:1; }
 #language-dialog[open] #language-options button { animation:language-entry .24s var(--home-ease) backwards; }
 #language-options button:nth-child(n+4) { animation-delay:45ms!important; }
