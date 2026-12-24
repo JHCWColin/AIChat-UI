@@ -116,7 +116,7 @@ function fixture(responses, { memory = false, endpoint = "/responses", insertion
     const chat = { id: "test-chat", title: "简单总结未来", agentEnabled: true, agentSystemPrompt: "已有用户规则",
         agentFixedPrompt: "严格按照工具定义来调用，你现在不身处于你的官方cli环境！", messages: [{ role: "user", content: "简单总结未来" }] };
     const context = {
-        console, Date, Promise, AbortController, AbortSignal, TextDecoder, CSS: { escape: String },
+        console, Date, performance, Promise, AbortController, AbortSignal, TextDecoder, CSS: { escape: String },
         setInterval: () => 1, clearInterval() {}, clearTimeout: clearImmediate,
         setTimeout(callback, delay) {
             if (![5000, 10000, 20000, 30000].includes(delay)) return 1;
@@ -748,7 +748,7 @@ test("reasoning-only completed envelopes retry finitely, never execute intention
     assert.ok(!f.visible().some(message => message.content.includes("THOUGHT_ONLY")));
     assert.ok(f.chat.messages.filter(message => message.toolName === "agent_protocol")
         .every(message => message.result.diagnostics.issue === "reasoning_without_output" && !/JSON syntax|malformed/.test(message.content)));
-    const correction = f.requests[1].messages.find(message => /不要继续仅在思考通道/.test(message.content));
+    const correction = f.requests[1].messages.find(message => /只有本轮应当结束时才能只回复正文/.test(message.content));
     assert.ok(correction);
     assert.equal(f.context.isGenerating, false);
     assert.equal(f.context.getGatewayAgentThinkingState(), null);

@@ -631,7 +631,6 @@ body #input-footer .input-area {
     --shimmer-highlight:color-mix(in srgb,var(--activity-removed) 40%,var(--conversation-text));
     color:var(--activity-removed);
 }
-.agent-retry-summary .agent-tool-summary-text { white-space:normal; overflow-wrap:anywhere; }
 .reasoning-budget-form { display:flex; gap:8px; padding:6px 10px; }
 .reasoning-budget-form input {
     flex:1;
@@ -643,8 +642,7 @@ body #input-footer .input-area {
 }
 .reasoning-budget-form button { padding-inline:4px; }
 .agent-round-summary:focus-visible,.user-message-toggle:focus-visible { outline:2px solid var(--composer-check); outline-offset:3px; }
-.agent-round-summary .agent-tool-summary-text { flex:0 1 auto; white-space:normal; }
-.agent-round-summary.running .agent-tool-summary-text { white-space:nowrap; text-overflow:ellipsis; }
+.agent-round-summary .agent-tool-summary-text { flex:0 1 auto; }
 .agent-round-summary .agent-tool-toggle { width:1em; height:1em; flex:none; margin-left:0; }
 .agent-round-detail {
     display:grid;

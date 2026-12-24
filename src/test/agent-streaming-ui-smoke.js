@@ -6,6 +6,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { app, BrowserWindow, dialog } = require("electron");
+const { TASK_COMPLETION_RULE } = require("../renderer/agent-protocol");
 
 const profile = path.join(os.tmpdir(), `aiui-agent-streaming-${process.pid}`);
 const screenshots = process.env.AIUI_STREAMING_SCREENSHOTS || path.join(profile, "screenshots");
@@ -117,7 +118,7 @@ app.whenReady().then(async () => {
         assert.deepEqual(await actions(), [true,true,true,true]);
         await evaluate(main, "document.getElementById('user-input').value=''");
 
-        assert.match(initial.body.instructions, /one or two short, user-facing sentences/);
+        assert.match(initial.body.instructions, /NEVER send a text-only response unless the Agent Loop should stop on this turn/);
         assert.match(initial.body.instructions, /You live inside AIUI\..*JHCWColin/);
         assert.match(inputText(initial).at(-1), /^CRITICAL EXECUTION REQUIREMENT:/);
         event(initial, { type: "response.reasoning_summary_text.delta", delta: "先阅读项目说明，再根据结果回答。" });
@@ -375,7 +376,7 @@ app.whenReady().then(async () => {
         assert.equal(await evaluate(main, `[...document.querySelectorAll('.ai-content-area')].filter(area =>
             area.textContent.trim() === ${JSON.stringify(clarification)}).length`), 1);
 
-        const followupText = "Please continue any unfinished work, including required tests and verification. Use tool calls for the remaining steps. Only send a plain-text reply when all required work is complete and you are ready to give your final answer.";
+        const followupText = "Please continue any unfinished work, including required tests and verification. " + TASK_COMPLETION_RULE;
         await evaluate(main, `(() => {
             const input = document.getElementById('user-input');
             input.value = '保留当前草稿';
@@ -437,6 +438,37 @@ app.whenReady().then(async () => {
         assert.ok(historyScroll.before > 0, JSON.stringify(historyScroll));
         assert.equal(historyScroll.selected, 'scroll-test-35');
         assert.equal(historyScroll.after, historyScroll.before);
+
+        await evaluate(main, "AIUIMemory.setEnabled(false); createNewChat({ agent: true }); chooseAgentProject()");
+        await send(main, "请检查项目说明。");
+        const toolOnly = await request(16);
+        const item = { type: 'function_call', id: 'live-shell', call_id: 'shell-call', name: 'run_shell' };
+        const toolDelta = text => event(toolOnly, { type: 'response.function_call_arguments.delta', item_id: item.id, delta: text });
+        const activity = () => evaluate(main, `(() => {
+            const rows = [...document.querySelectorAll('#messages-wrapper > .chat-row')].filter(row => row.getBoundingClientRect().height && !row.classList.contains('user-row'));
+            const label = document.querySelector('.agent-streaming-tools .agent-tool-summary-text');
+            return { activity: rows.filter(row => row.matches('.agent-round-summary-wrapper, .agent-streaming-row')).length,
+                timer: rows.find(row => row.matches('.agent-task-duration-row'))?.textContent.trim(), text: label?.textContent,
+                lineHeight: label?.getBoundingClientRect().height, speed: document.getElementById('task-metrics').textContent };
+        })()`);
+        event(toolOnly, { type: 'response.output_item.added', item });
+        await until(async () => (await activity()).text === '正在运行命令', 'one tool hint while native arguments arrive');
+        const short = await activity();
+        assert.equal(short.activity, 1);
+        assert.match(short.timer, /^用时 \d+ 秒$/);
+        const description = '检查项目说明 ' + '并读取已存在的验证结果 '.repeat(24).trim();
+        const encoded = JSON.stringify({ description, command: 'Get-Content README.md' });
+        toolDelta(encoded.slice(0, 44));
+        await until(async () => /[1-9]\d*(?:\.\d+)? tok\/s/.test((await activity()).speed), 'nonzero speed before a native tool description or any prose is complete');
+        assert.equal((await activity()).text, '正在运行命令');
+        toolDelta(encoded.slice(44));
+        await until(async () => (await activity()).text === description, 'only the complete description replaces the generic hint');
+        const long = await activity();
+        assert.equal(long.activity, 1);
+        assert.equal(long.lineHeight, short.lineHeight);
+        assert.equal(await streamText(main), '');
+        await evaluate(main, "document.getElementById('stop-btn').click()");
+        await until(() => toolOnly.cancelled, 'tool-only preview aborted without executing');
         console.log(`Agent streaming UI smoke test passed. Screenshots: ${screenshots}`);
     } catch (error) {
         exitCode = 1;

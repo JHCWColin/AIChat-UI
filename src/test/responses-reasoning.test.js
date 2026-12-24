@@ -25,7 +25,7 @@ function fixture(response) {
         classList: { add() {}, remove() {} }, querySelector: () => node(), querySelectorAll: () => [] });
     const chat = { id: "chat", messages: [{ role: "user", content: "问题" }] };
     const requests = [];
-    const context = { AgentProtocol, AIUIMemoryTransport, TextEncoder, TextDecoder, AbortController, console,
+    const context = { AgentProtocol, AIUIMemoryTransport, TextEncoder, TextDecoder, AbortController, performance, console,
         chats: [chat], activeChatId: chat.id, isGenerating: false, abortController: null, systemPrompt: "system",
         processedReplaceCount: 0, sessionReplaceBlocks: [], streamBytesReceived: 0, currentTemp: 0.7, maxTokensLimit: 0,
         developerModeEnabled: false, logLevel: "info", lastPromptCacheDebug: null,

@@ -10013,7 +10013,7 @@
                 return;
             }
             const text = agentFollowup
-                ? 'Please continue any unfinished work, including required tests and verification. Use tool calls for the remaining steps. Only send a plain-text reply when all required work is complete and you are ready to give your final answer.'
+                ? 'Please continue any unfinished work, including required tests and verification. ' + AgentProtocol.TASK_COMPLETION_RULE
                 : document.getElementById('user-input').value.trim();
             if (!text && (agentFollowup || currentAttachments.length === 0)) return;
             if (isGenerating) {
@@ -11162,7 +11162,6 @@
 
         async function requestAI(userText, model, chat, sendAttachments = []) {
             if (chat.agentEnabled) return requestAgentLoop(model, chat);
-            const requestMetrics = window.AIUIRequestMetrics?.create();
             let usageMetrics;
             chat.lastRequestFailed = false;
             abortController = new AbortController();
@@ -11290,6 +11289,7 @@
                     const decoder = new TextDecoder();
                     let sseBuffer = '';
                     let sawSSEEvent = false;
+                    let receivedAt;
                     const seenStreamEvents = new Set();
                     const messageBlockTypes = new Map();
                     const renderLiveContent = streaming => {
@@ -11326,10 +11326,9 @@
                         memoryCollector?.ingest(normalizedPayload);
 
                         const update = extractStreamingUpdate(normalizedPayload, endpoint, messageBlockTypes);
-                        if (requestMetrics) {
-                            window.AIUIRequestMetrics.ingest(requestMetrics, normalizedPayload, update);
-                            window.AIUIRequestMetrics.ingest(usageMetrics, normalizedPayload, update);
-                            window.AIUIEnhancements?.requestMetrics(chat, requestMetrics);
+                        if (usageMetrics) {
+                            window.AIUIRequestMetrics.ingest(usageMetrics, normalizedPayload, update, receivedAt);
+                            window.AIUIEnhancements?.requestMetrics(chat, usageMetrics);
                         }
                         const nextThinking = mergeStreamingText(
                             thinkingContent,
@@ -11382,6 +11381,7 @@
                             value
                         } = await reader.read();
                         if (done) break;
+                        receivedAt = performance.now();
                         streamBytesReceived += value ? value.length : 0;
                         sseBuffer += decoder.decode(value, { stream: true });
                         if (debugStream) {
@@ -11449,6 +11449,7 @@
                     if (rawFullContent.trim() || !requestDecorated) break;
                     const continuation = memoryCollector.continuation(requestBody, memoryCalls, memoryResults, thinkingContent);
                     if (!continuation) break;
+                    if (usageMetrics) usageMetrics.metricsDone = true;
                     rawFullContent = '';
                     thinkingContent = '';
                     responsePayloads.length = 0;
@@ -11487,10 +11488,10 @@
                 autoRead?.update(savedReply, voiceMessageKey);
                 replyComplete = true;
                 renderChatHistory();
-                if (requestMetrics) {
-                    let output = 0;
-                    if ((!requestMetrics.hasOutputUsage || (requestMetrics.reasoningText && !requestMetrics.hasReasoningUsage)) && rawFullContent) try { output = await window.electronAPI?.countContextTokens(rawFullContent, model) || 0; } catch (_) {}
-                    window.AIUIEnhancements?.requestMetrics(chat, requestMetrics, true, output);
+                if (usageMetrics) {
+                    const metrics = window.AIUIRequestMetrics;
+                    const output = metrics.needsEstimate(usageMetrics) ? await metrics.estimateOutput(usageMetrics, model, rawFullContent) : 0;
+                    window.AIUIEnhancements?.requestMetrics(chat, usageMetrics, true, output);
                 }
                 const stamp = aiRow.querySelector('.message-time');
                 if (stamp) { const date = new Date(); stamp.dateTime = date.toISOString(); stamp.textContent = date.toLocaleTimeString([], { hour:'2-digit',minute:'2-digit',hour12:false }); }
@@ -11533,6 +11534,7 @@
                     renderChatHistory();
                 }
             } finally {
+                if (usageMetrics) usageMetrics.metricsDone = true;
                 void window.AIUIRequestMetrics?.recordUsage('chat', usageMetrics, model, rawFullContent);
                 autoRead?.finish(!replyComplete);
                 abortController = null;

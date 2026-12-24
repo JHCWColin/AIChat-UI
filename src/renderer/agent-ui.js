@@ -1021,9 +1021,9 @@
             case "_claude_insert_text": return ["正在编辑文件", "编辑了", path];
             case "_codex_apply_patch": return ["正在应用补丁", "应用了补丁",
                 Array.isArray(result.operations) ? result.operations.map(item => item?.path).filter(Boolean).join(", ") :
-                    String(args.input || args.patch || args.diff || "").match(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/m)?.[1]];
+                    String(args.input || args.patch || args.diff || "").match(/^\*\*\* (?:Add|Update|Delete) File: (.+)(?=\r?\n)/m)?.[1]];
             case "_claude_undo_edit": return ["正在撤销编辑", "撤销了编辑", path];
-            case "list_dir": return ["正在列出目录", "列出了", path || args.dir_path || "."];
+            case "list_dir": return ["正在列出目录", "列出了", path || args.dir_path || (message.streaming ? "" : ".")];
             case "glob_files": return ["正在查找文件", "匹配了", args.pattern];
             case "grep_files": return ["正在搜索文件", "搜索了", args.pattern];
             case "view_image": return ["正在查看图片", "查看了", path];
@@ -1195,6 +1195,7 @@
             : appendAgentToolMessageToUI(display, { container });
         if (!row) return;
         if (thinkingRow) container.append(row);
+        if (message.streaming) message.streamRow = row;
         const key = activityKey(message);
         if (key) row.dataset.agentDetailKey = key;
         if (block._agentView?.details.has(key)) {
@@ -1240,10 +1241,9 @@
             label = [I18N.t(action), subject].filter(Boolean).join(" ") + (suffix || "");
         }
         const text = bar.querySelector(".agent-tool-summary-text");
-        if (text.textContent !== label) {
-            text.textContent = label;
-            bar.title = active ? label : "";
-        }
+        label = label.replace(/\s+/g, " ").trim();
+        if (text.textContent !== label) text.textContent = label;
+        if (bar.title !== label) bar.title = label;
         bar.classList.toggle("running", Boolean(active));
         const streaming = messages.some(message => message.streaming);
         const counts = streaming ? messages.reduce((total, message) => {
@@ -1297,12 +1297,16 @@
         liveActivityBlock = null;
     }
 
-    function appendLiveAgentActivity(message, thinkingRow) {
+    function getLiveAgentActivityBlock() {
         if (!liveActivityBlock?.isConnected) {
             liveActivityBlock = appendAgentRoundSummaryUI({ live: true });
             liveActivityBlock._agentThinkingRows = new WeakMap();
         }
-        const block = liveActivityBlock;
+        return liveActivityBlock;
+    }
+
+    function appendLiveAgentActivity(message, thinkingRow) {
+        const block = getLiveAgentActivityBlock();
         if (thinkingRow) block._agentThinkingRows.set(message, thinkingRow);
         else liveToolBlocks.set(message, block);
         const firstTool = message.toolName && !block._agentRoundMessages.some(item => item.toolName);
@@ -1575,7 +1579,7 @@
                 if (streaming) onText(fullText);
             }
         };
-        const applyPayload = (payload, streaming, eventType = "") => {
+        const applyPayload = (payload, streaming, eventType = "", receivedAt = performance.now()) => {
             if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
                 throw new AgentBackendError("response_format", "模型返回了无效的响应格式");
             }
@@ -1593,6 +1597,11 @@
                 ? `${payload.type || endpoint}:${sequence}:${JSON.stringify(payload)}` : "";
             if (eventKey && seenStreamEvents.has(eventKey)) return;
             if (eventKey) seenStreamEvents.add(eventKey);
+            const update = extractStreamingUpdate(payload, endpoint, messageBlockTypes);
+            if (requestMetrics) {
+                window.AIUIRequestMetrics.ingest(requestMetrics, payload, update, receivedAt);
+                window.AIUIEnhancements?.requestMetrics(chat, requestMetrics);
+            }
             responsePayloads.push(payload);
             onBackendProgress();
             memoryCollector?.ingest(payload);
@@ -1600,24 +1609,18 @@
             sawCompletion ||= !streaming || isAgentStreamEnd(payload, completion);
             lastOutputComplete = ["response.output_item.done", "response.output_text.done", "response.content_part.done"].includes(payload.type)
                 || Boolean(payload.choices?.[0]?.message);
-            const update = extractStreamingUpdate(payload, endpoint, messageBlockTypes);
             wireText = streaming ? mergeStreamingText(wireText, update.contentDelta, update.contentSnapshot)
                 : extractNonStreamingResponseText(payload, endpoint);
             structuredReasoning = mergeStreamingText(structuredReasoning, update.reasoningDelta, update.reasoningSnapshot);
             publishText(streaming);
             if (streaming) onToolStream(responsePayloads, fullText);
-            if (requestMetrics) {
-                window.AIUIRequestMetrics.ingest(requestMetrics, payload, splitTaggedThinking
-                    ? { contentSnapshot: fullText, reasoningSnapshot: reasoningText } : update);
-                window.AIUIEnhancements?.requestMetrics(chat, requestMetrics);
-            }
         };
-        const consume = block => {
+        const consume = (block, receivedAt) => {
             const event = ndjsonStream ? { data: block.trim() } : parseSSEEventBlock(block);
             if (!event.data) return;
             sawStreamEvent = true;
             if (event.data === "[DONE]") { sawDoneMarker = true; return; }
-            applyPayload(JSON.parse(event.data), true, event.eventType);
+            applyPayload(JSON.parse(event.data), true, event.eventType, receivedAt);
         };
         try {
             if (!response.body?.getReader || /\bapplication\/(?:json|[\w.+-]+\+json)\b/i.test(response.headers?.get("content-type") || "")) {
@@ -1626,6 +1629,7 @@
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
                 let buffer = "";
+                let receivedAt;
                 let bytes = 0;
                 let reachedEOF = false;
                 try {
@@ -1637,6 +1641,7 @@
                         signal.throwIfAborted();
                         reachedEOF = done;
                         if (done) break;
+                        receivedAt = performance.now();
                         bytes += value.byteLength;
                         buffer += decoder.decode(value, { stream: true });
                         if (debugStream) appendLog("debug", I18N.t("收到 Agent 流数据块，累计 {} 字节", (bytes)));
@@ -1644,14 +1649,14 @@
                         const parts = buffer.split(ndjsonStream ? /\r?\n/ : /\r?\n\r?\n/);
                         buffer = parts.pop() || "";
                         for (const part of parts) {
-                            consume(part);
+                            consume(part, receivedAt);
                             if (sawDoneMarker) break;
                         }
                     }
                     buffer += decoder.decode();
                     if (!sawDoneMarker && buffer.trim()) {
-                        if (ndjsonStream || /^(?:event:|data:|id:)/m.test(buffer)) consume(buffer);
-                        else if (!sawStreamEvent) applyPayload(JSON.parse(buffer), false);
+                        if (ndjsonStream || /^(?:event:|data:|id:)/m.test(buffer)) consume(buffer, receivedAt);
+                        else if (!sawStreamEvent) applyPayload(JSON.parse(buffer), false, "", receivedAt);
                     }
                 } finally {
                     if (!reachedEOF) void reader.cancel?.().catch(() => {});
@@ -1659,6 +1664,9 @@
                 }
                 appendLog("debug", I18N.t("Agent 流式输出接收完毕，累计 {} 字节", (bytes)));
             }
+        } catch (error) {
+            if (requestMetrics) requestMetrics.metricsDone = true;
+            throw error;
         } finally {
             void window.AIUIRequestMetrics?.recordUsage("agent", requestMetrics, model, fullText);
         }
@@ -1669,12 +1677,14 @@
         const toolCalls = ToolCallNormalizer.canonicalizeToolCalls(computerUse
             ? nativeCalls.map(call => window.AgentComputerUse.normalizeNativeCall(call)) : nativeCalls);
         if (!sawCompletion && !sawDoneMarker && (!lastOutputComplete || ["in_progress", "queued"].includes(completion.status))) {
+            if (requestMetrics) requestMetrics.metricsDone = true;
             throw new AgentBackendError("stream_interrupted", "回复流提前中断");
         }
         onBackendProgress(false);
         if (requestMetrics) {
-            let count = 0;
-            if ((!requestMetrics.hasOutputUsage || (requestMetrics.reasoningText && !requestMetrics.hasReasoningUsage)) && fullText) try { count = await window.electronAPI.countContextTokens(fullText, model); } catch (_) {}
+            const metrics = window.AIUIRequestMetrics;
+            const count = metrics.needsEstimate(requestMetrics) ? await metrics.estimateOutput(requestMetrics, model, fullText) : 0;
+            signal.throwIfAborted();
             window.AIUIEnhancements?.requestMetrics(chat, requestMetrics, true, count);
         }
         signal.throwIfAborted();
@@ -1764,6 +1774,7 @@
         const { reason, attempt } = row._agentRetry;
         window.agentReconnectNotice = I18N.t("后端错误：{} 正在重试 （{}/{}）", localizedAgentReason(reason), attempt, MAX_BACKEND_RETRIES);
         row.querySelector(".agent-tool-summary-text").textContent = window.agentReconnectNotice;
+        row.title = window.agentReconnectNotice;
     }
 
     function showAgentBackendRetry(row, reason, attempt) {
@@ -1865,10 +1876,7 @@
         let closed = false;
         const render = () => {
             refreshAgentRoundSummary(block);
-            if (!block._agentRoundRendered) return;
-            Array.from(block.querySelector(".agent-round-detail-inner").children).forEach((row, index) => {
-                if (messages[index]) setAgentToolRow(row, messages[index]);
-            });
+            for (const message of messages) if (message.streamRow) setAgentToolRow(message.streamRow, message);
         };
         const previewWrite = async (message, content, path = message.arguments.path) => {
             if (!path || !window.electronAPI?.previewAgentWrite) return;
@@ -1884,7 +1892,6 @@
                 Object.hasOwn(TOOL_ICONS, call.name) && call.name !== "update_plan"
             ).slice(0, MAX_TOOL_CALLS_PER_RESPONSE);
             if (!calls.length) return;
-            const detail = block?.querySelector(".agent-round-detail-inner");
             const previous = messages;
             let changed = calls.length !== previous.length;
             messages = calls.map((call, index) => {
@@ -1906,18 +1913,18 @@
                 message.streamCall = call;
                 return message;
             });
-            if (!block) {
-                block = appendAgentRoundSummaryUI({ live: true, messages });
+            if (!block && messages.length) {
+                block = getLiveAgentActivityBlock();
                 block.classList.add("agent-streaming-tools");
                 scrollChatToBottom();
-            } else {
-                block._agentRoundMessages = messages;
-                if (block._agentRoundRendered && (previous.length !== messages.length || messages.some((message, i) => message !== previous[i]))) {
-                    detail.replaceChildren();
-                    for (const message of messages) appendAgentRoundItem(block, message);
-                }
-                if (changed) render();
             }
+            if (!block || !changed) return;
+            block._agentRoundMessages = block._agentRoundMessages.filter(message => !message.streaming).concat(messages);
+            if (block._agentRoundRendered) {
+                for (const message of previous) if (!messages.includes(message)) message.streamRow?.remove();
+                for (const message of messages) if (!message.streamRow) appendAgentRoundItem(block, message);
+            } else if (expandToolPromptsByDefault()) expandAgentRoundSummary(block);
+            render();
         };
         const diffTimer = setInterval(() => {
             let changed = false;
@@ -1946,7 +1953,11 @@
                 closed = true;
                 clearTimeout(refreshTimer);
                 clearInterval(diffTimer);
-                block?.remove();
+                if (!block) return;
+                for (const message of messages) message.streamRow?.remove();
+                block._agentRoundMessages = block._agentRoundMessages.filter(message => !message.streaming);
+                block.classList.remove("agent-streaming-tools");
+                refreshAgentRoundSummary(block);
             }
         };
     }
@@ -2659,8 +2670,8 @@
                 invalid_tool_name: "工具名必须是工具定义中的标识符，例如 grep_files。请勿把工具结果复制到工具名。若已有足够信息，请直接输出最终答复。",
                 missing_tool_calls: "接口标记上一轮需要调用工具，但未收到可执行调用。请重新输出完整的工具调用。",
                 output_token_limit: "输出受到服务长度限制；减少重复思考并继续提供尚未输出的实际结果。",
-                reasoning_without_output: "思考已接收，但正文和可执行工具均为空；请在实际输出通道提供答案或调用工具。",
-                filtered_response: "上一轮正文清理后为空。请提供完整的用户可见答复，或发出有效的下一次工具调用。",
+                reasoning_without_output: "上一轮只返回了思考。请在实际输出通道发出下一次有效工具调用，只有本轮应当结束时才直接给出最终答复。",
+                filtered_response: "上一轮正文清理后为空。若任务可继续，必须发出下一次有效工具调用；只有本轮应当结束时才直接给出最终答复。",
                 empty_response: "尚未收到可显示的正文或可执行工具；请提供实际输出。"
             }[issue]
         };
@@ -2673,9 +2684,8 @@
             });
         const errorText = [
             malformedProtocol ? "Agent 协议诊断：模型返回内容未能执行。请根据以下诊断修复后重试。" : "Agent 执行状态提示：请根据当前实际结果继续完成任务。",
-            issue === "reasoning_without_output" ? "上一轮只返回了思考，没有实际正文或工具调用。不要继续仅在思考通道讨论计划；请在实际正文通道输出用户所需的答案，必要时发出真实工具调用。" : "",
             issue === "output_token_limit" ? "服务返回了输出长度限制标记。请减少重复思考，继续输出尚未提供的实际答案；不要把被截断的输出当成已完成。" : "",
-            "下一轮必须产生实际用户可见的结果或可执行工具输出。思考中的工具意图不会被执行，思考本身也不会替代最终答案。",
+            "任务可继续时，下一轮必须发出有效工具调用。只有本轮应当结束时才能只回复正文。思考中的工具意图不会被执行。",
             `错误类型：${diagnostics.issue}`,
             `错误位置：${diagnostics.location}`,
             `修复建议：${diagnostics.suggestion}`,

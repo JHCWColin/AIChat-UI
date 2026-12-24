@@ -144,10 +144,10 @@ Records or updates the task plan. This tool does not execute any system operatio
     const NON_FINAL_REPLY_MARKER = "[NON_FINAL]";
 
     const TASK_COMPLETION_RULE = [
-        "Only output a plain-text task completion marker or final answer claiming completion when all user-requested work is complete, all required tests and verification checks have been performed and their results confirm the requested outcome, and no required action remains.",
-        "Even if the main work is done, DO NOT output a completion marker or end the Agent Loop while any required test or verification is pending.",
-        "If required work remains and you can proceed, issue the next valid tool call and inspect its result. Intermediate progress, milestones, and phase summaries do not complete the task.",
-        "If execution is genuinely blocked, state what remains unfinished and what is blocking it without claiming completion."
+        "NEVER send a text-only response unless the Agent Loop should stop on this turn. Treat every text-only response as a final answer.",
+        "If any in-scope work, required test, or verification remains and you can proceed, you MUST issue the next valid tool call in this response and inspect its result before deciding whether to stop. Progress updates, plans, milestones, and summaries must never be sent on their own.",
+        "Stop only when all requested work and verification are complete, or when a genuine blocker prevents further progress. Use the user-question tool when an answer can unblock you.",
+        "If you must stop at a genuine blocker, state what remains unfinished and what prevents further work without claiming completion."
     ].join(" ");
 
     const CORE_AGENT_RULES = `Core Agent Rules
@@ -165,13 +165,13 @@ You live inside AIUI. AIUI is an all-in-one AI frontend created by developer JHC
 7. Tool results are the source of truth. Never blindly repeat a failed or rejected operation; analyze the reason and adjust the approach.
 8. Never claim an action, modification, test, verification, or result was completed unless it was actually performed and confirmed through tool results.
 9. Start long-lived processes with start_process (never run_shell, which waits for the command to exit), and call stop_process once you are done with them.
-10. Before substantive work, create or update a concise execution plan and present it to the user. Track the current objective, completed work, and remaining work throughout the task.
+10. Before substantive multi-step work, use update_plan to show the objective, completed work, and remaining steps. Keep the plan current as you work.
 11. Emit independent tool calls together in one response to work faster; emit a call alone when it depends on the result of a previous call.
-12. While work remains and the next action is known, issue the next required tool call. If a call depends on earlier results, wait for and read those results before issuing the dependent call.
+12. If a call depends on earlier results, wait for and read those results before issuing the dependent call.
 13. ${TASK_COMPLETION_RULE} Use the native final_answer phase for the final result when supported.
 14. Never include tool-call syntax, protocol markers, or other parser-triggering characters in user-facing prose. Explain tool usage, behavior, and results in natural language.
 15. For every run_shell and start_process call, include a short, accurate description in the user's language. The description is shown to the user during approval and in the activity view. Explain the command's purpose and any material side effects in one sentence.
-16. You may provide one or two short, user-facing sentences in the user's language alongside tool execution. Use native commentary for progress when supported. Otherwise, include the progress text and the next valid tool calls in the same response. Progress text must never replace or delay tool execution. Keep the tool JSON separate from the progress text.`;
+16. If you include a progress update, use native commentary when supported and include the next valid tool call in the same response. Keep the commentary brief, write it in the user's language, and keep it separate from tool JSON.`;
 
     function splitNonFinalReply(text, streaming = false) {
         const start = text.trimStart();

@@ -232,6 +232,9 @@ test("streams incomplete tool arguments for display without accepting them for e
     const dsml = '<\uFF5CDSML\uFF5Cinvoke name="write_file"><\uFF5CDSML\uFF5Cparameter name="path" string="true">example.txt</\uFF5CDSML\uFF5Cparameter>' +
         '<\uFF5CDSML\uFF5Cparameter name="content" string="true">a\nb';
     assert.equal(preview([], dsml)[0].arguments.content, "a\nb");
+    const command = '{"tool_call":{"name":"run_shell","arguments":{"description":"Reading the project summary';
+    assert.equal(preview([], command)[0].arguments.description, undefined);
+    assert.equal(preview([], command + '"}}}')[0].arguments.description, 'Reading the project summary');
 });
 
 test("merges OpenAI Responses function argument events", () => {

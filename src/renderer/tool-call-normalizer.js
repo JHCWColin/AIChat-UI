@@ -435,7 +435,9 @@
         return { priority, calls: priority >= 0 ? dedupe(groups[priority]) : [] };
     }
 
-    // Recover the prefix of an unfinished JSON value for display only.
+    const streamsToolBody = key => /^(?:content|file_text|old_text|new_text|old_str|new_str|insert_text|input|patch|diff|arguments)$/.test(key);
+
+    // Incomplete edit bodies feed the diff preview. Labels wait for complete values.
     function partialJson(source) {
         const token = /\s*("(?:[^"\\]|\\[\s\S])*"?|[{}\[\],:]|[^"\s{}\[\],:]+)/gy;
         const take = () => token.exec(source)?.[1];
@@ -457,9 +459,10 @@
                 }
                 return result;
             }
+            if (token.lastIndex === source.length && /^-?\d/.test(part)) return undefined;
             try { return JSON.parse(part); }
             catch (_) {
-                if (part[0] !== '"' || !/^(?:content|file_text|old_text|new_text|old_str|new_str|insert_text|input|patch|diff|arguments|command|description|query|url)$/.test(key)) return undefined;
+                if (part[0] !== '"' || !streamsToolBody(key)) return undefined;
                 // Drop an unfinished escape while preserving already decoded lines.
                 const prefix = part.match(/^"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*/)?.[0];
                 return prefix ? JSON.parse(prefix + '"') : undefined;
@@ -496,7 +499,7 @@
         for (const match of source.matchAll(/<dsml_invoke\s+name\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)(?=<\/?dsml_invoke\b|$)/gi)) {
             const args = Object.create(null);
             for (const parameter of match[2].matchAll(/<dsml_parameter\s+name\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)(<\/dsml_parameter>|$)/gi)) {
-                if (!parameter[4] && /^(?:path|file_path|command)$/.test(parameter[1])) continue;
+                if (!parameter[4] && !streamsToolBody(parameter[1])) continue;
                 const value = decodeEntities(parameter[3]);
                 args[parameter[1]] = /\bstring\s*=\s*["']false["']/i.test(parameter[2]) ? partialJson(value) : value;
             }

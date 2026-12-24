@@ -41,7 +41,7 @@ function fixture({ agent = true, workspace } = {}) {
         agentWorkspace: "SECRET_WORKSPACE", agentFixedPrompt: "固定提示词 严格按照工具定义来调用，你现在不身处于你的官方cli环境！",
         messages: [] };
     const context = {
-        console, Date, Promise, AbortController, AbortSignal, TextDecoder, setTimeout: () => 1, clearTimeout() {},
+        console, Date, performance, Promise, AbortController, AbortSignal, TextDecoder, setTimeout: () => 1, clearTimeout() {},
         setInterval: callback => { intervals.push(callback); return intervals.length; }, clearInterval() {},
         document: { body: node(), querySelector: () => null,
             getElementById(id) { if (!elements.has(id)) elements.set(id, node()); return elements.get(id); },

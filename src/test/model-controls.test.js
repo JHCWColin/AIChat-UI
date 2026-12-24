@@ -117,17 +117,50 @@ test('catalog resolves model-specific context and reasoning by provider', () => 
     });
 });
 
-test('metrics exclude hidden reasoning and request wait/tool duration, and merge terminal usage', () => {
+test('metrics count all generated tokens and exclude response metadata from stream timing', () => {
     const state = metrics.create();
     metrics.ingest(state,{ usage:{ prompt_tokens:100,prompt_tokens_details:{ cached_tokens:60 } } },{},10);
     metrics.ingest(state,{}, { contentDelta:'hello ' },1000);
     metrics.ingest(state,{}, { contentDelta:'world' },2000);
     metrics.ingest(state,{ usage:{ completion_tokens:80,completion_tokens_details:{ reasoning_tokens:50 } } },{ contentSnapshot:'hello world' },9000);
-    assert.deepEqual(metrics.finish(state),{ input:100,cached:60,output:30,streamMs:1000,hasUsage:true });
+    assert.deepEqual(metrics.finish(state),{ input:100,cached:60,output:80,streamMs:1000,hasUsage:true });
     const claude = metrics.create();
     metrics.ingest(claude,{ message:{ usage:{ input_tokens:20,cache_read_input_tokens:50,cache_creation_input_tokens:30 } } });
     metrics.ingest(claude,{ usage:{ output_tokens:10 } });
     assert.equal(metrics.finish(claude).input,100); assert.equal(metrics.finish(claude).cached,50);
+});
+
+test('metrics time and estimate tool-only native and text streams before the tool protocol is stripped', async t => {
+    const samples = [];
+    const previous = globalThis.electronAPI;
+    globalThis.electronAPI = { countContextTokens: async text => { samples.push(text); return 20; } };
+    t.after(() => { if (previous === undefined) delete globalThis.electronAPI; else globalThis.electronAPI = previous; });
+    const responses = metrics.create();
+    const item = { type:'function_call', id:'item', call_id:'call', name:'list_dir' };
+    const start = { type:'response.output_item.added', output_index:0, item };
+    const args = '{"dir_path":"docs"}';
+    metrics.ingest(responses, { type:'response.created' }, {}, 0);
+    metrics.ingest(responses, start, {}, 1000);
+    metrics.ingest(responses, { type:'response.function_call_arguments.delta', call_id:'call', delta:args.slice(0, 6) }, {}, 1500);
+    metrics.ingest(responses, { type:'response.function_call_arguments.delta', item_id:'item', delta:args.slice(6) }, {}, 2000);
+    metrics.ingest(responses, { type:'response.completed', response:{ output:[{ ...item, arguments:args }] } }, {}, 9000);
+    assert.equal(metrics.finish(responses, await metrics.estimateOutput(responses, 'model')).streamMs, 1000);
+    assert.deepEqual(samples, [`list_dir\n${args}`]);
+
+    const claude = metrics.create();
+    metrics.ingest(claude, { type:'message_start', message:{ usage:{ output_tokens:1 } } }, {}, 0);
+    metrics.ingest(claude, { type:'content_block_start', index:0, content_block:{ type:'tool_use', name:'list_dir', input:{} } }, {}, 1000);
+    metrics.ingest(claude, { type:'content_block_delta', index:0, delta:{ partial_json:args } }, {}, 2000);
+    assert.equal(metrics.finish(claude, await metrics.estimateOutput(claude, 'model')).output, 20);
+    assert.equal(samples.at(-1), `list_dir\n${args}`);
+
+    const text = metrics.create();
+    const raw = '{"tool_call":{"name":"list_dir","arguments":{}}}';
+    metrics.ingest(text, {}, { reasoningDelta:'reasoning' }, 0);
+    metrics.ingest(text, {}, { contentDelta:raw }, 1500);
+    const estimated = await metrics.estimateOutput(text, 'model');
+    assert.equal(samples.at(-1), `reasoning\n${raw}`);
+    assert.deepEqual(metrics.finish(text, estimated), { input:0,cached:0,output:20,streamMs:1500,hasUsage:false });
 });
 
 test('usage totals split cache writes and count full generated output once per request', () => {

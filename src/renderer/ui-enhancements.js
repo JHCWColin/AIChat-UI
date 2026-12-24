@@ -223,7 +223,7 @@
             meter.classList.remove('visible');
         } else if (!isImageMode && (isGenerating || !lastAnswer?.generatedImages?.length)) {
             const task = chat?.agentEnabled ? chat.agentTaskMetrics : chat?.lastRequestMetrics;
-            if (task?.streamMs > 0) speed = `${(task.output/(task.streamMs/1000)).toFixed(1)} tok/s`;
+            if (task?.streamMs > 0 && task.output > 0) speed = `${(task.output/(task.streamMs/1000)).toFixed(1)} tok/s`;
             if (chat?.agentEnabled) parts.push(I18N.t('{} 轮 {} 步', Number(chat.agentCompletedRounds || 0), Number(chat.modelRequestSteps || 0)));
             if (task?.hasUsage && task.input > 0) parts.push(I18N.t('缓存命中 {}%', (task.cached / task.input * 100).toFixed(1)));
         }
@@ -747,12 +747,15 @@
         taskStart:chat => { freezeRuntimeAPI(); chat.agentTaskMetrics = { input:0,cached:0,output:0,streamMs:0,hasUsage:false }; taskBase = { ...chat.agentTaskMetrics }; chat.lastRequestFailed = false; renderMetrics(); syncAppStateToMain(); },
         requestMetrics:(chat,state,done = false,fallback = 0) => {
             if (done) state.metricsDone = true;
-            if (!done && (!state.hasOutputUsage || (state.reasoningText && !state.hasReasoningUsage)) && state.text && !state.counting && performance.now() - (state.countedAt || 0) > 250) {
-                state.counting = true; state.countedAt = performance.now();
-                window.electronAPI?.countContextTokens(state.text,chat.agentModel || getSelectedModelName()).then(count => {
+            if (!done && AIUIRequestMetrics.needsEstimate(state) && !state.counting && state.last !== null &&
+                (state.countedAt === undefined || (state.last > state.countedThrough && performance.now() - state.countedAt > 250))) {
+                state.counting = true;
+                state.countedAt = performance.now();
+                state.countedThrough = state.last;
+                AIUIRequestMetrics.estimateOutput(state, chat.agentModel || getSelectedModelName()).then(count => {
                     state.localOutput = count;
                     if (!state.metricsDone) window.AIUIEnhancements.requestMetrics(chat,state);
-                }).catch(() => {}).finally(() => { state.counting = false; });
+                }).finally(() => { state.counting = false; });
             }
             const request = AIUIRequestMetrics.finish(state,fallback);
             if (chat.agentEnabled && chat.agentTaskMetrics) {
