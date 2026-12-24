@@ -21,14 +21,16 @@ html[data-liquid-glass="none"] body *::after {
     -webkit-backdrop-filter: none !important;
 }
 
-/* Menus and selectors must remain opaque when blur is disabled. */
+/* Menus, selectors, and notification islands use solid fills without blur. */
 html[data-liquid-glass="none"] :is(.choice-popover, .detail-surface, #language-dialog,
-    #model-selector-trigger, #command-mode-trigger, #project-menu) {
+    #model-selector-trigger, #command-mode-trigger, #project-menu,
+    #voice-notification, #voice-replay-island > div, #cloud-sync-island) {
     background: rgb(30, 30, 35) !important;
     background-color: rgb(30, 30, 35) !important;
 }
 html[data-liquid-glass="none"] body.theme-light :is(.choice-popover, .detail-surface, #language-dialog,
-    #model-selector-trigger, #command-mode-trigger, #project-menu) {
+    #model-selector-trigger, #command-mode-trigger, #project-menu,
+    #voice-notification, #voice-replay-island > div, #cloud-sync-island) {
     background: rgb(240, 240, 245) !important;
     background-color: rgb(240, 240, 245) !important;
 }

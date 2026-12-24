@@ -1,6 +1,6 @@
 # 模型推理参数与 Token 计算
 
-V11.4.0 随包提供 2026-12-20 更新的 Models.dev 目录快照，覆盖 GPT、Claude、Grok、DeepSeek、GLM、Kimi、Qwen、Gemini 和混元。运行 `node scripts/update-model-catalog.cjs` 可重新下载并生成 `src/renderer/model-catalog.js`。目录中的模型 ID 对应各提供商的上下文窗口、输入上限、推理档位和预算。
+V11.5.4 随包提供 2026-12-24 更新的 Models.dev 目录快照，覆盖 GPT、Claude、Grok、DeepSeek、GLM、Kimi、Qwen、Gemini 和混元。运行 `node scripts/update-model-catalog.cjs` 可重新下载并生成 `src/renderer/model-catalog.js`。目录中的模型 ID 对应各提供商的上下文窗口、输入上限、推理档位和预算。
 
 `src/renderer/model-capabilities.js` 根据模型和 API 地址选择对应的协议。例如，智谱 GLM-5.3 支持 low、high、max，默认 max。GLM-5.2 也允许关闭推理。Kimi K3 同样默认 max，使用顶层 `reasoning_effort`。Qwen 支持的思考开关、预算或档位取决于型号。OpenRouter 使用其统一的 `reasoning` 参数。
 

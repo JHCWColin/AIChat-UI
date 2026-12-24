@@ -94,6 +94,7 @@ test('reasoning aliases keep the most specific rule for the first model segment'
 test('catalog resolves model-specific context and reasoning by provider', () => {
     const windows = {
         'gpt-6.2-sol': 1050000, 'claude-haiku-4-5': 200000, 'grok-4.7': 500000,
+        'claude-opus-5-6': 1000000, 'claude-sonnet-5-6': 1000000,
         'deepseek-v4-pro': 1048576, 'glm-5.3-flash': 1000000, 'kimi-k3.1-pro': 1048576,
         'qwen/qwen4-max': 1000000, 'models/gemini-4-neon': 1048576, 'hy4': 1048576
     };
@@ -103,7 +104,7 @@ test('catalog resolves model-specific context and reasoning by provider', () => 
     assert.equal(capabilities.get('z-ai/glm-5.4').contextWindow, 1000000);
     assert.equal(capabilities.get('gpt-6.2-sol').inputLimit, 922000);
     assert.deepEqual(capabilities.get('gemini-helium').values, ['default', 'minimal', 'low', 'medium', 'high', 'xhigh']);
-    assert.equal(capabilities.get('deepseek/deepseek-v4.1-flash-1214', relay).outputLimit, 384000);
+    assert.equal(capabilities.get('deepseek/deepseek-v4.1-flash-1214', relay).outputLimit, 262144);
     assert.equal(capabilities.get('deepseek-v4.1-flash-1214', 'https://dashscope.aliyuncs.com/').outputLimit, 393216);
     assert.deepEqual(capabilities.map({},'z-ai/glm-5.4','/chat/completions','max',relay), { reasoning: { effort: 'max' } });
     assert.deepEqual(capabilities.map({},'glm-5.2','/chat/completions','off'), { thinking: { type: 'disabled' } });

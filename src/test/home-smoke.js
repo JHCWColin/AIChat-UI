@@ -97,8 +97,9 @@ app.whenReady().then(async () => {
     await wait("getComputedStyle(document.querySelector('.model-choice-popover')).opacity === '0'");
     await click('language-btn');
     assert.equal(await run("document.querySelectorAll('#language-dialog[open] [aria-pressed=true]').length"), 1);
+    const islandSurfaces = ['#voice-notification', '#voice-replay-island > div', '#cloud-sync-island'];
     for (const theme of ['dark', 'light']) {
-        await run(`setTheme('${theme}',false)`);
+        await run(`setTheme('${theme}')`);
         const tints = [];
         for (const [level, blur] of [['none','none'], ['clear','blur(6.4px)'], ['balanced','blur(11.2px)'], ['opaque','blur(16px)']]) {
             await run(`document.querySelector('[data-glass-level=${level}]').click()`);
@@ -106,11 +107,18 @@ app.whenReady().then(async () => {
             assert.deepEqual(style, await glass('.model-choice-popover'));
             assert.equal(style[1], blur);
             if (level === 'none') {
-                const lightTheme = await run("document.body.classList.contains('theme-light')");
-                assert.equal(style[0], lightTheme ? 'rgb(240, 240, 245)' : 'rgb(30, 30, 35)');
+                assert.equal(style[0], theme === 'light' ? 'rgb(240, 240, 245)' : 'rgb(30, 30, 35)');
                 assert.equal(await run("getComputedStyle(document.querySelector('.model-choice-popover')).opacity"), '0');
+                for (const selector of islandSurfaces) {
+                    assert.deepEqual(await glass(selector), [style[0], 'none'], `${selector} is opaque in ${theme} mode`);
+                }
             } else {
                 tints.push(Number(style[0].match(/, ([\d.]+)\)$/)?.[1]));
+                for (const selector of islandSurfaces) {
+                    const [background, filter] = await glass(selector);
+                    assert.match(background, /^rgba\(/, `${selector} has a translucent background at ${level}`);
+                    assert.match(filter, /^blur\(/, `${selector} has a blurred backdrop at ${level}`);
+                }
             }
             assert.equal(await run("document.querySelector('[data-glass-level][aria-pressed=true]').dataset.glassLevel"), level);
         }
@@ -160,8 +168,9 @@ app.whenReady().then(async () => {
             assert.deepEqual(await run(`(() => ({
                 open: document.getElementById('language-dialog').open,
                 selected: [...document.querySelectorAll('#language-options [aria-pressed=true]')].map(button => button.dataset.locale),
-                hovered: document.querySelector(${selector}).matches(':hover')
-            }))()`), { open: true, selected: [locale], hovered: true });
+                hovered: document.querySelector(${selector}).matches(':hover'),
+                light: document.body.classList.contains('theme-light')
+            }))()`), { open: true, selected: [locale], hovered: true, light: theme === 'light' });
             await settleLanguageDialog();
             assert.equal(await background(), expected, `${locale} has the ${accent} background while hovered in ${theme} mode`);
             await mouse('mouseMoved', { x: 1, y: 1 });
